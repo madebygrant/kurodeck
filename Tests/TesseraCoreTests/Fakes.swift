@@ -102,11 +102,16 @@ final class FakePlatform: Platform {
     func focusedWindow(pid: Int32) -> WindowInfo? { focused[pid].flatMap { wins[$0] } }
     var frontmostPid: Int32?
     var fullScreen: Set<WinID> = []
-    func frontmostWindow() -> WindowInfo? { frontmostPid.flatMap { focusedWindow(pid: $0) } }
+    // Accessibility on the real platform, which a hung app can stall.
+    private(set) var frontmostLookups = 0
+    func frontmostWindow() -> WindowInfo? {
+        frontmostLookups += 1
+        return frontmostPid.flatMap { focusedWindow(pid: $0) }
+    }
     func isFullScreen(_ ref: WinID) -> Bool { fullScreen.contains(ref) }
-    func frontmostWindowSummary() -> (frame: CGRect, app: String)? {
-        guard let w = frontmostWindow(), let name = processName(pid: w.ref.pid) else { return nil }
-        return (w.frame, name)
+    func frontmostWindowSummary() -> (ref: WinID, frame: CGRect, app: String)? {
+        guard let w = frontmostPid.flatMap({ focusedWindow(pid: $0) }), let name = processName(pid: w.ref.pid) else { return nil }
+        return (w.ref, w.frame, name)
     }
 
     // The user clicked into this window.
@@ -115,6 +120,8 @@ final class FakePlatform: Platform {
         focused[ref.pid] = ref
     }
     func window(_ ref: WinID) -> WindowInfo? { wins[ref] }
+    var minimized: Set<WinID> = []
+    func isMinimized(_ ref: WinID) -> Bool { minimized.contains(ref) }
 
     func setFrame(_ ref: WinID, _ frame: CGRect) {
         setFrameDirectly(ref, afterSetFrame?(ref, frame) ?? frame)

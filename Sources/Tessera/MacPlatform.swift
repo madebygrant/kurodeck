@@ -149,7 +149,7 @@ final class MacPlatform: Platform {
         return NSWorkspace.shared.frontmostApplication.flatMap { focusedWindow(pid: $0.processIdentifier) }
     }
 
-    func frontmostWindowSummary() -> (frame: CGRect, app: String)? {
+    func frontmostWindowSummary() -> (ref: WinID, frame: CGRect, app: String)? {
         guard let app = NSWorkspace.shared.frontmostApplication, let name = app.localizedName else { return nil }
         let pid = app.processIdentifier
         // On-screen windows come front to back, so the first match is the topmost.
@@ -157,11 +157,16 @@ final class MacPlatform: Platform {
         for info in list {
             guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
                   (info[kCGWindowLayer as String] as? Int) == 0,
+                  let number = info[kCGWindowNumber as String] as? CGWindowID,
                   let b = bounds(info), b.width >= 100, b.height >= 100
             else { continue }
-            return (b, name)
+            return (WinID(pid: pid, id: number), b, name)
         }
         return nil
+    }
+
+    func isMinimized(_ ref: WinID) -> Bool {
+        element(ref).flatMap { axCopy($0, kAXMinimizedAttribute) as? Bool } ?? false
     }
 
     func isFullScreen(_ ref: WinID) -> Bool {

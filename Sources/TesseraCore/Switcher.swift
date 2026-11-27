@@ -81,9 +81,10 @@ final class Switcher {
         if win == nil && adoptOnly { return false }
         pending.removeValue(forKey: key)?.cancel()
 
+        let batch = engine.recording
         let land = { [weak self] (w: WindowInfo) in
             guard let self else { return }
-            self.engine.place(w.ref, in: self.engine.frame(ofSlot: slot))
+            self.engine.place(w.ref, in: self.engine.frame(ofSlot: slot), batch: batch)
             if focus { self.platform.focus(w.ref) }
             if remember || entry.titleSuffix != nil { self.engine.publish(key, w.ref) }
         }
@@ -139,29 +140,27 @@ final class Switcher {
     // A key past the active profile's count does nothing.
     func press(_ i: Int) {
         guard i < workspace.count else { return }
-        engine.beginUndo()
-        switchTo(i)
+        engine.undoable { switchTo(i) }
     }
 
     // Reduced first: a step from the CLI can be any Int, and index + Int.max traps.
     func step(_ delta: Int) {
         guard !workspace.isEmpty else { return }
-        engine.beginUndo()
-        switchTo(index + delta % workspace.count)
+        engine.undoable { switchTo(index + delta % workspace.count) }
     }
 
     // Back to the app shown before this one; pressed again, forward again.
     func flip() {
         guard let previous, previous < workspace.count else { return }
-        engine.beginUndo()
-        switchTo(previous)
+        engine.undoable { switchTo(previous) }
     }
 
-    // State only: undo puts the windows back itself.
-    func restore(index i: Int, maximized m: Bool) {
-        cancelPending()
+    // State only: undo puts the windows back itself. `shown` is the app on
+    // screen before the undo, which flip should then return to.
+    func restore(index i: Int, maximized m: Bool, shown: Int?) {
+        cancelCycledLaunches()
         guard i < workspace.count else { return }
-        if i != index { previous = index }
+        if let shown, shown != i { previous = shown }
         index = i
         maximized = m
     }
@@ -191,7 +190,10 @@ final class Switcher {
 
     func toggleMaximize() {
         guard index < workspace.count else { return }
-        engine.beginUndo()
+        engine.undoable { toggleMaximizeNow() }
+    }
+
+    private func toggleMaximizeNow() {
         let entry = workspace[index]
         maximized.toggle()
         let focused: Bool

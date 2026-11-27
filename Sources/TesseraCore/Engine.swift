@@ -25,11 +25,19 @@ public final class Engine {
     private var placedAt: [WinID: Double] = [:]
     private var lastAlert: [String: Double] = [:]
     private var lastCycle = -Double.infinity
+    private var lastBatch = 0
+    // The batch of the key whose action is running now, if any.
+    private(set) var recording: Int?
+    // The latest key's batch, and the latest that changed something: a key
+    // that changes nothing mustn't cost the step before it.
+    private var latest: UndoBatch?
     private var undoBatch: UndoBatch?
 
     // What one key changed: each moved window's frame from before it, and the
     // switcher state to go back to.
     struct UndoBatch {
+        let id: Int
+        let at: Double
         var frames: [WinID: CGRect] = [:]
         let profile: String?
         let index: Int
@@ -38,6 +46,8 @@ public final class Engine {
     }
 
     nonisolated static let launchTimeout = 5.0
+    // Older than this, undo would throw away whatever you've arranged since.
+    static let undoWindow = 60.0
     // An app's own resize this soon after a placement gets clamped (Ghostty
     // snapping to its cell grid); later ones are the user's.
     static let clampWindow = 1.0
@@ -80,6 +90,7 @@ public final class Engine {
         case .screensChanged:
             // Frames from before a display change would land on the wrong screen.
             undoBatch = nil
+            latest = nil
             layouts.screensChanged()
         case let .modifiersChanged(mods):
             overlay?.modifiersChanged(mods)
@@ -124,30 +135,44 @@ public final class Engine {
               // A sheet or palette stretched to a slot is never what was meant.
               win.isStandard, !platform.isFullScreen(win.ref)
         else { return }
-        beginUndo()
-        place(win.ref, in: frame(ofSlot: order[i]))
+        let slot = order[i]
+        undoable { place(win.ref, in: frame(ofSlot: slot)) }
     }
 
-    // Called as a key starts moving windows; moves outside a key, like the
+    // Runs a key's action as one undo step. Moves outside a key, like the
     // placing at load, aren't undoable.
-    func beginUndo() {
-        undoBatch = UndoBatch(profile: profile, index: switcher?.index ?? 0, maximized: switcher?.maximized ?? false,
-                              focused: platform.frontmostWindow()?.ref)
+    func undoable(_ action: () -> Void) {
+        guard recording == nil else { return action() }
+        lastBatch += 1
+        // CoreGraphics, not Accessibility: a hung front app mustn't stall every key.
+        let start = UndoBatch(id: lastBatch, at: scheduler.now, profile: profile, index: switcher.index,
+                              maximized: switcher.maximized, focused: platform.frontmostWindowSummary()?.ref)
+        latest = start
+        recording = start.id
+        action()
+        recording = nil
+        let changed = latest?.frames.isEmpty == false || profile != start.profile
+            || switcher.index != start.index || switcher.maximized != start.maximized
+        if changed { undoBatch = latest }
     }
 
     // Undoing is itself undoable, so a second press puts things back.
     public func undo() {
-        guard let batch = undoBatch else { return }
-        beginUndo()
-        layouts.cancel()
-        if let name = batch.profile { setProfile(name) }
-        switcher.restore(index: batch.index, maximized: batch.maximized)
-        for (ref, frame) in batch.frames {
-            guard let now = platform.window(ref)?.frame else { continue }
-            undoBatch?.frames[ref] = now
-            platform.setFrame(ref, frame)
+        guard let batch = undoBatch, scheduler.now - batch.at <= Self.undoWindow else { return }
+        // Only meaningful within one profile: a switch resets the flip target.
+        let shown = batch.profile == profile ? switcher.index : nil
+        undoable {
+            layouts.cancel()
+            if let name = batch.profile { setProfile(name) }
+            switcher.restore(index: batch.index, maximized: batch.maximized, shown: shown)
+            // Restoring a frame would bring a minimized window back up.
+            for (ref, frame) in batch.frames where !platform.isMinimized(ref) {
+                guard let now = platform.window(ref)?.frame, now != frame else { continue }
+                latest?.frames[ref] = now
+                platform.setFrame(ref, frame)
+            }
+            if let ref = batch.focused { platform.focus(ref) }
         }
-        if let ref = batch.focused { platform.focus(ref) }
         pushToBar(focused: batch.focused != nil)
     }
 
@@ -302,9 +327,14 @@ public final class Engine {
             .max { $0.1 < $1.1 }?.0
     }
 
-    func place(_ ref: WinID, in frame: CGRect) {
-        if undoBatch != nil, undoBatch?.frames[ref] == nil, let old = platform.window(ref)?.frame {
-            undoBatch?.frames[ref] = old
+    // `batch` is the key a late placement belongs to, such as a launched app's
+    // window landing; it's recorded only if that key is still the latest.
+    func place(_ ref: WinID, in frame: CGRect, batch: Int? = nil) {
+        if let id = batch ?? recording, latest?.id == id, latest?.frames[ref] == nil,
+           let old = platform.window(ref)?.frame, old != frame {
+            latest?.frames[ref] = old
+            // A running key commits at its end; a late window commits its key now.
+            if recording != id { undoBatch = latest }
         }
         platform.setFrame(ref, frame)
         clamp(ref)

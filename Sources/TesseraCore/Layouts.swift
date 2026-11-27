@@ -12,12 +12,15 @@ final class Layouts {
     private final class Apply {
         let name: String
         let launch: Bool
+        // The undo step of the key that started it, for windows landing late.
+        let batch: Int?
         var outstanding: Int
         var used: Set<WinID> = []
         var waits: [Cancellable] = []
-        init(name: String, launch: Bool, outstanding: Int) {
+        init(name: String, launch: Bool, batch: Int?, outstanding: Int) {
             self.name = name
             self.launch = launch
+            self.batch = batch
             self.outstanding = outstanding
         }
     }
@@ -53,13 +56,20 @@ final class Layouts {
         let now = engine.scheduler.now
         if let last = lastRun[name], now - last < Self.debounce { return }
         lastRun[name] = now
-        if launch { engine.beginUndo() }
+        if launch {
+            engine.undoable { start(name, profile, launch: launch) }
+        } else {
+            start(name, profile, launch: launch)
+        }
+    }
+
+    private func start(_ name: String, _ profile: Profile, launch: Bool) {
         // Retarget the switcher first, so its slots match this layout.
         engine.setProfile(name)
         // A late window from the previous apply must not land in its layout.
         current?.waits.forEach { $0.cancel() }
         let place = profile.place ?? []
-        let run = Apply(name: name, launch: launch, outstanding: place.count)
+        let run = Apply(name: name, launch: launch, batch: engine.recording, outstanding: place.count)
         current = run
         for item in place { placeEntry(item, run) }
         if place.isEmpty { engine.applied(name) }
@@ -97,7 +107,7 @@ final class Layouts {
             ? engine.trackedWindow(entry.key).flatMap { run.used.contains($0.ref) ? nil : $0 }
             : nil
         guard let win = tracked ?? findWindow(entry, run.used) else { return false }
-        engine.place(win.ref, in: engine.frame(ofSlot: item.slot))
+        engine.place(win.ref, in: engine.frame(ofSlot: item.slot), batch: run.batch)
         run.used.insert(win.ref)
         return true
     }
