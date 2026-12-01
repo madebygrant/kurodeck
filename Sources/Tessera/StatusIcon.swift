@@ -1,8 +1,9 @@
 import AppKit
 
-// The Triad mark for the menu bar. Normally a template image, so macOS tints
-// it for light and dark bars. With `attention` it carries an amber dot, which
-// a template can't, so it draws in the bar's label colour itself.
+// The Lock-on mark for the menu bar: HUD corner brackets locked onto one tile
+// with cut corners. Normally a template image, so macOS tints it for light and
+// dark bars. With `attention` it carries an amber dot, which a template can't,
+// so it draws in the bar's label colour itself.
 enum StatusIcon {
     static func make(attention: Bool = false) -> NSImage {
         let image = draw(attention ? .labelColor : .black, attention: attention)
@@ -11,32 +12,35 @@ enum StatusIcon {
         return image
     }
 
-    // In one colour, for the HUD bar.
+    // In one colour, for the HUD bar, the prompt and the key sheet.
     static func mark(_ ink: NSColor) -> NSImage { draw(ink, attention: false) }
 
     private static func draw(_ ink: NSColor, attention: Bool) -> NSImage {
         NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-            func polygon(_ points: [(CGFloat, CGFloat)]) -> NSBezierPath {
-                let path = NSBezierPath()
-                path.move(to: NSPoint(x: points[0].0, y: points[0].1))
-                for p in points.dropFirst() { path.line(to: NSPoint(x: p.0, y: p.1)) }
-                path.close()
-                path.lineJoinStyle = .miter
-                return path
+            func path(_ points: [(CGFloat, CGFloat)], closed: Bool) -> NSBezierPath {
+                let p = NSBezierPath()
+                p.move(to: NSPoint(x: points[0].0, y: points[0].1))
+                for q in points.dropFirst() { p.line(to: NSPoint(x: q.0, y: q.1)) }
+                if closed { p.close() }
+                p.lineJoinStyle = .miter
+                return p
             }
-            ink.setFill()
-            polygon([(3, 1.8), (9, 1.8), (9, 9.6), (7.8, 10.8), (1.8, 10.8), (1.8, 3)]).fill()
-
-            let framed = polygon([(11.8, 2.5), (15.5, 2.5), (15.5, 9.1), (14.4, 10.1), (10.6, 10.1), (10.6, 3.6)])
-            framed.lineWidth = 1.3
-            ink.setStroke()
-            framed.stroke()
-
-            ink.withAlphaComponent(0.55).setFill()
-            polygon([(3, 12.2), (16.2, 12.2), (16.2, 15), (15, 16.2), (1.8, 16.2), (1.8, 13.4)]).fill()
+            ink.set()
+            // Half-point inset, so 1.5 pt strokes land on whole pixels at 2x.
+            let (lo, hi, arm): (CGFloat, CGFloat, CGFloat) = (1.75, 16.25, 4.25)
+            var corners = [(lo, lo, 1.0, 1.0), (hi, lo, -1, 1), (lo, hi, 1, -1)]
+            // The dot takes the last bracket's corner.
+            if !attention { corners.append((hi, hi, -1, -1)) }
+            for (x, y, dx, dy) in corners {
+                let b = path([(x, y + dy * arm), (x, y), (x + dx * arm, y)], closed: false)
+                b.lineWidth = 1.5
+                b.lineCapStyle = .square
+                b.stroke()
+            }
+            path([(7, 5), (13, 5), (13, 11), (11, 13), (5, 13), (5, 7)], closed: true).fill()
             if attention {
                 NSColor.systemOrange.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 12.2, y: 0.4, width: 5.4, height: 5.4)).fill()
+                NSBezierPath(ovalIn: NSRect(x: 12.5, y: 12.5, width: 5.5, height: 5.5)).fill()
             }
             return true
         }

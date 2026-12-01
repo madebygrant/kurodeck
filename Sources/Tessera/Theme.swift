@@ -32,6 +32,7 @@ enum Theme {
     }
 
     // The menu bar mark in gold, glowing, where a header would say TESSERA.
+    @MainActor
     static func mark(_ size: CGFloat) -> NSImageView {
         let v = NSImageView(image: StatusIcon.mark(accent))
         v.imageScaling = .scaleProportionallyUpOrDown

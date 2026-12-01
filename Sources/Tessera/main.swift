@@ -101,6 +101,21 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-effects"), i + 1 < C
         KeyGroup(title: "Send to slot", rows: [row("⌃⌥⇧1", "Left Half"), row("⌃⌥⇧2", "Right Half"), row("⌃⌥⇧ drag", "Drop in a slot")]),
     ])
     try? snapshot(keys)?.write(to: dir.appending(path: "keys.png"))
+    // The menu bar mark at 1x, 2x and 4x, on a light and a dark bar.
+    let marks = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 160))
+    for (row, (bar, ink)) in [(NSColor(white: 0.93, alpha: 1), NSColor.black), (NSColor(white: 0.12, alpha: 1), NSColor.white)].enumerated() {
+        let strip = NSView(frame: NSRect(x: 0, y: CGFloat(1 - row) * 80, width: 260, height: 80))
+        strip.wantsLayer = true
+        strip.layer?.backgroundColor = bar.cgColor
+        for (x, side) in [(10, 18), (44, 36), (100, 72)] {
+            let v = NSImageView(frame: NSRect(x: CGFloat(x), y: CGFloat(40 - side / 2), width: CGFloat(side), height: CGFloat(side)))
+            v.image = StatusIcon.mark(ink)
+            v.imageScaling = .scaleProportionallyUpOrDown
+            strip.addSubview(v)
+        }
+        marks.addSubview(strip)
+    }
+    try? snapshot(marks)?.write(to: dir.appending(path: "mark.png"))
     let prompt = Prompt()
     prompt.title = { "UPLINK  //  NETRUNNER" }
     prompt.complete = { text in ["apply cyberdeck", "apply hardline", "apply netrunner", "apply offgrid"].filter { $0.hasPrefix(text) } }

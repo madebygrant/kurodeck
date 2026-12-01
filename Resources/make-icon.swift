@@ -1,23 +1,40 @@
-// Renders the Triad app icon into an .iconset folder for iconutil:
+// Renders the Lock-on app icon into an .iconset folder for iconutil:
 //   swift Resources/make-icon.swift build/AppIcon.iconset
+// A dim layout with one pane lifted out, glowing, and locked in HUD brackets.
 // Geometry is on a 1024 grid, y down, matching the design canvas.
 import AppKit
 
-let accent = CGColor(srgbRed: 0xE3 / 255, green: 0xA8 / 255, blue: 0x3B / 255, alpha: 1)
-let ink = CGColor(srgbRed: 0x0B / 255, green: 0x0B / 255, blue: 0x0D / 255, alpha: 1)
+func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+}
 
-func polygon(_ points: [(CGFloat, CGFloat)]) -> CGPath {
+let gold = rgb(0xE3A83B)
+
+// Top-left and bottom-right corners cut, as the HUD's chips are.
+func chip(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: CGFloat) -> CGPath {
     let path = CGMutablePath()
-    path.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) })
+    path.addLines(between: [CGPoint(x: x + c, y: y), CGPoint(x: x + w, y: y), CGPoint(x: x + w, y: y + h - c),
+                            CGPoint(x: x + w - c, y: y + h), CGPoint(x: x, y: y + h), CGPoint(x: x, y: y + c)])
     path.closeSubpath()
     return path
 }
 
-let topLeft = polygon([(284, 236), (536, 236), (536, 548), (488, 596), (236, 596), (236, 284)])
-let topRight = polygon([(608, 236), (788, 236), (788, 548), (740, 596), (560, 596), (560, 284)])
-let bottom = polygon([(284, 620), (788, 620), (788, 740), (740, 788), (236, 788), (236, 668)])
+func rounded(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> CGPath {
+    CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerWidth: r, cornerHeight: r, transform: nil)
+}
 
-// Hatching and corner brackets turn to noise below 128 px, so small sizes drop them.
+// Top to bottom, filling the path's bounds.
+func fill(_ ctx: CGContext, _ path: CGPath, _ top: CGColor, _ bottom: CGColor) {
+    let box = path.boundingBox
+    ctx.saveGState()
+    ctx.addPath(path)
+    ctx.clip()
+    let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [top, bottom] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(gradient, start: CGPoint(x: box.midX, y: box.minY), end: CGPoint(x: box.midX, y: box.maxY), options: [])
+    ctx.restoreGState()
+}
+
 func render(_ pixels: Int) -> Data {
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
@@ -28,53 +45,50 @@ func render(_ pixels: Int) -> Data {
     let scale = CGFloat(pixels) / 1024
     ctx.translateBy(x: 0, y: CGFloat(pixels))
     ctx.scaleBy(x: scale, y: -scale)
+    // Shadow blur and offset are in pixels, not the 1024 grid, and y runs up.
+    func shadow(_ dy: CGFloat, _ blur: CGFloat, _ color: CGColor) {
+        ctx.setShadow(offset: CGSize(width: 0, height: -dy * scale), blur: blur * scale, color: color)
+    }
+    // Fine lines turn to noise below 128 px, so they thicken there.
     let detailed = pixels >= 128
 
-    ctx.addPath(CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 186, cornerHeight: 186, transform: nil))
-    ctx.setFillColor(ink)
-    ctx.fillPath()
+    fill(ctx, rounded(100, 100, 824, 824, 185), rgb(0x2B2C31), rgb(0x101114))
 
     ctx.setLineJoin(.miter)
-    if detailed {
-        ctx.setStrokeColor(accent.copy(alpha: 0.6)!)
-        ctx.setLineWidth(12)
-        for corner in [[(172, 252), (172, 172), (252, 172)], [(772, 172), (852, 172), (852, 252)],
-                       [(172, 772), (172, 852), (252, 852)], [(852, 772), (852, 852), (772, 852)]] {
-            ctx.addLines(between: corner.map { CGPoint(x: $0.0, y: $0.1) })
-        }
-        ctx.strokePath()
-    }
-
-    ctx.addPath(topLeft)
-    ctx.setFillColor(accent)
-    ctx.fillPath()
-
-    ctx.addPath(topRight)
-    ctx.setStrokeColor(accent)
-    ctx.setLineWidth(detailed ? 16 : 26)
+    ctx.addPath(chip(236, 276, 250, 500, 40))
+    ctx.addPath(chip(530, 536, 258, 240, 36))
+    ctx.setStrokeColor(gold.copy(alpha: detailed ? 0.45 : 0.6)!)
+    ctx.setLineWidth(detailed ? 6 : 20)
     ctx.strokePath()
 
-    if detailed {
-        ctx.saveGState()
-        ctx.addPath(bottom)
-        ctx.clip()
-        ctx.setStrokeColor(accent.copy(alpha: 0.45)!)
-        ctx.setLineWidth(8)
-        for x in stride(from: CGFloat(236), through: 1000, by: 36) {
-            ctx.move(to: CGPoint(x: x, y: 620))
-            ctx.addLine(to: CGPoint(x: x - 168, y: 788))
-        }
-        ctx.strokePath()
-        ctx.restoreGState()
-        ctx.addPath(bottom)
-        ctx.setStrokeColor(accent.copy(alpha: 0.8)!)
-        ctx.setLineWidth(10)
-        ctx.strokePath()
-    } else {
-        ctx.addPath(bottom)
-        ctx.setFillColor(accent.copy(alpha: 0.5)!)
-        ctx.fillPath()
+    // The lifted pane's empty slot, then the pane itself, glowing.
+    ctx.addPath(chip(530, 276, 258, 216, 36))
+    ctx.setFillColor(rgb(0x2A1A03))
+    ctx.fillPath()
+    let tile = chip(552, 236, 236, 200, 40)
+    ctx.saveGState()
+    shadow(0, 40, rgb(0xF0A42A, 0.9))
+    ctx.addPath(tile)
+    ctx.setFillColor(rgb(0xF0A42A))
+    ctx.fillPath()
+    ctx.restoreGState()
+    fill(ctx, tile, rgb(0xFFE08F), rgb(0xF0A42A))
+
+    // Brackets round the pane, open by `gap`.
+    let (gap, arm): (CGFloat, CGFloat) = (32, 60)
+    let (l, t, r, b) = (552 - gap, 236 - gap, 788 + gap, 436 + gap)
+    for (x, y, dx, dy) in [(l, t, 1.0, 1.0), (r, t, -1, 1), (l, b, 1, -1), (r, b, -1, -1)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+        ctx.move(to: CGPoint(x: x, y: y + dy * arm))
+        ctx.addLine(to: CGPoint(x: x, y: y))
+        ctx.addLine(to: CGPoint(x: x + dx * arm, y: y))
     }
+    ctx.saveGState()
+    shadow(0, 10, gold.copy(alpha: 0.8)!)
+    ctx.setStrokeColor(gold)
+    ctx.setLineCap(.square)
+    ctx.setLineWidth(detailed ? 11 : 24)
+    ctx.strokePath()
+    ctx.restoreGState()
     return rep.representation(using: .png, properties: [:])!
 }
 
