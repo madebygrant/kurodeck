@@ -40,10 +40,11 @@ extension Engine {
             } else if let made = newSlots.first(where: { inSlot(f, config.frame(of: $0.slot, screens: platform.screens)) }) {
                 place.append((ref, made.name))
             } else if let slot = slot(fitting: f) {
-                var slotName = name + ref.prefix(1).uppercased() + ref.dropFirst()
+                let stem = name + ref.prefix(1).uppercased() + String(ref.dropFirst())
+                var slotName = stem
                 var n = 2
                 while config.slots[slotName] != nil || newSlots.contains(where: { $0.name == slotName }) {
-                    slotName = name + ref.prefix(1).uppercased() + ref.dropFirst() + "\(n)"
+                    slotName = stem + "\(n)"
                     n += 1
                 }
                 newSlots.append((slotName, slot))
