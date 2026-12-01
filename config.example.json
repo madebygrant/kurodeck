@@ -1,8 +1,8 @@
-// tessera config. Copy to ~/Library/Application Support/tessera/config.json.
+// kuromado config. Copy to ~/Library/Application Support/kuromado/config.json.
 // JSON5: comments and trailing commas are fine.
 {
   // Your name for a screen -> part of its real name. Unmatched names fall back
-  // to the primary screen. `Tessera --check` lists the connected ones.
+  // to the primary screen. `Kuromado --check` lists the connected ones.
   "screens": {
     "main": "Built-in Retina Display",
     "external": "LF32TU87",
@@ -80,8 +80,8 @@
   // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
   "glitch": {},
 
-  // ICE holds every window Tessera placed in its slot: one dragged or resized
-  // away snaps back. Off until keys.ice or `tessera ice`.
+  // ICE holds every window Kuromado placed in its slot: one dragged or resized
+  // away snaps back. Off until keys.ice or `kuromado ice`.
   "ice": {},
 
   // A bar across a screen, windows kept clear of it. `items` (left) and

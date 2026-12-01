@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Tessera logo" width="128" height="128">
+  <img src="docs/logo.png" alt="Kuromado logo" width="128" height="128">
 </p>
 
-<h1 align="center">Tessera</h1>
+<h1 align="center">Kuromado</h1>
 
 <p align="center">Profile-based window layouts and an app switcher for macOS, driven by hotkeys.</p>
 
-Tessera is a menu bar app. You define slots (fractions of a named screen) and
+Kuromado (黒窓, "black window") is a menu bar app, formerly Tessera. You define slots (fractions of a named screen) and
 profiles that place your apps into them. One key applies a profile. Within a
 profile, an anchor app stays pinned while the switcher cycles the others
 through a second slot.
@@ -29,8 +29,8 @@ through a second slot.
 - A key sheet (`keys.help`, or Keys… in the menu): every key the config binds, on one card.
 - Deep dive (`keys.dive`): dims everything but the focused window, following focus until you turn it off.
 - An optional glitch flash over the slot on each switch (`glitch`), skipped under Reduce Motion.
-- ICE (`ice`, `keys.ice`): holds every window Tessera placed where it is. Drag
-  or resize one away and it snaps back with a red pulse; Tessera's own moves
+- ICE (`ice`, `keys.ice`): holds every window Kuromado placed where it is. Drag
+  or resize one away and it snaps back with a red pulse; Kuromado's own moves
   still work.
 - A HUD (`hud`, `keys.hud`): a bar across a screen, showing
   whatever you list, including your own shell commands. Windows keep clear of
@@ -39,7 +39,7 @@ through a second slot.
 - Flip back to the previous app (`keys.previous`) and undo the last move (`keys.undo`, again to redo).
 - An overlay of the slots and their keys while you hold a modifier.
 - Config reload on save, hotkey collision checks and keyboard-layout-aware keys.
-- A `tessera` CLI and `tessera://` URLs, for Shortcuts, Raycast and the like.
+- A `kuromado` CLI and `kuromado://` URLs, for Shortcuts, Raycast and the like.
 - Open at login.
 
 ## Requirements
@@ -52,25 +52,25 @@ through a second slot.
 
 ### From a release
 
-Download `Tessera-<version>.dmg` from
-[Releases](https://github.com/madebygrant/tessera/releases) and drag
-Tessera to Applications. The build is Apple Silicon only.
+Download `Kuromado-<version>.dmg` from
+[Releases](https://github.com/madebygrant/kuromado/releases) and drag
+Kuromado to Applications. The build is Apple Silicon only.
 
 The app is signed ad hoc and not notarized, so macOS blocks the first launch.
-Right-click Tessera and choose Open, or run:
+Right-click Kuromado and choose Open, or run:
 
 ```sh
-xattr -d com.apple.quarantine /Applications/Tessera.app
+xattr -d com.apple.quarantine /Applications/Kuromado.app
 ```
 
 Each update has a new ad hoc signature, so macOS drops the Accessibility
-grant. Remove Tessera from System Settings > Privacy & Security >
+grant. Remove Kuromado from System Settings > Privacy & Security >
 Accessibility and grant it again.
 
 To use the CLI, link it onto your `PATH`:
 
 ```sh
-ln -sf /Applications/Tessera.app/Contents/MacOS/Tessera ~/bin/tessera
+ln -sf /Applications/Kuromado.app/Contents/MacOS/Kuromado ~/bin/kuromado
 ```
 
 ### From source
@@ -79,34 +79,38 @@ ln -sf /Applications/Tessera.app/Contents/MacOS/Tessera ~/bin/tessera
 make install IDENTITY="Your Signing Identity"
 ```
 
-This builds `Tessera.app`, copies it to `~/Applications`, links the CLI to
-`~/bin/tessera` and opens the app. macOS ties the Accessibility grant to the
+This builds `Kuromado.app`, copies it to `~/Applications`, links the CLI to
+`~/bin/kuromado` and opens the app. macOS ties the Accessibility grant to the
 signing identity, so use a stable one rather than an ad-hoc signature.
 
 ## Configure
 
 Copy `config.example.json` to
-`~/Library/Application Support/tessera/config.json` and edit it. The file is
+`~/Library/Application Support/kuromado/config.json` and edit it. The file is
 JSON5, so comments and trailing commas are fine. `make check` validates it and
 lists the connected screens.
 
+Coming from Tessera, move `~/Library/Application Support/tessera` to
+`kuromado`. Kuromado still answers `tessera://` links and copies the old app's
+saved settings across once.
+
 ## CLI and URLs
 
-The CLI and `tessera://` URLs take the same commands:
+The CLI and `kuromado://` URLs take the same commands:
 
 | CLI | URL |
 | --- | --- |
-| `tessera apply netrunner` | `tessera://apply/netrunner` |
-| `tessera switch 2` or `switch zed` | `tessera://switch/2` |
-| `tessera move 1` or `move leftHalf` | `tessera://move/1` |
-| `tessera dive`, `ice`, `hud` | `tessera://dive` and so on |
-| `tessera find slack general` | `tessera://find/slack` |
-| `tessera split left`, `right`, `reset` | `tessera://split/left` |
-| `tessera save research` | |
-| `tessera keys` (prints them) | `tessera://keys` (shows the sheet) |
-| `tessera cycle -1` | `tessera://cycle/-1` |
-| `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
-| `tessera status` | |
+| `kuromado apply netrunner` | `kuromado://apply/netrunner` |
+| `kuromado switch 2` or `switch zed` | `kuromado://switch/2` |
+| `kuromado move 1` or `move leftHalf` | `kuromado://move/1` |
+| `kuromado dive`, `ice`, `hud` | `kuromado://dive` and so on |
+| `kuromado find slack general` | `kuromado://find/slack` |
+| `kuromado split left`, `right`, `reset` | `kuromado://split/left` |
+| `kuromado save research` | |
+| `kuromado keys` (prints them) | `kuromado://keys` (shows the sheet) |
+| `kuromado cycle -1` | `kuromado://cycle/-1` |
+| `kuromado maximize`, `previous`, `undo` | `kuromado://maximize` and so on |
+| `kuromado status` | |
 
 The command prompt takes the same commands, with tab completion for profile,
 app and slot names, and window names after `find`. `status` prints in the prompt itself.
@@ -176,7 +180,7 @@ columns; click the item again or anywhere else to close it. After a `click` or
 ```json5
 { "shell": "brightness -l | awk '/brightness/ { printf \"%d%%\", $4 * 100; exit }'", "icon": "sun.max",
   "scroll": "brightness $(brightness -l | awk -v d=$DELTA '/brightness/ { print $4 + d * 0.05; exit }')" },
-{ "shell": "…", "icon": "wifi", "popup": "\"$HOME/Library/Application Support/tessera/scripts/wifi.sh\"" },
+{ "shell": "…", "icon": "wifi", "popup": "\"$HOME/Library/Application Support/kuromado/scripts/wifi.sh\"" },
 ```
 
 Longer commands are easier to keep as scripts beside the config, as above.
@@ -184,11 +188,11 @@ Longer commands are easier to keep as scripts beside the config, as above.
 ## Development
 
 ```sh
-make test   # run the TesseraCore tests
+make test   # run the KuromadoCore tests
 make icon   # regenerate Resources/AppIcon.icns
 ```
 
-The tests cover TesseraCore. The macOS side (`Sources/Tessera`) has none, so
+The tests cover KuromadoCore. The macOS side (`Sources/Kuromado`) has none, so
 after changing it, check these by hand on the installed app:
 
 - Peek: hold a switcher number past `peek.after`, let go of the modifiers
@@ -199,10 +203,10 @@ after changing it, check these by hand on the installed app:
 - Drag: hold `keys.slotMove` mid-drag and the slots show; let go over one.
 - Prompt: `keys.prompt`, type, Tab, Return; the app you were in keeps focus.
 - Font: the prompt and overlay draw in Nordwand Mono.
-- ICE: `tessera ice`, drag a placed window away and let go; it snaps back
+- ICE: `kuromado ice`, drag a placed window away and let go; it snaps back
   with a red pulse. A switch still moves windows.
 - HUD bar: spans its screen, the time ticks, and a `shell` item fills in.
-- HUD space: `tessera hud` off and on; only windows under the bar shrink and
+- HUD space: `kuromado hud` off and on; only windows under the bar shrink and
   grow back, the rest stay put, and undo still works.
 - HUD hover and scroll: an item with actions washes gold under the pointer and
   keeps it through the clock's tick; scrolling volume moves in small, smooth
@@ -228,6 +232,6 @@ builds the app and attaches the DMG to the release.
 
 ## License
 
-[MIT](LICENSE). Tessera ships [Nordwand Mono](https://github.com/tywr/Nordwand-Mono)
+[MIT](LICENSE). Kuromado ships [Nordwand Mono](https://github.com/tywr/Nordwand-Mono)
 by Tanguy Vivier under the SIL Open Font License 1.1, in `Resources/Fonts` with
 its licence.

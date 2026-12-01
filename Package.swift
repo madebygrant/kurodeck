@@ -2,19 +2,19 @@
 import PackageDescription
 
 let package = Package(
-    name: "Tessera",
+    name: "Kuromado",
     platforms: [.macOS(.v15)],
     targets: [
-        .target(name: "TesseraCore"),
+        .target(name: "KuromadoCore"),
         .executableTarget(
-            name: "Tessera",
-            dependencies: ["TesseraCore"],
+            name: "Kuromado",
+            dependencies: ["KuromadoCore"],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("Carbon"),
             ]
         ),
-        .testTarget(name: "TesseraCoreTests", dependencies: ["TesseraCore"]),
+        .testTarget(name: "KuromadoCoreTests", dependencies: ["KuromadoCore"]),
     ]
 )

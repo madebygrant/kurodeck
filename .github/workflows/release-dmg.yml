@@ -21,21 +21,21 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${TAG#v}" build/Tessera.app/Contents/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" build/Tessera.app/Contents/Info.plist
-          codesign --force --sign - build/Tessera.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${TAG#v}" build/Kuromado.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" build/Kuromado.app/Contents/Info.plist
+          codesign --force --sign - build/Kuromado.app
 
       - name: Make DMG
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           mkdir -p build/dmg
-          cp -R build/Tessera.app build/dmg/
+          cp -R build/Kuromado.app build/dmg/
           ln -s /Applications build/dmg/Applications
-          hdiutil create -volname Tessera -srcfolder build/dmg -format UDZO -ov "build/Tessera-${TAG}.dmg"
+          hdiutil create -volname Kuromado -srcfolder build/dmg -format UDZO -ov "build/Kuromado-${TAG}.dmg"
 
       - name: Upload to release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "build/Tessera-${TAG}.dmg" --clobber
+        run: gh release upload "$TAG" "build/Kuromado-${TAG}.dmg" --clobber

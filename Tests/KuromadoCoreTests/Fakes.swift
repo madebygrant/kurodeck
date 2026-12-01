@@ -1,0 +1,318 @@
+import CoreGraphics
+import Foundation
+@testable import KuromadoCore
+
+@MainActor
+final class FakeClock: Scheduler {
+    private struct Job {
+        let at: Double
+        let seq: Int
+        let action: @MainActor () -> Void
+    }
+
+    private(set) var now = 0.0
+    private var jobs: [Int: Job] = [:]
+    private var seq = 0
+
+    @discardableResult
+    func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) -> Cancellable {
+        seq += 1
+        let id = seq
+        jobs[id] = Job(at: now + seconds, seq: id, action: action)
+        return Cancellable { [weak self] in self?.jobs[id] = nil }
+    }
+
+    // Runs due jobs in time order, including ones they schedule.
+    func advance(_ seconds: Double) {
+        let end = now + seconds
+        while let next = jobs.values.filter({ $0.at <= end + 1e-9 }).min(by: { ($0.at, $0.seq) < ($1.at, $1.seq) }) {
+            jobs[next.seq] = nil
+            now = max(now, next.at)
+            next.action()
+        }
+        now = end
+    }
+}
+
+@MainActor
+final class FakePlatform: Platform {
+    var screens = [
+        ScreenInfo(name: "LF32TU87", frame: CGRect(x: 0, y: 0, width: 2000, height: 1000),
+                   usable: CGRect(x: 0, y: 0, width: 2000, height: 1000)),
+    ]
+    var isTrusted = true
+
+    private(set) var procs: [AppProcess] = []
+    private var order: [WinID] = []
+    private var wins: [WinID: WindowInfo] = [:]
+    var main: [Int32: WinID] = [:]
+    var focused: [Int32: WinID] = [:]
+    var offSpace: [String: [String?]] = [:]
+    var saved: [String: String] = [:]
+
+    private(set) var launches: [String] = []
+    private(set) var focusLog: [WinID] = []
+    private(set) var raised: [WinID] = []
+    private(set) var alerts: [String] = []
+    private(set) var observed: Set<String> = []
+    // An app's own reaction to being sized, like Ghostty snapping wider.
+    var afterSetFrame: ((WinID, CGRect) -> CGRect)?
+
+    private var nextPid: Int32 = 100
+    private var nextWin: UInt32 = 1
+
+    @discardableResult
+    func addApp(_ name: String, bundleID: String? = nil) -> AppProcess {
+        if let p = procs.first(where: { $0.name == name }) { return p }
+        let p = AppProcess(pid: nextPid, name: name, bundleID: bundleID ?? "com.test.\(name.lowercased())")
+        nextPid += 1
+        procs.append(p)
+        return p
+    }
+
+    @discardableResult
+    func addWindow(_ app: String, title: String = "", frame: CGRect = CGRect(x: 10, y: 10, width: 300, height: 200), standard: Bool = true) -> WinID {
+        let p = addApp(app)
+        let ref = WinID(pid: p.pid, id: nextWin)
+        nextWin += 1
+        order.append(ref)
+        wins[ref] = WindowInfo(ref: ref, title: title, isStandard: standard, frame: frame)
+        return ref
+    }
+
+    func process(_ app: String) -> AppProcess { procs.first { $0.name == app }! }
+    func frame(_ ref: WinID) -> CGRect { wins[ref]!.frame }
+
+    func setFrameDirectly(_ ref: WinID, _ frame: CGRect) {
+        let w = wins[ref]!
+        wins[ref] = WindowInfo(ref: ref, title: w.title, isStandard: w.isStandard, frame: frame)
+    }
+
+    func retitle(_ ref: WinID, _ title: String) {
+        let w = wins[ref]!
+        wins[ref] = WindowInfo(ref: ref, title: title, isStandard: w.isStandard, frame: w.frame)
+    }
+
+    // MARK: Platform
+
+    func processes(named app: String) -> [AppProcess] { procs.filter { $0.matches(app) } }
+    func processName(pid: Int32) -> String? { procs.first { $0.pid == pid }?.name }
+    func windows(pid: Int32) -> [WindowInfo] { order.filter { $0.pid == pid }.compactMap { wins[$0] } }
+    func mainWindow(pid: Int32) -> WindowInfo? { main[pid].flatMap { wins[$0] } }
+    func focusedWindow(pid: Int32) -> WindowInfo? { focused[pid].flatMap { wins[$0] } }
+    var frontmostPid: Int32?
+    var fullScreen: Set<WinID> = []
+    // Accessibility on the real platform, which a hung app can stall.
+    private(set) var frontmostLookups = 0
+    func frontmostWindow() -> WindowInfo? {
+        frontmostLookups += 1
+        return frontmostPid.flatMap { focusedWindow(pid: $0) }
+    }
+    func isFullScreen(_ ref: WinID) -> Bool { fullScreen.contains(ref) }
+    func frontmostWindowSummary() -> (ref: WinID, frame: CGRect, app: String)? {
+        guard let w = frontmostPid.flatMap({ focusedWindow(pid: $0) }), let name = processName(pid: w.ref.pid) else { return nil }
+        return (w.ref, w.frame, name)
+    }
+
+    // The user clicked into this window.
+    func bringToFront(_ ref: WinID) {
+        frontmostPid = ref.pid
+        focused[ref.pid] = ref
+    }
+    func window(_ ref: WinID) -> WindowInfo? { wins[ref] }
+    var minimized: Set<WinID> = []
+    func isMinimized(_ ref: WinID) -> Bool { minimized.contains(ref) }
+
+    func setFrame(_ ref: WinID, _ frame: CGRect) {
+        setFrameDirectly(ref, afterSetFrame?(ref, frame) ?? frame)
+    }
+
+    func setPosition(_ ref: WinID, _ point: CGPoint) {
+        setFrameDirectly(ref, CGRect(origin: point, size: frame(ref).size))
+    }
+
+    func raise(_ ref: WinID) { raised.append(ref) }
+    func focus(_ ref: WinID) { focusLog.append(ref) }
+
+    func offSpaceWindowTitles(_ app: String) -> [String?] { offSpace[app] ?? [] }
+
+    func hasWindow(pid: Int32, in frame: CGRect) -> Bool {
+        windows(pid: pid).contains { centre(of: $0.frame, isIn: frame) }
+    }
+
+    func spawn(_ entry: AppEntry) -> Bool {
+        guard entry.launch != nil || entry.profileDir != nil else { return false }
+        launches.append("spawn \(entry.app)" + (entry.profileDir.map { " \($0)" } ?? ""))
+        return true
+    }
+
+    func open(_ app: String) { launches.append("open \(app)") }
+
+    func openNewWindow(pid: Int32) {
+        launches.append("new \(procs.first { $0.pid == pid }?.name ?? "?")")
+    }
+
+    func observe(apps: Set<String>) { observed = apps }
+    func watchResize(_ ref: WinID) {}
+
+    func savedProfile(_ key: String) -> String? { saved[key] }
+    func saveProfile(_ name: String, _ key: String) { saved[key] = name }
+    // Titles, which is what a person reads first.
+    func showAlert(_ notice: Notice) { alerts.append(notice.title) }
+
+    // "event K=V K=V ..." per trigger.
+
+    private(set) var watchingKeys = false
+    private(set) var watchingDrags = false
+    // Every overlay drawn, latest last; nil while hidden.
+    private(set) var overlayDraws: [[OverlayElement]] = []
+    private(set) var overlay: [OverlayElement]?
+    func watchInput(keys: Bool, drags: Bool) {
+        watchingKeys = keys
+        watchingDrags = drags
+    }
+    var heldModifiers: Set<Modifier> = []
+    private(set) var prompts = 0
+    func showPrompt() { prompts += 1 }
+    // The cut-out while diving, wrapped so a full dim (nil) differs from off.
+    private(set) var dive: CGRect??
+    func showDive(hole: CGRect?) { dive = .some(hole) }
+    func hideDive() { dive = nil }
+    private(set) var glitches: [CGRect] = []
+    func glitch(_ rect: CGRect) { glitches.append(rect) }
+    private(set) var pulses: [(rects: [CGRect], armed: Bool)] = []
+    func icePulse(_ rects: [CGRect], armed: Bool) { pulses.append((rects, armed)) }
+    // Off screen: minimized or on another Space.
+    var offScreen: Set<WinID> = []
+    func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect] {
+        var out: [WinID: CGRect] = [:]
+        for ref in refs where !offScreen.contains(ref) { out[ref] = wins[ref]?.frame }
+        return out
+    }
+    var leftMouseDown = false
+    func onScreenWindows(meeting rect: CGRect) -> [(ref: WinID, frame: CGRect)] {
+        order.filter { !offScreen.contains($0) && !minimized.contains($0) }
+            .compactMap { ref in wins[ref].flatMap { $0.isStandard && $0.frame.intersects(rect) ? (ref, $0.frame) : nil } }
+    }
+    private(set) var hud: (rows: [HudRow], right: [HudRow], placement: HudPlacement, screen: CGRect)?
+    private(set) var hudDraws = 0
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect) {
+        hud = (left, right, placement, screen)
+        hudDraws += 1
+    }
+    func hideHud() { hud = nil }
+    // Commands run so far; answer them with `finishShell`.
+    private(set) var shells: [(command: String, done: @MainActor (String) -> Void)] = []
+    func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void) {
+        shells.append((command, done))
+    }
+    private(set) var popups: [(item: Int, title: String, command: String)] = []
+    func toggleHudPopup(item: Int, title: String, command: String, timeout: Double) { popups.append((item, title, command)) }
+    private(set) var linePopups: [(item: Int, title: String, lines: [String])] = []
+    func toggleHudPopup(item: Int, title: String, lines: [String]) { linePopups.append((item, title, lines)) }
+    private(set) var popupUpdates: [[String]] = []
+    func updateHudPopup(item: Int, lines: [String]) { popupUpdates.append(lines) }
+    func finishShell(_ i: Int, _ output: String) { shells[i].done(output) }
+    var wallClock = Date(timeIntervalSince1970: 1_800_000_000)
+    var volume: (level: Double, muted: Bool)? = (0.5, false)
+    func setVolume(_ level: Double) { volume?.level = level }
+    func setMuted(_ muted: Bool) { volume?.muted = muted }
+    var systemUptime = 0.0
+    func showOverlay(_ elements: [OverlayElement]) {
+        overlayDraws.append(elements)
+        overlay = elements
+    }
+    func hideOverlay() { overlay = nil }
+
+    func allWindows() -> [(app: String, window: WindowInfo)] {
+        order.compactMap { ref in wins[ref].flatMap { w in w.isStandard ? (processName(pid: ref.pid) ?? "?", w) : nil } }
+    }
+    var splits: [String: Double] = [:]
+    func storedSplits() -> [String: Double] { splits }
+    func storeSplits(_ splits: [String: Double]) { self.splits = splits }
+    var configText: String?
+    func readConfig() -> String? { configText }
+    func writeConfig(_ text: String) throws { configText = text }
+    var meetingFeed: MeetingFeed = .waiting
+    func meetings() -> MeetingFeed { meetingFeed }
+    private(set) var opened: [URL] = []
+    func open(url: URL) { opened.append(url) }
+    private(set) var keySheets: [[KeyGroup]] = []
+    func toggleKeySheet(_ groups: [KeyGroup]) { keySheets.append(groups) }
+}
+
+// External 2000x1000: left and right halves, plus full. Laptop: max.
+let sceneJSON = """
+{
+  "screens": { "external": "LF32", "main": "Built-in" },
+  "slots": {
+    "left":  { "screen": "external", "x": 0,   "w": 0.5 },
+    "right": { "screen": "external", "x": 0.5, "w": 0.5 },
+    "full":  { "screen": "external" },
+    "max":   { "screen": "main" },
+  },
+  "apps": {
+    "zed":     { "app": "Zed" },
+    "herdr":   { "app": "Herdr" },
+    "ghostty": { "app": "Ghostty" },
+    "dev":     { "app": "Helium", "titleSuffix": "Development", "profileDir": "Default" },
+    "work":    { "app": "Helium", "titleSuffix": "Work", "profileDir": "Profile 1" },
+  },
+  "keys": { "switcher": ["ctrl", "alt"], "profile": ["ctrl", "alt", "cmd"], "slotMove": ["ctrl", "alt", "shift"], "maximize": "f" },
+  "profiles": {
+    "desk": {
+      "key": "j", "screens": ["external"],
+      "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "right", "fullSlot": "full", "apps": ["dev", "herdr"] },
+      "place": [
+        { "app": "dev",   "slot": "right" },
+        { "app": "work",  "slot": "full" },
+        { "app": "herdr", "slot": "right", "useSwitcherWindow": true },
+        { "app": "zed",   "slot": "left" },
+      ],
+    },
+    "twin": {
+      "key": "t", "screens": ["external"],
+      "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "right", "fullSlot": "full", "apps": [] },
+      "slots": ["right", "left", "full"],
+      "place": [
+        { "app": "ghostty", "slot": "left" },
+        { "app": "ghostty", "slot": "right" },
+      ],
+    },
+    "offgrid": {
+      "key": "h",
+      "switcher": { "anchor": "zed", "anchorSlot": "max", "otherSlot": "max", "fullSlot": "max", "apps": ["zed"] },
+      "place": [{ "app": "zed", "slot": "max" }],
+    },
+  },
+  "defaultProfile": "desk",
+  EXTRA
+}
+"""
+
+let left = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+let right = CGRect(x: 1000, y: 0, width: 1000, height: 1000)
+let full = CGRect(x: 0, y: 0, width: 2000, height: 1000)
+
+@MainActor
+struct Scene {
+    let platform = FakePlatform()
+    let clock = FakeClock()
+    var launchAtLoad = true
+    // Extra top-level JSON5 members, such as feature blocks.
+    var extra = ""
+    // Text swaps on the scene JSON, for one-off variations.
+    var edits: [(String, String)] = []
+
+    func json() -> String {
+        var json = sceneJSON.replacingOccurrences(of: "EXTRA", with: (launchAtLoad ? "" : "\"launchAtLoad\": false,") + extra)
+        for (from, to) in edits { json = json.replacingOccurrences(of: from, with: to) }
+        return json
+    }
+
+    func config() throws -> Config { try Config.decode(Data(json().utf8)) }
+
+    func start() throws -> Engine {
+        try Engine(config: config(), platform: platform, scheduler: clock)
+    }
+}
