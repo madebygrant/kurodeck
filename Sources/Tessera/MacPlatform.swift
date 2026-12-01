@@ -559,7 +559,7 @@ final class MacPlatform: Platform {
         case let .bar(top, reserve):
             let h = HudWindow.barHeight
             let rect = CGRect(x: area.minX, y: top ? area.minY : area.maxY - h, width: area.width, height: h)
-            HudWindow.showBar(left: left, right: right, in: rect, top: top)
+            HudWindow.showBar(left: left, right: right, in: rect, top: top, passThrough: !reserve)
             reserveHud(reserve ? rect : nil)
         }
     }
@@ -626,12 +626,24 @@ final class MacPlatform: Platform {
         var level = Float32(0)
         var size = UInt32(MemoryLayout<Float32>.size)
         var addr = Self.address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
-        guard AudioObjectHasProperty(id, &addr), AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &level) == noErr else { return nil }
-        var muted = UInt32(0)
-        size = UInt32(MemoryLayout<UInt32>.size)
-        addr = Self.address(kAudioDevicePropertyMute)
-        _ = AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &muted)
-        return (Double(level), muted != 0)
+        // A volume it can't change (HDMI, some USB) shows as a dash, not a dead control.
+        var settable: DarwinBoolean = false
+        guard AudioObjectHasProperty(id, &addr), AudioObjectIsPropertySettable(id, &addr, &settable) == noErr, settable.boolValue,
+              AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &level) == noErr
+        else { return nil }
+        return (Double(level), muted(id) ?? (level == 0 && unmuteLevel != nil))
+    }
+
+    // Nil when the device has no mute; then muting sets the volume to zero.
+    private func muted(_ id: AudioDeviceID) -> Bool? {
+        var value = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var addr = Self.address(kAudioDevicePropertyMute)
+        var settable: DarwinBoolean = false
+        guard AudioObjectHasProperty(id, &addr), AudioObjectIsPropertySettable(id, &addr, &settable) == noErr, settable.boolValue,
+              AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr
+        else { return nil }
+        return value != 0
     }
 
     func setVolume(_ level: Double) {
@@ -641,8 +653,21 @@ final class MacPlatform: Platform {
         AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
 
+    // Without a mute, the level before it is kept to come back to.
+    private var unmuteLevel: Double?
+
     func setMuted(_ muted: Bool) {
         guard let id = audioDevice else { return }
+        if self.muted(id) == nil {
+            if muted {
+                unmuteLevel = volume?.level
+                setVolume(0)
+            } else {
+                setVolume(unmuteLevel ?? 0.5)
+                unmuteLevel = nil
+            }
+            return
+        }
         var value = UInt32(muted ? 1 : 0)
         var addr = Self.address(kAudioDevicePropertyMute)
         AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
@@ -665,10 +690,26 @@ final class MacPlatform: Platform {
 
     private func reserveHud(_ rect: CGRect?) {
         guard rect != hudReserved else { return }
+        let old = hudReserved
         hudReserved = rect
         knownUsable = nil
         // Not from inside the engine's own call.
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onEvent?(.screensChanged) } }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.onEvent?(.hudSpaceChanged(from: old, to: rect)) }
+        }
+    }
+
+    func onScreenWindows(meeting rect: CGRect) -> [(ref: WinID, frame: CGRect)] {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        return list.compactMap { info in
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  (info[kCGWindowLayer as String] as? Int) == 0,
+                  let number = info[kCGWindowNumber as String] as? CGWindowID,
+                  let b = bounds(info), b.width >= 100, b.height >= 100, b.intersects(rect)
+            else { return nil }
+            return (WinID(pid: pid, id: number), b)
+        }
     }
     var leftMouseDown: Bool { NSEvent.pressedMouseButtons & 1 != 0 }
     var wallClock: Date { Date() }

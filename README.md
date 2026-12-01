@@ -191,10 +191,16 @@ after changing it, check these by hand on the installed app:
 - Font: the prompt and overlay draw in Nordwand Mono.
 - ICE: `tessera ice`, drag a placed window away and let go; it snaps back
   with a red pulse. A switch still moves windows.
-- HUD: the bar spans its screen, windows sit clear of it, the time ticks,
-  and a `shell` item fills in. `tessera hud` twice gives the space back.
-  Hovering an item with actions washes it gold; scroll and click act, and a
-  popup opens under its item and closes on a click elsewhere.
+- HUD bar: spans its screen, the time ticks, and a `shell` item fills in.
+- HUD space: `tessera hud` off and on; only windows under the bar shrink and
+  grow back, the rest stay put, and undo still works.
+- HUD hover and scroll: an item with actions washes gold under the pointer and
+  keeps it through the clock's tick; scrolling volume moves in small, smooth
+  steps and follows the volume keys.
+- HUD popup: opens under Wi-Fi; a click on the item, on empty bar or in
+  another app closes it.
+- HUD with `"reserve": false`: clicks on empty bar reach the window beneath.
+- Reload: with ICE armed and the HUD hidden, save the config; both stay so.
 
 Publishing a GitHub release runs `.github/workflows/release-dmg.yml`, which
 builds the app and attaches the DMG to the release.

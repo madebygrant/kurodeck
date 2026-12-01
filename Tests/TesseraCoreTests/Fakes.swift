@@ -196,6 +196,10 @@ final class FakePlatform: Platform {
         return out
     }
     var leftMouseDown = false
+    func onScreenWindows(meeting rect: CGRect) -> [(ref: WinID, frame: CGRect)] {
+        order.filter { !offScreen.contains($0) && !minimized.contains($0) }
+            .compactMap { ref in wins[ref].flatMap { $0.isStandard && $0.frame.intersects(rect) ? (ref, $0.frame) : nil } }
+    }
     private(set) var hud: (rows: [HudRow], right: [HudRow], placement: HudPlacement, screen: CGRect)?
     private(set) var hudDraws = 0
     func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect) {

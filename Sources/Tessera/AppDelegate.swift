@@ -74,8 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toasts.show(Notice("Config not loaded", kept, code: "\(error)", action: .openConfig), seconds: 15)
             return
         }
-        engine?.stop()
+        let carry = self.engine?.carry
+        self.engine?.stop()
         let engine = Engine(config: config, platform: platform, scheduler: scheduler)
+        if let carry { engine.adopt(carry) }
         self.engine = engine
         warnedHotkeys = []
         bindHotkeys()

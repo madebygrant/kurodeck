@@ -21,17 +21,17 @@ public struct HudRow: Sendable, Equatable {
     // An SF Symbol the bar shows in place of the label.
     public let icon: String?
     public let style: Style
-    // Which `hud` item it came from, for clicks and scrolls to name; nil if it
-    // has no click, scroll or popup.
-    public let action: Int?
+    // The index of the `hud` item it came from, for clicks and scrolls to name;
+    // nil if it has no click, scroll or popup.
+    public let actionItem: Int?
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
-                action: Int? = nil) {
+                actionItem: Int? = nil) {
         self.label = label
         self.value = value
         self.tone = tone
         self.icon = icon
         self.style = style
-        self.action = action
+        self.actionItem = actionItem
     }
 }
 
@@ -124,7 +124,7 @@ final class Hud {
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || item.item == "volume"
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
-                             action: acts ? i : nil)
+                             actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
         }
         return (left, right)
@@ -214,8 +214,9 @@ final class Hud {
     func scrolled(_ i: Int, _ delta: Int) {
         guard items.indices.contains(i) else { return }
         if items[i].item == "volume", items[i].scroll == nil, let v = engine.platform.volume {
-            engine.platform.setVolume(min(1, max(0, v.level + Double(delta) * Self.volumeStep)))
+            // Unmuted first: a device without a mute unmutes by restoring its level.
             if v.muted { engine.platform.setMuted(false) }
+            engine.platform.setVolume(min(1, max(0, v.level + Double(delta) * Self.volumeStep)))
             return refresh()
         }
         guard let scroll = items[i].scroll, !acting.contains(i) else { return }

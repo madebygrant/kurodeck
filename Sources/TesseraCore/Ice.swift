@@ -32,6 +32,28 @@ final class Ice {
 
     var count: Int { homes.count }
 
+    // Across a config reload, so saving the config doesn't disarm it.
+    struct Carry {
+        let on: Bool
+        let known: Set<WinID>
+        let homes: [WinID: CGRect]
+    }
+    var carry: Carry { Carry(on: on, known: known, homes: homes) }
+
+    func adopt(_ c: Carry) {
+        known.formUnion(c.known)
+        guard c.on, !on else { return }
+        on = true
+        homes = c.homes
+        check()
+    }
+
+    // Moved by Tessera for a reason that isn't a placement (the HUD bar's
+    // space): a held window's home follows it.
+    func moved(_ ref: WinID, to frame: CGRect) {
+        if homes[ref] != nil { homes[ref] = frame }
+    }
+
     func toggle() { on ? stop() : start() }
 
     func start() {

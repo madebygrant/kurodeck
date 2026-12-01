@@ -83,6 +83,21 @@ public final class Engine {
         platform.watchInput(keys: overlay != nil || drag != nil, drags: drag != nil)
     }
 
+    // What a reload carries over: ICE armed and the HUD shown or hidden are
+    // choices made with a key, which saving the config mustn't undo.
+    public struct Carry {
+        let ice: Ice.Carry?
+        let hudVisible: Bool?
+    }
+
+    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible) }
+
+    public func adopt(_ c: Carry) {
+        if let state = c.ice { ice?.adopt(state) }
+        if let visible = c.hudVisible, let hud, visible != hud.visible { hud.toggle() }
+        hud?.refresh()
+    }
+
     public func stop() {
         waits.cancelAll()
         layouts.stop()
@@ -133,6 +148,8 @@ public final class Engine {
             hud?.scrolled(i, delta)
         case .volumeChanged:
             hud?.refresh()
+        case let .hudSpaceChanged(old, new):
+            hudSpaceChanged(from: old, to: new)
         }
     }
 
@@ -374,6 +391,35 @@ public final class Engine {
     func glitch() {
         guard config.isOn(config.glitch), let block = switcher.block else { return }
         platform.glitch(frame(ofSlot: switcher.maximized ? block.fullSlot : block.otherSlot))
+    }
+
+    // Only the windows the bar meets move: re-applying the profile would undo
+    // whatever was arranged by hand, just for showing the HUD.
+    func hudSpaceChanged(from old: CGRect?, to new: CGRect?) {
+        let tolerance: CGFloat = 2
+        if let old {
+            // Windows that were pushed off the bar's edge grow back over its space.
+            let atTop = old.midY < (platform.screens.first { $0.frame.intersects(old) }?.frame.midY ?? .infinity)
+            for (ref, f) in platform.onScreenWindows(meeting: old.insetBy(dx: 0, dy: -tolerance))
+            where abs(atTop ? f.minY - old.maxY : f.maxY - old.minY) <= tolerance {
+                let grown = atTop ? CGRect(x: f.minX, y: old.minY, width: f.width, height: f.height + old.height)
+                                  : CGRect(x: f.minX, y: f.minY, width: f.width, height: f.height + old.height)
+                platform.setFrame(ref, grown)
+                ice?.moved(ref, to: grown)
+            }
+        }
+        if let new {
+            for (ref, f) in platform.onScreenWindows(meeting: new) {
+                // Clear of the bar on the side it isn't.
+                let cut = f.midY > new.midY
+                    ? CGRect(x: f.minX, y: new.maxY, width: f.width, height: f.maxY - new.maxY)
+                    : CGRect(x: f.minX, y: f.minY, width: f.width, height: new.minY - f.minY)
+                guard cut.height >= 100, !platform.isFullScreen(ref) else { continue }
+                platform.setFrame(ref, cut)
+                ice?.moved(ref, to: cut)
+            }
+        }
+        hud?.refresh()
     }
 
     private func refitIfBarsMoved() {

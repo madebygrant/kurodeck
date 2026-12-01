@@ -90,7 +90,9 @@ enum HudWindow {
         panel.orderFrontRegardless()
     }
 
-    static func showBar(left: [HudRow], right: [HudRow], in rect: CGRect, top: Bool) {
+    // With `passThrough` (a bar windows can go under), only the items take the
+    // mouse; anywhere else a click reaches the window beneath.
+    static func showBar(left: [HudRow], right: [HudRow], in rect: CGRect, top: Bool, passThrough: Bool) {
         panel?.orderOut(nil)
         let bar = self.bar ?? {
             let p = clickThroughPanel(level: .floating)
@@ -102,13 +104,40 @@ enum HudWindow {
             return p
         }()
         self.bar = bar
-        let view = barContent(left: left, right: right, size: rect.size, top: top)
-        bar.contentView = view
-        bar.setFrame(cocoa(rect), display: true)
+        // One view kept across redraws, so a scroll gesture's leftover and the
+        // hover survive the clock's tick.
+        let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
+        bar.setFrame(cocoa(rect), display: false)
+        _ = barContent(left: left, right: right, size: rect.size, top: top, into: view)
+        if bar.contentView !== view { bar.contentView = view }
         barTop = top
         bar.orderFrontRegardless()
-        // Rebuilt every second for the clock, so the hover is put back.
+        view.passThrough = passThrough
+        if passThrough {
+            bar.ignoresMouseEvents = true
+            // Other apps' moves; over the bar's own items they come to the view.
+            if moveMonitor == nil {
+                moveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
+                    MainActor.assumeIsolated { HudWindow.pointerMoved() }
+                }
+            }
+        } else {
+            bar.ignoresMouseEvents = false
+            if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
+            moveMonitor = nil
+        }
         view.hover(at: view.convert(bar.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    private static var moveMonitor: Any?
+
+    // Takes the mouse only while the pointer is over an item.
+    static func pointerMoved() {
+        guard let bar, let view = bar.contentView as? BarView, view.passThrough else { return }
+        let p = view.convert(bar.mouseLocationOutsideOfEventStream, from: nil)
+        let over = view.regions.contains { $0.rect.contains(p) }
+        if bar.ignoresMouseEvents == over { bar.ignoresMouseEvents = !over }
+        view.hover(at: p)
     }
 
     // Sent clicks and scroll steps; set by MacPlatform.
@@ -145,9 +174,9 @@ enum HudWindow {
 
     // The wordmark, then the left items; the right items pack in from the far
     // end. Spacing does the grouping, with one rule after the wordmark.
-    static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool) -> BarView {
-        let root = BarView(frame: NSRect(origin: .zero, size: size))
-        root.wantsLayer = true
+    static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, into view: BarView? = nil) -> BarView {
+        let root = view ?? BarView(frame: NSRect(origin: .zero, size: size))
+        root.reset()
         root.layer?.backgroundColor = Theme.panel.cgColor
         let h = size.height
         // A faint raster, lighter than deep dive's.
@@ -284,7 +313,7 @@ enum HudWindow {
         x += 1 + 14
         // A little wider than the item, so it's an easy target.
         func region(_ row: HudRow, _ x: CGFloat, _ width: CGFloat) {
-            guard let item = row.action else { return }
+            guard let item = row.actionItem else { return }
             root.regions.append((NSRect(x: x - 6, y: 0, width: width + 12, height: h), item))
         }
         for row in left {
@@ -301,6 +330,7 @@ enum HudWindow {
             region(row, x, p.width)
             x -= gapRight
         }
+        root.raiseWash()
         return root
     }
 
@@ -381,6 +411,7 @@ enum HudWindow {
 // under the pointer, and clicks and scroll steps sent on.
 final class BarView: NSView {
     var regions: [(rect: NSRect, item: Int)] = []
+    var passThrough = false
     private let wash = CALayer()
     // A trackpad scrolls in points; this many make one step.
     private var pending: CGFloat = 0
@@ -399,10 +430,17 @@ final class BarView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // Over the layers added before it.
-    override func layout() {
-        super.layout()
-        if wash.superlayer == nil { layer?.addSublayer(wash) }
+    // Clears the last drawing; the wash and the scroll leftover stay.
+    func reset() {
+        subviews.forEach { $0.removeFromSuperview() }
+        layer?.sublayers?.filter { $0 !== wash }.forEach { $0.removeFromSuperlayer() }
+        regions = []
+    }
+
+    // Over everything drawn since.
+    func raiseWash() {
+        wash.removeFromSuperlayer()
+        layer?.addSublayer(wash)
     }
 
     func hover(at point: NSPoint) {
@@ -420,11 +458,18 @@ final class BarView: NSView {
         return regions.first { $0.rect.contains(p) }?.item
     }
 
-    override func mouseMoved(with event: NSEvent) { hover(at: convert(event.locationInWindow, from: nil)) }
-    override func mouseExited(with event: NSEvent) { hover(at: NSPoint(x: -1, y: -1)) }
+    override func mouseMoved(with event: NSEvent) {
+        if passThrough { return HudWindow.pointerMoved() }
+        hover(at: convert(event.locationInWindow, from: nil))
+    }
+    override func mouseExited(with event: NSEvent) {
+        if passThrough { return HudWindow.pointerMoved() }
+        hover(at: NSPoint(x: -1, y: -1))
+    }
 
     override func mouseUp(with event: NSEvent) {
-        guard let i = item(event) else { return }
+        // A click on the bar but not an item closes a popup, as one elsewhere does.
+        guard let i = item(event) else { return HudPopup.close() }
         HudWindow.onEvent?(.hudClicked(i))
     }
 
@@ -497,6 +542,8 @@ enum HudPopup {
         panel.orderFrontRegardless()
     }
 
+    static let maxLines = 24
+
     static func content(title: String, lines: [String]) -> NSView {
         let pad: CGFloat = 14, rowH: CGFloat = 20, headerH: CGFloat = 28
         func field(_ s: String, _ font: NSFont, _ color: NSColor) -> NSTextField {
@@ -507,7 +554,8 @@ enum HudPopup {
             f.sizeToFit()
             return f
         }
-        let rows: [(NSTextField?, NSTextField)] = lines.prefix(24).map { line in
+        let shown = lines.count > maxLines ? Array(lines.prefix(maxLines - 1)) + ["… \(lines.count - maxLines + 1) more lines"] : lines
+        let rows: [(NSTextField?, NSTextField)] = shown.map { line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let r = trimmed.range(of: ": "), trimmed.distance(from: trimmed.startIndex, to: r.lowerBound) <= 24 {
                 return (field(String(trimmed[..<r.lowerBound]).uppercased(), Theme.mono(10, .medium), Theme.muted),

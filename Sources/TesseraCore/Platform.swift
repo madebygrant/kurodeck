@@ -67,6 +67,9 @@ public enum PlatformEvent: Sendable {
     // On a HUD item that has actions, by `HudRow.action`.
     case hudClicked(Int)
     case hudScrolled(Int, delta: Int)
+    // The HUD bar took space (`to`) or gave it back (`from`); usable areas have
+    // already changed.
+    case hudSpaceChanged(from: CGRect?, to: CGRect?)
     // The output volume or mute changed, from anywhere.
     case volumeChanged
 }
@@ -134,12 +137,14 @@ public protocol Platform: AnyObject {
     func glitch(_ rect: CGRect)
     // Red edges on `rects`: all of them as ICE arms, one as a window snaps back.
     func icePulse(_ rects: [CGRect], armed: Bool)
+    // Other apps' normal on-screen windows meeting `rect`, from CoreGraphics.
+    func onScreenWindows(meeting rect: CGRect) -> [(ref: WinID, frame: CGRect)]
     // From CoreGraphics, so polling can't stall on a hung app. On-screen windows only.
     func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect]
     var leftMouseDown: Bool { get }
     // `screen` is a whole frame; the platform clears the menu bar and Sketchybar.
     // A reserving bar comes off every screen's usable area, and a change to it
-    // posts `screensChanged`.
+    // posts `hudSpaceChanged`.
     func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect)
     func hideHud()
     // `sh -c`, off the main thread; `done` gets its output, trimmed, on main,

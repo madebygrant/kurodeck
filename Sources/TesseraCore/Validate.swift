@@ -121,6 +121,9 @@ extension Config {
         if let p = hud.position, !HudBlock.positions.contains(p) {
             throw ConfigError("hud.position '\(p)' should be one of \(HudBlock.positions.joined(separator: ", "))")
         }
+        if hud.reserve != nil, case .corner = hud.placement {
+            throw ConfigError("hud.reserve only applies to a bar (position top or bottom)")
+        }
         if let ref = hud.screen, screens[ref] == nil { throw ConfigError("hud.screen names unknown screen '\(ref)'") }
         let lists = [("items", hud.items ?? []), ("right", hud.right ?? [])]
         for (list, items) in lists {

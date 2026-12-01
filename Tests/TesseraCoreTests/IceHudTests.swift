@@ -107,6 +107,19 @@ struct IceTests {
         #expect(throws: CommandError("ice is off; add \"ice\": {} to the config")) { try engine.run(.ice) }
     }
 
+    @Test func aReloadKeepsIceArmed() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(next.iceOn == true)
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(0.6)
+        #expect(s.platform.frame(dev) == right)
+    }
+
     @Test func aKeyWithIceOffBindsNothing() throws {
         var s = Scene()
         s.extra = #""ice": { "enabled": false },"#
@@ -152,7 +165,7 @@ struct IceTests {
     }
 
     @Test func dropsAQuitAppsWindows() throws {
-        let (s, engine, dev) = try scene()
+        let (_, engine, dev) = try scene()
         _ = try engine.run(.ice)
         engine.handle(.appQuit(dev.pid))
         #expect(engine.ice?.count == 1)
@@ -246,8 +259,8 @@ struct HudTests {
 
     @Test func aClickOpensThePopup() throws {
         let (s, engine) = try scene(#"{ "items": ["profile"], "right": [{ "item": "time", "label": "Now", "popup": "cal" }] }"#)
-        #expect(s.platform.hud?.right.first?.action == 1)
-        #expect(s.platform.hud?.rows.first?.action == nil)
+        #expect(s.platform.hud?.right.first?.actionItem == 1)
+        #expect(s.platform.hud?.rows.first?.actionItem == nil)
         engine.handle(.hudClicked(1))
         #expect(s.platform.popups.map(\.command) == ["cal"])
         #expect(s.platform.popups.first?.title == "NOW")
@@ -276,7 +289,7 @@ struct HudTests {
     @Test func volumeScrollsAndMutesNatively() throws {
         let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
         #expect(values(s) == ["VOL=50%"])
-        #expect(s.platform.hud?.rows.first?.action == 0)
+        #expect(s.platform.hud?.rows.first?.actionItem == 0)
         engine.handle(.hudScrolled(0, delta: 3))
         #expect(values(s) == ["VOL=56%"])
         #expect(s.platform.hud?.rows.first?.icon == "speaker.wave.2.fill")
@@ -355,6 +368,51 @@ struct HudTests {
         #expect(s.platform.hud?.screen == moved)
     }
 
+    @Test func aReloadKeepsItHidden() throws {
+        let (s, engine) = try scene("{}")
+        _ = try engine.run(.hud)
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(s.platform.hud == nil)
+        #expect(next.hudVisible == false)
+    }
+
+    @Test func theBarsSpaceMovesOnlyTheWindowsItMeets() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)
+        let finder = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 0, width: 600, height: 500))
+        let away = CGRect(x: 100, y: 600, width: 600, height: 300)
+        let notes = s.platform.addWindow("Notes", frame: away)
+        engine.handle(.hudSpaceChanged(from: nil, to: bar))
+        #expect(s.platform.frame(finder) == CGRect(x: 100, y: 28, width: 600, height: 472))
+        #expect(s.platform.frame(notes) == away)
+        engine.handle(.hudSpaceChanged(from: bar, to: nil))
+        #expect(s.platform.frame(finder) == CGRect(x: 100, y: 0, width: 600, height: 500))
+    }
+
+    @Test func theBarsSpaceKeepsUndo() throws {
+        let (s, engine) = try scene("{}")
+        let dev = s.platform.windows(pid: s.platform.process("Helium").pid)[0].ref
+        engine.bindings.first { $0.key == "f" }!.action()
+        #expect(s.platform.frame(dev) == full)
+        engine.handle(.hudSpaceChanged(from: nil, to: CGRect(x: 0, y: 0, width: 2000, height: 28)))
+        engine.undo()
+        // The right slot; `right` here is the helper above.
+        #expect(s.platform.frame(dev) == CGRect(x: 1000, y: 0, width: 1000, height: 1000))
+    }
+
+    @Test func aBottomBarCutsFromBelow() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 972, width: 2000, height: 28)
+        let w = s.platform.addWindow("Finder", frame: CGRect(x: 0, y: 500, width: 600, height: 500))
+        engine.handle(.hudSpaceChanged(from: nil, to: bar))
+        #expect(s.platform.frame(w) == CGRect(x: 0, y: 500, width: 600, height: 472))
+        engine.handle(.hudSpaceChanged(from: bar, to: nil))
+        #expect(s.platform.frame(w) == CGRect(x: 0, y: 500, width: 600, height: 500))
+    }
+
     @Test func aReloadHidesIt() throws {
         let (s, engine) = try scene("{}")
         engine.stop()
@@ -373,6 +431,7 @@ struct HudTests {
             (#"{ "position": "middle" }"#, "hud.position 'middle' should be one of top, bottom, topLeft, topRight, bottomLeft, bottomRight"),
             (#"{ "right": ["weather"] }"#, "hud.right[0] 'weather' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
             (#"{ "screen": "tv" }"#, "hud.screen names unknown screen 'tv'"),
+            (#"{ "position": "topLeft", "reserve": true }"#, "hud.reserve only applies to a bar (position top or bottom)"),
         ]
         for (hud, message) in cases {
             var s = Scene()
