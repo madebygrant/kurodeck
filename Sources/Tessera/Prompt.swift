@@ -33,13 +33,11 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     // Picked when it opens, so it stays put as the mouse wanders.
     private var area: NSRect = .zero
 
-    private static let accent = NSColor(srgbRed: 0xE3 / 255, green: 0xA8 / 255, blue: 0x3B / 255, alpha: 1)
-    private static let danger = NSColor(srgbRed: 1, green: 0x3B / 255, blue: 0x6B / 255, alpha: 1)
-    private static let muted = NSColor(srgbRed: 0x7D / 255, green: 0x86 / 255, blue: 0x94 / 255, alpha: 1)
-    private static let soft = NSColor(srgbRed: 0xC3 / 255, green: 0xC9 / 255, blue: 0xD4 / 255, alpha: 1)
-    private static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
-        .monospacedSystemFont(ofSize: size, weight: weight)
-    }
+    private static let accent = Theme.accent
+    private static let danger = Theme.danger
+    private static let muted = Theme.muted
+    private static let soft = Theme.soft
+    private static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont { Theme.mono(size, weight) }
 
     private let width: CGFloat = 640
     private let rowHeight: CGFloat = 30
@@ -104,9 +102,9 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
         let root = NSView()
         root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(srgbRed: 0x07 / 255, green: 0x09 / 255, blue: 0x0D / 255, alpha: 0.96).cgColor
-        root.layer?.cornerRadius = 12
-        root.layer?.borderColor = Self.accent.withAlphaComponent(0.8).cgColor
+        root.layer?.backgroundColor = Theme.panel.cgColor
+        root.layer?.cornerRadius = Theme.radius
+        root.layer?.borderColor = Theme.border.cgColor
         root.layer?.borderWidth = 1
         panel.contentView = root
 

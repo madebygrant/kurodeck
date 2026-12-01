@@ -23,7 +23,7 @@ private func clickThroughPanel(level: NSWindow.Level) -> NSPanel {
 
 private let diveLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
 
-private let gold = NSColor(srgbRed: 0xE3 / 255, green: 0xA8 / 255, blue: 0x3B / 255, alpha: 1)
+private let gold = Theme.accent
 
 // Deep dive: a dim, scanlined sheet over every screen with a cut-out around
 // the focused window, and gold brackets on the cut-out's corners.

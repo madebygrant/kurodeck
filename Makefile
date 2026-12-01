@@ -15,6 +15,7 @@ app:
 	cp .build/release/Tessera $(APP)/Contents/MacOS/
 	cp Resources/Info.plist $(APP)/Contents/
 	cp Resources/AppIcon.icns $(APP)/Contents/Resources/
+	cp -R Resources/Fonts $(APP)/Contents/Resources/
 	codesign --force --sign "$(IDENTITY)" $(APP)
 
 install: app

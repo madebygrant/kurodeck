@@ -8,6 +8,13 @@ if let first = CommandLine.arguments.dropFirst().first, !first.hasPrefix("-") {
 }
 
 #if DEBUG
+// `swift run` has no app bundle, so the snapshots load the fonts from the repo.
+if CommandLine.arguments.contains(where: { $0.hasPrefix("--snapshot-") }) {
+    let fonts = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: "Resources/Fonts"),
+                                                              includingPropertiesForKeys: nil)) ?? []
+    CTFontManagerRegisterFontURLs(fonts.filter { $0.pathExtension == "otf" } as CFArray, .process, true, nil)
+}
+
 // Renders sample overlays to PNGs, for checking the drawing without a live screen.
 if let i = CommandLine.arguments.firstIndex(of: "--snapshot-overlay"), i + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared

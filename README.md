@@ -120,4 +120,6 @@ builds the app and attaches the DMG to the release.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Tessera ships [Nordwand Mono](https://github.com/tywr/Nordwand-Mono)
+by Tanguy Vivier under the SIL Open Font License 1.1, in `Resources/Fonts` with
+its licence.

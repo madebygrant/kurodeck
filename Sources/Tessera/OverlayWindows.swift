@@ -8,12 +8,10 @@ enum OverlayWindows {
     // One per display, kept between shows: rebuilding windows on every redraw
     // flickers while you cycle with the overlay up.
     private static var panels: [UInt32: NSPanel] = [:]
-    // The Triad gold. Text on it is dark: white on gold is too faint to read.
-    private static let accent = NSColor(srgbRed: 0xE3 / 255, green: 0xA8 / 255, blue: 0x3B / 255, alpha: 1)
-    private static let onAccent = NSColor(srgbRed: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255, alpha: 1)
-    private static let muted = NSColor(srgbRed: 0xA9 / 255, green: 0xB1 / 255, blue: 0xBF / 255, alpha: 1)
-    private static let soft = NSColor(srgbRed: 0xC3 / 255, green: 0xC9 / 255, blue: 0xD4 / 255, alpha: 1)
-    private static let cardFill = NSColor(srgbRed: 20 / 255, green: 25 / 255, blue: 35 / 255, alpha: 0.62)
+    private static let accent = Theme.accent
+    private static let onAccent = Theme.onAccent
+    private static let muted = Theme.muted
+    private static let soft = Theme.soft
 
     static func hide() {
         for p in panels.values { p.orderOut(nil) }
@@ -98,23 +96,23 @@ enum OverlayWindows {
             root.addSubview(scrim)
 
         case let .anchor(_, name):
-            let card = self.card(local.insetBy(dx: 16, dy: 16), border: NSColor(white: 1, alpha: 0.22), width: 1.5)
+            let card = self.card(local.insetBy(dx: 16, dy: 16), border: accent.withAlphaComponent(0.3), width: 1)
             root.addSubview(card)
             center(stack([
-                label("ANCHOR", 12 * k, .semibold, muted, kern: 1.6),
-                label(name, 36 * k, .semibold, .white),
-                label("Stays here while you switch", 14 * k, .regular, soft),
+                label(Theme.header("ANCHOR"), 12 * k, .medium, muted),
+                label(name, 32 * k, .semibold, .white, truncates: true),
+                label("stays here while you switch", 14 * k, .regular, soft),
             ], spacing: 10 * k, alignment: .centerX), in: card)
 
         case let .appList(_, rows, cycleKeys, maximizeKeys, maximized):
-            let card = self.card(local.insetBy(dx: 16, dy: 16), border: accent, width: 3)
+            let card = self.card(local.insetBy(dx: 16, dy: 16), border: Theme.border, width: 1)
             root.addSubview(card)
-            let width = min(460 * k, card.frame.width - 48)
-            var items: [NSView] = [label("SWITCHER", 12 * k, .semibold, muted, kern: 1.6)]
+            let width = min(480 * k, card.frame.width - 48)
+            var items: [NSView] = [label(Theme.header("SWITCHER"), 12 * k, .medium, muted)]
             for row in rows { items.append(appRow(row, width: width, k: k)) }
             let rule = NSView()
             rule.wantsLayer = true
-            rule.layer?.backgroundColor = NSColor(white: 1, alpha: 0.14).cgColor
+            rule.layer?.backgroundColor = accent.withAlphaComponent(0.25).cgColor
             rule.translatesAutoresizingMaskIntoConstraints = false
             rule.heightAnchor.constraint(equalToConstant: 1).isActive = true
             rule.widthAnchor.constraint(equalToConstant: width - 28).isActive = true
@@ -132,14 +130,14 @@ enum OverlayWindows {
                 let row = stack([keycap(chip.key, k: k, onFill: chip.active),
                                  label(chip.name, 14 * k, chip.active ? .semibold : .regular, chip.active ? onAccent : soft, truncates: true)],
                                 spacing: 8 * k, orientation: .horizontal)
-                return pad(row, h: 14 * k, height: 40 * k, fill: chip.active ? accent : nil, radius: 11 * k)
+                return pad(row, h: 14 * k, height: 40 * k, fill: chip.active ? accent : nil, radius: 6 * k)
             }
             if !shared.isEmpty { parts.append(pad(label("with \(shared)", 12 * k, .regular, muted), h: 8 * k, height: 40 * k)) }
             bottomPill(stack(parts, spacing: 6 * k, orientation: .horizontal), in: root,
                        area: screen.offsetBy(dx: -origin.x, dy: -origin.y), k: k)
 
         case let .slot(_, key, name):
-            let card = self.card(local.insetBy(dx: 16, dy: 16), border: NSColor(white: 1, alpha: 0.35), width: 2, dashed: true)
+            let card = self.card(local.insetBy(dx: 16, dy: 16), border: accent.withAlphaComponent(0.45), width: 1.5, dashed: true)
             root.addSubview(card)
             let compact = card.frame.height < 260 * k
             let size = (compact ? 52 : 88) * k
@@ -147,26 +145,26 @@ enum OverlayWindows {
                          spacing: 14 * k, alignment: .centerX), in: card)
 
         case let .dropTarget(_, name):
-            let card = self.card(local.insetBy(dx: 16, dy: 16), border: accent, width: 4)
+            let card = self.card(local.insetBy(dx: 16, dy: 16), border: accent, width: 2)
             // A tint over the dark card: gold alone over the scrim reads as beige.
             let tint = CALayer()
             tint.frame = CGRect(origin: .zero, size: card.frame.size)
-            tint.cornerRadius = 20
+            tint.cornerRadius = Theme.radius
             tint.backgroundColor = accent.withAlphaComponent(0.1).cgColor
             card.layer?.insertSublayer(tint, at: 0)
             root.addSubview(card)
-            center(stack([label(name, 28 * k, .semibold, .white), label("Release to drop here", 15 * k, .medium, accent)],
+            center(stack([label(name, 28 * k, .semibold, .white), label("release to drop here", 15 * k, .medium, accent)],
                          spacing: 10 * k, alignment: .centerX), in: card)
 
         case let .focused(_, app):
             let frame = NSView(frame: local)
             frame.wantsLayer = true
             frame.layer?.borderColor = accent.cgColor
-            frame.layer?.borderWidth = 3
-            frame.layer?.cornerRadius = 12
+            frame.layer?.borderWidth = 2
+            frame.layer?.cornerRadius = Theme.radius
             frame.layer?.backgroundColor = NSColor(white: 1, alpha: 0.06).cgColor
             root.addSubview(frame)
-            let tag = pad(label("Focused: \(app)", 13 * k, .semibold, onAccent, truncates: true), h: 10 * k, height: 26 * k, fill: accent, radius: 13 * k)
+            let tag = pad(label("FOCUSED  //  \(app)", 13 * k, .semibold, onAccent, truncates: true), h: 10 * k, height: 26 * k, fill: accent, radius: 6 * k)
             tag.widthAnchor.constraint(lessThanOrEqualToConstant: max(60, local.width - 24)).isActive = true
             frame.addSubview(tag)
             NSLayoutConstraint.activate([
@@ -188,15 +186,29 @@ enum OverlayWindows {
         let name = label(row.name, 22 * k, showing ? .semibold : .medium, .white, truncates: true)
         var parts: [NSView] = [keys, name, NSView()]
         switch row.state {
-        case .showing: parts.append(pad(label("Showing", 12 * k, .semibold, onAccent), h: 8 * k, height: 22 * k, fill: accent, radius: 11 * k))
+        case .showing: parts.append(pad(label("SHOWING", 11 * k, .semibold, onAccent), h: 8 * k, height: 22 * k, fill: accent, radius: 4 * k))
         case .notRunning: parts.append(label("opens on switch", 12 * k, .regular, muted))
         case .ready: break
         }
         let line = stack(parts, spacing: 14 * k, orientation: .horizontal)
         line.distribution = .fill
         parts[2].setContentHuggingPriority(.init(1), for: .horizontal)
-        let box = pad(line, h: 14 * k, height: 60 * k, fill: showing ? accent.withAlphaComponent(0.22) : nil, radius: 12 * k)
+        let box = pad(line, h: 14 * k, height: 60 * k, fill: showing ? accent.withAlphaComponent(0.16) : nil, radius: 6 * k)
         box.widthAnchor.constraint(equalToConstant: width).isActive = true
+        // The prompt's picked-row bar.
+        if showing {
+            let bar = NSView()
+            bar.wantsLayer = true
+            bar.layer?.backgroundColor = accent.cgColor
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            box.addSubview(bar)
+            NSLayoutConstraint.activate([
+                bar.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+                bar.widthAnchor.constraint(equalToConstant: 2),
+                bar.topAnchor.constraint(equalTo: box.topAnchor, constant: 10 * k),
+                bar.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -10 * k),
+            ])
+        }
         return box
     }
 
@@ -209,16 +221,16 @@ enum OverlayWindows {
     private static func card(_ frame: CGRect, border: NSColor, width: CGFloat, dashed: Bool = false) -> NSView {
         let view = NSView(frame: frame)
         view.wantsLayer = true
-        view.layer?.backgroundColor = cardFill.cgColor
-        view.layer?.cornerRadius = 20
+        view.layer?.backgroundColor = Theme.card.cgColor
+        view.layer?.cornerRadius = Theme.radius
         if dashed {
             let outline = CAShapeLayer()
             outline.path = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size).insetBy(dx: width / 2, dy: width / 2),
-                                  cornerWidth: 20, cornerHeight: 20, transform: nil)
+                                  cornerWidth: Theme.radius, cornerHeight: Theme.radius, transform: nil)
             outline.fillColor = nil
             outline.strokeColor = border.cgColor
             outline.lineWidth = width
-            outline.lineDashPattern = [10, 8]
+            outline.lineDashPattern = [6, 6]
             view.layer?.addSublayer(outline)
         } else {
             view.layer?.borderColor = border.cgColor
@@ -232,7 +244,7 @@ enum OverlayWindows {
     private static func label(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor,
                               kern: CGFloat = 0, truncates: Bool = false) -> NSTextField {
         let field = NSTextField(labelWithAttributedString: NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .kern: kern,
+            .font: Theme.mono(size, weight), .foregroundColor: color, .kern: kern,
         ]))
         field.translatesAutoresizingMaskIntoConstraints = false
         if truncates {
@@ -244,7 +256,7 @@ enum OverlayWindows {
 
     private static func keycap(_ text: String, k: CGFloat, onFill: Bool = false) -> NSView {
         let ink = onFill ? onAccent : NSColor.white
-        let cap = pad(label(text, 13 * k, .semibold, ink), h: 6 * k, height: 24 * k, fill: ink.withAlphaComponent(0.12), radius: 6 * k)
+        let cap = pad(label(text, 13 * k, .semibold, ink), h: 6 * k, height: 24 * k, fill: ink.withAlphaComponent(0.1), radius: 4 * k)
         cap.layer?.borderColor = ink.withAlphaComponent(0.2).cgColor
         cap.layer?.borderWidth = 1
         cap.widthAnchor.constraint(greaterThanOrEqualToConstant: 24 * k).isActive = true
@@ -254,12 +266,12 @@ enum OverlayWindows {
     private static func bigKeycap(_ text: String, size: CGFloat) -> NSView {
         let cap = NSView()
         cap.wantsLayer = true
-        cap.layer?.backgroundColor = NSColor(white: 1, alpha: 0.1).cgColor
-        cap.layer?.borderColor = NSColor(white: 1, alpha: 0.28).cgColor
-        cap.layer?.borderWidth = 1.5
-        cap.layer?.cornerRadius = size * 0.23
+        cap.layer?.backgroundColor = accent.withAlphaComponent(0.1).cgColor
+        cap.layer?.borderColor = accent.withAlphaComponent(0.6).cgColor
+        cap.layer?.borderWidth = 1
+        cap.layer?.cornerRadius = size * 0.14
         cap.translatesAutoresizingMaskIntoConstraints = false
-        let text = label(text, size * 0.55, .bold, .white)
+        let text = label(text, size * 0.5, .bold, accent)
         cap.addSubview(text)
         NSLayoutConstraint.activate([
             cap.widthAnchor.constraint(equalToConstant: size), cap.heightAnchor.constraint(equalToConstant: size),
@@ -307,10 +319,10 @@ enum OverlayWindows {
     private static func bottomPill(_ content: NSView, in root: NSView, area: CGRect, k: CGFloat) {
         let pill = NSView()
         pill.wantsLayer = true
-        pill.layer?.backgroundColor = NSColor(srgbRed: 16 / 255, green: 20 / 255, blue: 28 / 255, alpha: 0.88).cgColor
-        pill.layer?.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
+        pill.layer?.backgroundColor = Theme.panel.cgColor
+        pill.layer?.borderColor = Theme.border.cgColor
         pill.layer?.borderWidth = 1
-        pill.layer?.cornerRadius = 16 * k
+        pill.layer?.cornerRadius = Theme.radius
         pill.translatesAutoresizingMaskIntoConstraints = false
         content.translatesAutoresizingMaskIntoConstraints = false
         pill.addSubview(content)
