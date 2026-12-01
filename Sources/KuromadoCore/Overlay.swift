@@ -202,7 +202,7 @@ final class Overlay {
               let mods = config.keys.slotMove.map(KeyNames.glyphs)
         else { return [] }
         var out = scrims
-        out += order.enumerated().map { i, slot in .slot(engine.frame(ofSlot: slot), key: "\(i + 1)", name: prettyName(slot)) }
+        out += order.enumerated().map { i, slot in .slot(engine.frame(ofSlot: slot), key: "\(i + 1)", name: prettyName(engine.slotLabel(slot))) }
 
         let front = engine.platform.frontmostWindowSummary()
         let appName = front?.app

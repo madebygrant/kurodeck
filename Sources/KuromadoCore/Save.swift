@@ -10,6 +10,9 @@ extension Engine {
         guard let text = platform.readConfig() else { throw CommandError("couldn't read the config file") }
         let active = profile.flatMap { config.profiles[$0] }
         guard let base = config.profiles[name] ?? active else { throw CommandError("no profile to take a switcher from") }
+        // A layout profile has no `place` to replace, and writing one into it
+        // is an unknown key.
+        if config.profiles[name]?.labels != nil { throw CommandError("save can't write over a layout profile yet") }
 
         var used: Set<WinID> = []
         var candidates: [(ref: String, win: WindowInfo)] = []

@@ -100,6 +100,20 @@ public struct Profile: Codable, Sendable {
     public var switcher: SwitcherBlock
     public var slots: [String]?
     public var place: [Placement]?
+    // Slot to region name, set only by lowering a layout profile; the overlay
+    // and prompt show `left`, not `netrunner.left`. Never read from the file.
+    public var labels: [String: String]?
+
+    private enum CodingKeys: String, CodingKey { case key, modifier, screens, switcher, slots, place }
+
+    init(key: String?, modifier: [String]?, screens: [String]?, switcher: SwitcherBlock, slots: [String]?, place: [Placement]?) {
+        self.key = key
+        self.modifier = modifier
+        self.screens = screens
+        self.switcher = switcher
+        self.slots = slots
+        self.place = place
+    }
 
     // Slot-move key order: `slots` if given, else the slots `place` uses in
     // order of first appearance, which is how someone reads the profile.
@@ -274,6 +288,34 @@ public struct Config: Codable, Sendable {
     }
 
     public var dragsToSlots: Bool { isOn(slotMove) && keys.slotMove != nil && slotMove?.drag != false }
+
+    // Layout profiles lower into slots and apps of their own, so a config of
+    // only those needs neither block.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        screens = try c.decode([String: String].self, forKey: .screens)
+        screenInsets = try c.decodeIfPresent([String: Insets].self, forKey: .screenInsets)
+        gap = try c.decodeIfPresent(Double.self, forKey: .gap)
+        slots = try c.decodeIfPresent([String: Slot].self, forKey: .slots) ?? [:]
+        apps = try c.decodeIfPresent([String: AppEntry].self, forKey: .apps) ?? [:]
+        keys = try c.decode(Keys.self, forKey: .keys)
+        defaultProfile = try c.decode(String.self, forKey: .defaultProfile)
+        launchAtLoad = try c.decodeIfPresent(Bool.self, forKey: .launchAtLoad)
+        slotMove = try c.decodeIfPresent(SlotMoveBlock.self, forKey: .slotMove)
+        rules = try c.decodeIfPresent([Rule].self, forKey: .rules)
+        peek = try c.decodeIfPresent(PeekBlock.self, forKey: .peek)
+        glitch = try c.decodeIfPresent(Feature.self, forKey: .glitch)
+        ice = try c.decodeIfPresent(Feature.self, forKey: .ice)
+        hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
+        overlay = try c.decodeIfPresent(OverlayBlock.self, forKey: .overlay)
+        profiles = [:]
+        for (name, source) in try c.decode([String: ProfileSource].self, forKey: .profiles).sorted(by: { $0.key < $1.key }) {
+            switch source {
+            case let .old(p): profiles[name] = p
+            case let .new(spec): try lower(name, spec)
+            }
+        }
+    }
 
     public static func decode(_ data: Data) throws -> Config {
         let decoder = JSONDecoder()

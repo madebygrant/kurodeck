@@ -33,8 +33,7 @@ extension Engine {
 
         var moving: [Row] = []
         if config.isOn(config.slotMove), let mods = keys.slotMove {
-            let slots = profile.flatMap { config.profiles[$0]?.slotOrder } ?? []
-            moving = slots.enumerated().map { i, slot in Row(chord: chord(mods, "\(i + 1)"), what: prettyName(slot)) }
+            moving = slotLabels.enumerated().map { i, slot in Row(chord: chord(mods, "\(i + 1)"), what: prettyName(slot)) }
             if config.dragsToSlots { moving.append(Row(chord: KeyNames.glyphs(mods) + " drag", what: "Drop in a slot")) }
         }
 

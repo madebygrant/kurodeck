@@ -85,8 +85,8 @@ final class SlotDrag {
         var out: [OverlayElement] = engine.platform.screens.map { .scrim($0.frame) }
         for (i, slot) in order.enumerated() {
             let frame = engine.frame(ofSlot: slot)
-            out.append(slot == hovered ? .dropTarget(frame, name: prettyName(slot))
-                                       : .slot(frame, key: "\(i + 1)", name: prettyName(slot)))
+            let name = prettyName(engine.slotLabel(slot))
+            out.append(slot == hovered ? .dropTarget(frame, name: name) : .slot(frame, key: "\(i + 1)", name: name))
         }
         return out
     }

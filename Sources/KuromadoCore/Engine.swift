@@ -326,7 +326,7 @@ public final class Engine {
     // Checks names and counts without acting, so the prompt can keep a typo
     // open instead of closing on it.
     public func validate(_ command: Command) throws {
-        let slots = profile.flatMap { config.profiles[$0]?.slotOrder } ?? []
+        let slots = slotLabels
         func checkCount(_ n: Int, _ count: Int, _ what: String) throws {
             if n > count { throw CommandError("\(profile ?? "this profile") has \(count) \(what)") }
         }
@@ -363,8 +363,16 @@ public final class Engine {
     }
 
     private func slotIndex(named name: String) -> Int? {
-        (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).firstIndex { $0.lowercased() == name.lowercased() }
+        (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).firstIndex { slotLabel($0).lowercased() == name.lowercased() }
     }
+
+    // What a slot is called where people see or type it: a layout profile's
+    // region name (`left`), else the slot's own.
+    func slotLabel(_ slot: String) -> String {
+        profile.flatMap { config.profiles[$0]?.labels?[slot] } ?? slot
+    }
+
+    var slotLabels: [String] { (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).map(slotLabel) }
 
     // The prompt's placeholder, from this config, so it shows commands that work.
     public var promptHint: String {
@@ -402,7 +410,7 @@ public final class Engine {
         switch verb {
         case "apply": options = config.profiles.keys.sorted()
         case "switch": options = switcher.block?.apps ?? []
-        case "move": options = profile.flatMap { config.profiles[$0]?.slotOrder } ?? []
+        case "move": options = slotLabels
         case "save": options = config.profiles.keys.sorted()
         case "split": options = ["left", "right", "reset"]
         default: options = []
