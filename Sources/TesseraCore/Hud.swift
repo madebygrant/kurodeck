@@ -103,6 +103,10 @@ final class Hud {
             drawn = (rows.left, rows.right, screen)
             engine.platform.showHud(left: rows.left, right: rows.right, at: block.placement, screen: screen)
         }
+        // An open agenda keeps up as events end and the calendar changes.
+        for (i, item) in items.enumerated() where showsAgenda(item) {
+            engine.platform.updateHudPopup(item: i, lines: agenda())
+        }
         tick?.cancel()
         tick = engine.scheduler.after(1) { [weak self] in self?.refresh() }
     }
@@ -199,15 +203,15 @@ final class Hud {
         let soon = item.alertBefore ?? Self.defaultAlertBefore
         guard let m = shownMeeting(soon: soon) else { return nil }
         let now = engine.platform.wallClock
-        let title = m.title.count > 28 ? m.title.prefix(27) + "…" : m.title
+        let title = (m.title.count > 28 ? m.title.prefix(27) + "…" : m.title).uppercased()
         let icon = m.link != nil ? "video.fill" : "calendar"
         if m.start <= now {
             let left = Int((m.end.timeIntervalSince(now) / 60).rounded(.up))
-            return HudRow("MTG", "\(title) · \(left)m LEFT", .accent, icon: icon)
+            return HudRow("MTG", "\(title) · \(left)M LEFT", .accent, icon: icon)
         }
         let mins = Int((m.start.timeIntervalSince(now) / 60).rounded(.up))
-        if Double(mins) <= soon { return HudRow("MTG", "\(title) IN \(mins)m", .alert, icon: icon) }
-        if mins < 60 { return HudRow("MTG", "\(title) IN \(mins)m", icon: icon) }
+        if Double(mins) <= soon { return HudRow("MTG", "\(title) IN \(mins)M", .alert, icon: icon) }
+        if mins < 60 { return HudRow("MTG", "\(title) IN \(mins)M", icon: icon) }
         return HudRow("MTG", "\(title) \(format(item.format ?? "HH:mm", m.start))", .muted, icon: icon)
     }
 
@@ -221,6 +225,8 @@ final class Hud {
         if let next, next.start.timeIntervalSince(now) <= soon * 60 { return next }
         return today.first { $0.start <= now && $0.end > now } ?? next
     }
+
+    private func showsAgenda(_ item: HudItem) -> Bool { item.item == "date" && item.click == nil && item.popup == nil }
 
     // What a click on the date shows: what's left of today, then tomorrow.
     func agenda() -> [String] {
@@ -265,7 +271,7 @@ final class Hud {
             engine.platform.setMuted(!v.muted)
             refresh()
         }
-        if item.item == "date", item.click == nil, item.popup == nil {
+        if showsAgenda(item) {
             engine.platform.toggleHudPopup(item: i, title: "AGENDA", lines: agenda())
         }
         // A meeting joins its call, or opens Calendar without one.

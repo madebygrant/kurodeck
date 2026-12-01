@@ -210,6 +210,8 @@ final class FakePlatform: Platform {
     func toggleHudPopup(item: Int, title: String, command: String, timeout: Double) { popups.append((item, title, command)) }
     private(set) var linePopups: [(item: Int, title: String, lines: [String])] = []
     func toggleHudPopup(item: Int, title: String, lines: [String]) { linePopups.append((item, title, lines)) }
+    private(set) var popupUpdates: [[String]] = []
+    func updateHudPopup(item: Int, lines: [String]) { popupUpdates.append(lines) }
     func finishShell(_ i: Int, _ output: String) { shells[i].done(output) }
     var wallClock = Date(timeIntervalSince1970: 1_800_000_000)
     var volume: (level: Double, muted: Bool)? = (0.5, false)
@@ -225,9 +227,9 @@ final class FakePlatform: Platform {
     func allWindows() -> [(app: String, window: WindowInfo)] {
         order.compactMap { ref in wins[ref].flatMap { w in w.isStandard ? (processName(pid: ref.pid) ?? "?", w) : nil } }
     }
-    var numbers: [String: Double] = [:]
-    func storedNumber(_ key: String) -> Double? { numbers[key] }
-    func storeNumber(_ value: Double?, _ key: String) { numbers[key] = value }
+    var splits: [String: Double] = [:]
+    func storedSplits() -> [String: Double] { splits }
+    func storeSplits(_ splits: [String: Double]) { self.splits = splits }
     var configText: String?
     func readConfig() -> String? { configText }
     func writeConfig(_ text: String) throws { configText = text }

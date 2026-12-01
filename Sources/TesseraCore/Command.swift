@@ -89,6 +89,12 @@ public enum Command: Equatable, Sendable {
 }
 
 extension Command {
+    // Any app or web page can open a tessera:// URL, so one mustn't write the config.
+    public var allowedFromURL: Bool {
+        if case .save = self { return false }
+        return true
+    }
+
     // Cycle can fire in bursts from a scroll and needs no answer.
     public var waitsForReply: Bool {
         switch self {

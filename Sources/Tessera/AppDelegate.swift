@@ -145,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for url in urls {
             do {
                 let command = try Command(url: url)
+                guard command.allowedFromURL else { throw CommandError("save runs only from the prompt or the CLI") }
                 guard let engine else { throw CommandError("no config loaded") }
                 _ = try engine.run(command)
             } catch {

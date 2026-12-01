@@ -120,13 +120,14 @@ final class MacPlatform: Platform {
         return _AXUIElementGetWindow(el, &id) == .success ? id : nil
     }
 
-    private func info(_ el: AXUIElement, _ pid: pid_t) -> WindowInfo? {
+    // `remember` keeps the handle for later lookups by WinID.
+    private func info(_ el: AXUIElement, _ pid: pid_t, remember: Bool = true) -> WindowInfo? {
         var subrole: CFTypeRef?
         // A closed window's element still yields its id, so check it's alive.
         if AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &subrole) == .invalidUIElement { return nil }
         guard let id = windowID(el) else { return nil }
         let ref = WinID(pid: pid, id: id)
-        elements[ref] = el
+        if remember { elements[ref] = el }
         var point = CGPoint.zero
         var size = CGSize.zero
         if let v = axCopy(el, kAXPositionAttribute) { AXValueGetValue(v as! AXValue, .cgPoint, &point) }
@@ -627,6 +628,8 @@ final class MacPlatform: Platform {
         HudPopup.toggle(item: item, title: title, lines: lines)
     }
 
+    func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
+
     func hideHud() {
         HudPopup.close()
         HudWindow.hide()
@@ -707,6 +710,7 @@ final class MacPlatform: Platform {
     func hideOverlay() { OverlayWindows.hide() }
 
     // A short timeout per app: one hung app mustn't stall the prompt for long.
+    // Handles aren't kept, or every find would add every window to `elements`.
     func allWindows() -> [(app: String, window: WindowInfo)] {
         let me = ProcessInfo.processInfo.processIdentifier
         let stack = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
@@ -718,9 +722,9 @@ final class MacPlatform: Platform {
         for app in NSWorkspace.shared.runningApplications
         where app.activationPolicy == .regular && !app.isTerminated && app.processIdentifier != me {
             let el = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetMessagingTimeout(el, 0.3)
+            AXUIElementSetMessagingTimeout(el, 0.1)
             for w in axElements(axCopy(el, kAXWindowsAttribute)) {
-                guard let info = info(w, app.processIdentifier), info.isStandard else { continue }
+                guard let info = info(w, app.processIdentifier, remember: false), info.isStandard else { continue }
                 out.append((app.localizedName ?? "?", info))
             }
         }
@@ -728,12 +732,16 @@ final class MacPlatform: Platform {
         return out.sorted { (depth[$0.window.ref.id] ?? .max) < (depth[$1.window.ref.id] ?? .max) }
     }
 
-    func storedNumber(_ key: String) -> Double? { UserDefaults.standard.object(forKey: key) as? Double }
-    func storeNumber(_ value: Double?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
+    func storedSplits() -> [String: Double] { UserDefaults.standard.dictionary(forKey: "splits") as? [String: Double] ?? [:] }
+    func storeSplits(_ splits: [String: Double]) { UserDefaults.standard.set(splits, forKey: "splits") }
 
     func readConfig() -> String? { try? String(contentsOf: ConfigFile.url, encoding: .utf8) }
-    // In place, not by rename, so the file keeps its permissions and any link to it.
+    // In place, not by rename, so the file keeps its permissions and any link
+    // to it. The old text goes to config.json.bak first, in case the write fails.
     func writeConfig(_ text: String) throws {
+        if let old = readConfig() {
+            try old.write(to: ConfigFile.url.appendingPathExtension("bak"), atomically: true, encoding: .utf8)
+        }
         let handle = try FileHandle(forWritingTo: ConfigFile.url)
         defer { try? handle.close() }
         try handle.truncate(atOffset: 0)

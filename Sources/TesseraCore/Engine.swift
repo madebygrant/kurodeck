@@ -39,8 +39,8 @@ public final class Engine {
     // that changes nothing mustn't cost the step before it.
     private var latest: UndoBatch?
     private var undoBatch: UndoBatch?
-    // Per profile, as moved by the split keys; loaded from storage on first use.
-    var splitShifts: [String: Double] = [:]
+    // Per profile, as moved by the split keys.
+    var splitShifts: [String: Double]
     // The prompt asks on every keystroke, too often for Accessibility across every app.
     var findCache: (at: Double, list: [(label: String, ref: WinID)])?
 
@@ -68,6 +68,7 @@ public final class Engine {
         self.platform = platform
         self.scheduler = scheduler
         waits = Waits(scheduler: scheduler)
+        splitShifts = platform.storedSplits()
         if let list = config.rules, !list.isEmpty { rules = Rules(engine: self, rules: list) }
         platform.observe(apps: Set(config.apps.values.map(\.app)).union(rules?.apps ?? []))
         layouts = Layouts(engine: self)

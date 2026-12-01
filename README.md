@@ -102,7 +102,7 @@ The CLI and `tessera://` URLs take the same commands:
 | `tessera dive`, `ice`, `hud` | `tessera://dive` and so on |
 | `tessera find slack general` | `tessera://find/slack` |
 | `tessera split left`, `right`, `reset` | `tessera://split/left` |
-| `tessera save research` | `tessera://save/research` |
+| `tessera save research` | |
 | `tessera keys` (prints them) | `tessera://keys` (shows the sheet) |
 | `tessera cycle -1` | `tessera://cycle/-1` |
 | `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
@@ -117,7 +117,8 @@ with an Open URLs action.
 
 Any app can open these URLs, web pages included once you've told the browser to
 allow them. The worst one can do is move your windows or start the apps in your
-config, `launch` commands included.
+config, `launch` commands included. `save` writes the config, so it works only
+from the prompt and the CLI.
 
 ## HUD
 

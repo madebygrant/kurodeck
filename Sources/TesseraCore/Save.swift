@@ -1,92 +1,8 @@
 import CoreGraphics
 import Foundation
 
-// The split keys, `find` and `save`: arranging by hand, then keeping it.
+// `save`: where the windows are now, written to the config as a profile.
 extension Engine {
-    // MARK: Split
-
-    static let splitStep = 0.05
-
-    static func splitKey(_ profile: String) -> String { "split." + profile }
-
-    func splitShift(_ profile: String) -> Double {
-        if let s = splitShifts[profile] { return s }
-        let s = platform.storedNumber(Self.splitKey(profile)) ?? 0
-        splitShifts[profile] = s
-        return s
-    }
-
-    func splitLine(_ profile: String?) -> (SplitLine, SwitcherBlock)? {
-        guard let profile, let block = config.profiles[profile]?.switcher,
-              let a = config.slots[block.anchorSlot], let o = config.slots[block.otherSlot],
-              let line = SplitLine(a, o)
-        else { return nil }
-        return (line, block)
-    }
-
-    // -1 left (or up), 1 right (or down), 0 back to the config's. Windows in
-    // either slot follow, whichever app they belong to.
-    func split(_ step: Int) {
-        guard let name = profile, let (line, block) = splitLine(name) else { return }
-        let old = splitShift(name)
-        let raw = step == 0 ? 0 : old + Double(step) * Self.splitStep
-        let new = (min(max(raw, line.range.lowerBound), line.range.upperBound) * 1000).rounded() / 1000
-        guard new != old else { return }
-        // Gathered before any moves, while CoreGraphics still has the old frames.
-        let moves = [block.anchorSlot, block.otherSlot].map { slot in
-            let before = frame(ofSlot: slot)
-            return (slot, platform.onScreenWindows(meeting: before).filter { inSlot($0.frame, before) }.map(\.ref))
-        }
-        splitShifts[name] = new
-        platform.storeNumber(new == 0 ? nil : new, Self.splitKey(name))
-        // Undo would put windows back on the old line while the line stays moved.
-        forgetUndo()
-        for (slot, refs) in moves {
-            let target = frame(ofSlot: slot)
-            for ref in refs { place(ref, in: target) }
-        }
-        stateChanged()
-    }
-
-    // Close enough to count as placed there: Ghostty snaps its size to its cell grid.
-    func inSlot(_ f: CGRect, _ slot: CGRect) -> Bool {
-        abs(f.minX - slot.minX) <= 8 && abs(f.minY - slot.minY) <= 8
-            && abs(f.width - slot.width) <= 40 && abs(f.height - slot.height) <= 40
-    }
-
-    // MARK: Find
-
-    // "App · title", numbered where two read the same, frontmost first.
-    func findables() -> [(label: String, ref: WinID)] {
-        if let c = findCache, scheduler.now - c.at < 2 { return c.list }
-        let base = platform.allWindows().map { app, w in
-            let title = w.title.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-            return (label: title.isEmpty || title == app ? app : "\(app) · \(title)", ref: w.ref)
-        }
-        var counts: [String: Int] = [:]
-        for w in base { counts[w.label.lowercased(), default: 0] += 1 }
-        let list = base.map { w in counts[w.label.lowercased()]! > 1 ? (label: "\(w.label) \(w.ref)", ref: w.ref) : w }
-        findCache = (scheduler.now, list)
-        return list
-    }
-
-    // A whole line from the list picks that window; otherwise every word must appear.
-    func found(_ query: String) -> [(label: String, ref: WinID)] {
-        let list = findables()
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        if let exact = list.first(where: { $0.label.lowercased() == q }) { return [exact] }
-        let words = q.split(separator: " ").filter { $0 != "·" }
-        return list.filter { w in words.allSatisfy { w.label.lowercased().contains($0) } }
-    }
-
-    func focusFound(_ query: String) {
-        guard let hit = found(query).first else { return }
-        findCache = nil
-        platform.focus(hit.ref)
-    }
-
-    // MARK: Save
-
     // The config apps' on-screen windows, each in the slot it sits in or a new
     // one made to fit. A new profile takes the active one's switcher and has no
     // key; an existing one keeps everything but its `place`.
@@ -140,7 +56,12 @@ extension Engine {
         for (slotName, slot) in newSlots {
             out = try ConfigText.set(out, ["slots", slotName], to: Self.json(slot))
         }
-        let placeJSON = "[\n" + place.map { "  { \"app\": \(ConfigText.quoted($0.app)), \"slot\": \(ConfigText.quoted($0.slot)) },\n" }
+        // Switcher apps keep reusing the switcher's window, as the profile had them.
+        let reuse = Set((base.place ?? []).filter { $0.useSwitcherWindow == true }.map(\.app))
+        let placeJSON = "[\n" + place.map {
+            let flag = reuse.contains($0.app) ? ", \"useSwitcherWindow\": true" : ""
+            return "  { \"app\": \(ConfigText.quoted($0.app)), \"slot\": \(ConfigText.quoted($0.slot))\(flag) },\n"
+        }
             .joined() + "]"
         let existed = config.profiles[name] != nil
         if existed {
@@ -156,7 +77,7 @@ extension Engine {
         try platform.writeConfig(out)
         // The split the windows sit on comes with them.
         if !existed, let from = profile, case let shift = splitShift(from), shift != 0 {
-            platform.storeNumber(shift, Self.splitKey(name))
+            storeSplit(shift, for: name)
         }
         let made = newSlots.isEmpty ? "" : ", \(newSlots.count) new slot\(newSlots.count == 1 ? "" : "s")"
         let how = existed ? "" : "; `apply \(name)` or add a key to bind it"

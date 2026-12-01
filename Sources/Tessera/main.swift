@@ -74,7 +74,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-effects"), i + 1 < C
         left: [HudRow("PROFILE", "NETRUNNER", .accent, style: .pill),
                HudRow("APPS", "", style: .tabs(["HERDR", "ZED", "OBSIDIAN"], current: 0)),
                HudRow("ICE", "ARMED · 4", .alert, icon: "snowflake", style: .chip)],
-        right: [HudRow("MTG", "DESIGN CRIT IN 4m", .alert, icon: "video.fill"), HudRow("WIFI", "", icon: "wifi"), HudRow("VOL", "MUTED", .alert, icon: "speaker.slash"),
+        right: [HudRow("MTG", "DESIGN CRIT IN 4M", .alert, icon: "video.fill"), HudRow("WIFI", "", icon: "wifi"), HudRow("VOL", "MUTED", .alert, icon: "speaker.slash"),
                 HudRow("BAT", "80%", icon: "battery.75percent"), HudRow("DATE", "TUE 01 DEC", icon: "calendar"),
                 HudRow("TIME", "11:57:21", .bright, icon: "clock")],
         size: CGSize(width: 1440, height: HudWindow.barHeight), top: true)

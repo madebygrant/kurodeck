@@ -21,7 +21,9 @@ final class Meetings {
             return .waiting
         default: return .denied
         }
-        if cached == nil || Date().timeIntervalSince(fetchedAt) > 60 { fetch() }
+        // A new day moves what "tomorrow" means, so it refetches at midnight too.
+        let now = Date()
+        if cached == nil || now.timeIntervalSince(fetchedAt) > 60 || !Calendar.current.isDate(fetchedAt, inSameDayAs: now) { fetch() }
         return .ready(cached ?? [])
     }
 
@@ -52,15 +54,17 @@ final class Meetings {
     }
 
     // The event's URL, or the first call address in its location or notes.
+    // Web links only: whoever sent the invite chose them, and a click opens them.
     private static func link(_ e: EKEvent) -> URL? {
+        func isWeb(_ url: URL) -> Bool { ["https", "http"].contains(url.scheme?.lowercased() ?? "") }
         func isCall(_ url: URL) -> Bool {
-            guard let host = url.host()?.lowercased() else { return false }
+            guard isWeb(url), let host = url.host()?.lowercased() else { return false }
             return callHosts.contains { host == $0 || host.hasSuffix("." + $0) }
         }
         if let url = e.url, isCall(url) { return url }
         let text = [e.location, e.notes].compactMap { $0 }.joined(separator: "\n")
         let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
         let found = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(\.url) ?? []
-        return found.first(where: isCall) ?? e.url
+        return found.first(where: isCall) ?? e.url.flatMap { isWeb($0) ? $0 : nil }
     }
 }

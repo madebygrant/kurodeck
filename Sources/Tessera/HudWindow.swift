@@ -510,6 +510,7 @@ enum HudPopup {
         guard let anchor = HudWindow.frame(ofItem: item) else { return }
         open = item
         generation += 1
+        shown = nil
         let mine = generation
         show(title: title, lines: ["…"], anchor: anchor)
         run(command, timeout) { output in
@@ -524,8 +525,18 @@ enum HudPopup {
         guard let anchor = HudWindow.frame(ofItem: item) else { return }
         open = item
         generation += 1
+        shown = (title, lines)
         show(title: title, lines: lines, anchor: anchor)
         closeOnClicks()
+    }
+
+    // What a `lines` popup is showing, so an update that changes nothing redraws nothing.
+    private static var shown: (title: String, lines: [String])?
+
+    static func update(item: Int, lines: [String]) {
+        guard open == item, let shown, shown.lines != lines, let anchor = HudWindow.frame(ofItem: item) else { return }
+        self.shown = (shown.title, lines)
+        show(title: shown.title, lines: lines, anchor: anchor)
     }
 
     // Other apps' clicks; the bar's own come in as item clicks.

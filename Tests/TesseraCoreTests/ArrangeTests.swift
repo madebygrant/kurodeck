@@ -20,11 +20,11 @@ struct SplitTests {
         _ = try engine.run(.split(1))
         #expect(s.platform.frame(zed) == CGRect(x: 0, y: 0, width: 1100, height: 1000))
         #expect(s.platform.frame(dev) == CGRect(x: 1100, y: 0, width: 900, height: 1000))
-        #expect(s.platform.numbers["split.desk"] == 0.05)
+        #expect(s.platform.splits == ["desk": 0.05])
         _ = try engine.run(.split(0))
         #expect(s.platform.frame(zed) == left)
         #expect(s.platform.frame(dev) == right)
-        #expect(s.platform.numbers["split.desk"] == nil)
+        #expect(s.platform.splits.isEmpty)
     }
 
     @Test func stopsShortOfSqueezingASlotAway() throws {
@@ -47,6 +47,15 @@ struct SplitTests {
         let again = try s.start()
         _ = try again.run(.apply("desk"))
         #expect(s.platform.frame(zed).width == 1100)
+        withExtendedLifetime(engine) {}
+    }
+
+    @Test func aGoneProfilesSplitIsDropped() throws {
+        let (s, engine, _, _) = try scene()
+        s.platform.storeSplits(["renamed": 0.1])
+        let again = try s.start()
+        _ = try again.run(.split(1))
+        #expect(s.platform.splits == ["desk": 0.05])
         withExtendedLifetime(engine) {}
     }
 
@@ -151,6 +160,27 @@ struct SaveTests {
         let saved = try Config.decode(Data(s.platform.configText!.utf8))
         #expect(saved.profiles["desk"]?.key == "j")
         #expect(saved.profiles["desk"]?.place?.count == 3)
+        // desk reuses the switcher's Herdr window; the saved place still does.
+        #expect(saved.profiles["desk"]?.place?.first { $0.app == "herdr" }?.useSwitcherWindow == true)
+        #expect(saved.profiles["desk"]?.place?.first { $0.app == "zed" }?.useSwitcherWindow == nil)
+    }
+
+    @Test func aResultThatWouldntLoadIsntWritten() throws {
+        var s = Scene()
+        s.extra = #""slotMove": {},"#
+        // Ten windows in ten new slots: more than slot move's nine number keys.
+        for i in 0..<10 {
+            s.platform.addWindow("Ghostty", frame: CGRect(x: 10 + i * 150, y: 300, width: 140, height: 140))
+        }
+        s.platform.configText = s.json()
+        let engine = try s.start()
+        #expect { try engine.run(.save("grid")) } throws: { "\($0)".hasPrefix("not saved") }
+        #expect(s.platform.configText == s.json())
+    }
+
+    @Test func urlsCantSave() throws {
+        #expect(try Command(url: URL(string: "tessera://save/x")!).allowedFromURL == false)
+        #expect(try Command(url: URL(string: "tessera://apply/desk")!).allowedFromURL)
     }
 
     @Test func nothingOnScreenSavesNothing() throws {
@@ -250,7 +280,7 @@ struct HudActionTests {
         s.platform.meetingFeed = .ready([Meeting(title: "Standup", start: now.addingTimeInterval(240),
                                                  end: now.addingTimeInterval(1140), link: call)])
         s.clock.advance(1)
-        #expect(row(s)?.value == "Standup IN 4m")
+        #expect(row(s)?.value == "STANDUP IN 4M")
         #expect(row(s)?.tone == .alert)
         engine.handle(.hudClicked(0))
         #expect(s.platform.opened == [call])
@@ -258,11 +288,11 @@ struct HudActionTests {
         s.platform.meetingFeed = .ready([Meeting(title: "Standup", start: now.addingTimeInterval(-60), end: now.addingTimeInterval(600)),
                                          Meeting(title: "Crit", start: now.addingTimeInterval(1200), end: now.addingTimeInterval(3000))])
         s.clock.advance(1)
-        #expect(row(s)?.value == "Standup · 10m LEFT")
+        #expect(row(s)?.value == "STANDUP · 10M LEFT")
         s.platform.meetingFeed = .ready([Meeting(title: "Crit", start: now.addingTimeInterval(7200), end: now.addingTimeInterval(9000))])
         s.clock.advance(1)
         #expect(row(s)?.tone == .muted)
-        #expect(row(s)?.value.hasPrefix("Crit ") == true)
+        #expect(row(s)?.value.hasPrefix("CRIT ") == true)
         s.platform.meetingFeed = .denied
         s.clock.advance(1)
         #expect(row(s)?.value == "NO CALENDAR ACCESS")
@@ -273,7 +303,7 @@ struct HudActionTests {
         let now = s.platform.wallClock
         s.platform.meetingFeed = .ready([Meeting(title: "Crit", start: now.addingTimeInterval(600), end: now.addingTimeInterval(3600))])
         s.clock.advance(1)
-        #expect(row(s)?.value == "Crit IN 10m")
+        #expect(row(s)?.value == "CRIT IN 10M")
         #expect(row(s)?.tone == .alert)
         withExtendedLifetime(engine) {}
         var bad = Scene()
@@ -299,8 +329,12 @@ struct HudActionTests {
         #expect(lines[2].hasPrefix("# TOMORROW · "))
         #expect(lines[3] == "ALL DAY: Freeze")
         #expect(lines[4] == "09:30: Standup")
+        // It keeps up while open.
+        s.platform.wallClock = now.addingTimeInterval(601)
+        s.clock.advance(1)
+        #expect(s.platform.popupUpdates.last?.contains("NOW: Crit") == false)
         // Tomorrow's events stay off the bar.
-        #expect(s.platform.hud?.rows[1].value == "Crit · 10m LEFT")
+        #expect(s.platform.hud?.rows.count == 1)
     }
 
     @Test func aMeetingWithoutACallOpensCalendar() throws {

@@ -150,6 +150,8 @@ public protocol Platform: AnyObject {
     func toggleHudPopup(item: Int, title: String, command: String, timeout: Double)
     // The same dropdown with lines Tessera wrote; a `# ` line is a heading.
     func toggleHudPopup(item: Int, title: String, lines: [String])
+    // New lines for that dropdown if it's still open; otherwise nothing.
+    func updateHudPopup(item: Int, lines: [String])
     var wallClock: Date { get }
     // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.
     var volume: (level: Double, muted: Bool)? { get }
@@ -162,8 +164,9 @@ public protocol Platform: AnyObject {
     // Every regular app's standard windows on this Space, minimized ones too,
     // frontmost first. Focusing one unminimizes it.
     func allWindows() -> [(app: String, window: WindowInfo)]
-    func storedNumber(_ key: String) -> Double?
-    func storeNumber(_ value: Double?, _ key: String)
+    // Each profile's split, by name.
+    func storedSplits() -> [String: Double]
+    func storeSplits(_ splits: [String: Double])
     // The config file as text; a write is picked up by the reload on save.
     func readConfig() -> String?
     func writeConfig(_ text: String) throws
