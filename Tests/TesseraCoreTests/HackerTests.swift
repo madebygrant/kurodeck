@@ -47,6 +47,11 @@ struct PromptCommandTests {
         #expect(engine.switcher.index == 0)
     }
 
+    @Test func theHintUsesThisConfigsNames() throws {
+        let (_, engine) = try scene()
+        #expect(engine.promptHint == "switch dev, apply desk, dive…")
+    }
+
     @Test func thePromptKeyOpensThePrompt() throws {
         let (s, engine) = try scene()
         engine.bindings.first { $0.key == "space" }!.action()

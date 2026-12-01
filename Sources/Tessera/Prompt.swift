@@ -22,6 +22,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
     var submit: ((String) -> Outcome)?
     var title: (() -> String)?
+    var hint: (() -> String)?
 
     private var panel: PromptPanel?
     private let field = NSTextField()
@@ -57,6 +58,10 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             sync()
         }
         header.stringValue = title?() ?? "TESSERA"
+        field.placeholderAttributedString = NSAttributedString(
+            string: hint?() ?? "",
+            attributes: [.font: Self.mono(22), .foregroundColor: Self.muted.withAlphaComponent(0.6)]
+        )
         layout()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
@@ -124,10 +129,6 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         field.focusRingType = .none
         field.font = Self.mono(22)
         field.textColor = .white
-        field.placeholderAttributedString = NSAttributedString(
-            string: "switch zed, apply netrunner, dive…",
-            attributes: [.font: Self.mono(22), .foregroundColor: Self.muted.withAlphaComponent(0.6)]
-        )
         field.cell?.isScrollable = true
         field.delegate = self
         root.addSubview(field)

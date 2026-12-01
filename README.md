@@ -115,6 +115,20 @@ make test   # run the TesseraCore tests
 make icon   # regenerate Resources/AppIcon.icns
 ```
 
+The tests cover TesseraCore. The macOS side (`Sources/Tessera`) has none, so
+after changing it, check these by hand on the installed app:
+
+- Peek: hold a switcher number past `peek.after`, let go of the modifiers
+  before the number, and the previous app comes back.
+- Launch guard: with an app's window on another Space, a key that would open a
+  second one shows an alert instead, and a sibling's window (Helium Work)
+  doesn't block another (Helium Development).
+- Bar: `brew services restart sketchybar`; within a few seconds, windows sit
+  below the bar again.
+- Drag: hold `keys.slotMove` mid-drag and the slots show; let go over one.
+- Prompt: `keys.prompt`, type, Tab, Return; the app you were in keeps focus.
+- Font: the prompt and overlay draw in Nordwand Mono.
+
 Publishing a GitHub release runs `.github/workflows/release-dmg.yml`, which
 builds the app and attaches the DMG to the release.
 

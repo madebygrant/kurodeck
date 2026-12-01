@@ -91,6 +91,38 @@ struct PeekTests {
         #expect(key(engine, "2").release == nil)
     }
 
+    // A key repeat after a long hold mustn't count as a fresh press.
+    @Test func aLongHoldStillReturns() throws {
+        let (s, engine, herdr) = try scene()
+        key(engine, "2").action()
+        s.clock.advance(15)
+        key(engine, "2").action()
+        key(engine, "2").release?()
+        #expect(engine.switcher.index == 0)
+        #expect(s.platform.frame(herdr) == herdrStart)
+    }
+
+    // A rebind mid-hold loses the release; the next press must still work.
+    @Test func aRebindForgetsTheHold() throws {
+        let (s, engine, _) = try scene()
+        key(engine, "2").action()
+        engine.keysRebound()
+        s.clock.advance(1)
+        engine.switcher.press(0)
+        key(engine, "2").action()
+        #expect(engine.switcher.index == 1)
+    }
+
+    // Without peek nothing sees the release, so nothing may wait for one.
+    @Test func withPeekOffEveryPressCounts() throws {
+        let (s, engine, _) = try scene(peek: "")
+        key(engine, "2").action()
+        engine.switcher.press(0)
+        s.clock.advance(1)
+        key(engine, "2").action()
+        #expect(engine.switcher.index == 1)
+    }
+
     @Test func negativeDelayIsAConfigError() {
         var s = Scene()
         s.extra = #""peek": { "after": -1 },"#

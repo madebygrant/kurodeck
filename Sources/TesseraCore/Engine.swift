@@ -159,20 +159,25 @@ public final class Engine {
 
     // MARK: Peek
 
-    // The switcher number last pressed, when, and the undo step it made; nil
-    // when there's nothing to return from.
+    // The switcher number held down, when it went down, and the undo step it
+    // made. Set only while held, so only with peek on: nothing else clears it.
     private var peekPress: (index: Int, at: Double, batch: Int?)?
 
     func switcherPressed(_ i: Int) {
+        guard config.isOn(config.peek) else { return switcher.press(i) }
         let now = scheduler.now
-        // Key repeat while held. Bounded, in case the release was never seen.
-        if let p = peekPress, p.index == i, switcher.index == i, now - p.at < 10 { return }
+        // Key repeat, however long the hold.
+        if let p = peekPress, p.index == i { return }
         let before = undoBatch?.id
         switcher.press(i)
         let made = undoBatch.flatMap { $0.id != before ? $0.id : nil }
         // Undoing a launch midway would strand the window when it lands.
         peekPress = (i, now, switcher.launching ? nil : made)
     }
+
+    // A rebind drops the releases of keys held through it, which would leave
+    // a number ignored as a repeat.
+    public func keysRebound() { peekPress = nil }
 
     // Held past `peek.after`, the key was a look: going back is the undo of
     // its own switch, which also returns focus to where it was.
@@ -288,6 +293,14 @@ public final class Engine {
 
     private func slotIndex(named name: String) -> Int? {
         (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).firstIndex { $0.lowercased() == name.lowercased() }
+    }
+
+    // The prompt's placeholder, from this config, so it shows commands that work.
+    public var promptHint: String {
+        var parts: [String] = []
+        if let app = switcher.block?.apps.first { parts.append("switch \(app)") }
+        if let name = config.profiles.keys.sorted().first { parts.append("apply \(name)") }
+        return (parts + ["dive"]).joined(separator: ", ") + "…"
     }
 
     // A ref, its display name or the app's own name, in any case.

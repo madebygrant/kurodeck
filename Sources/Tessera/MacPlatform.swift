@@ -292,7 +292,7 @@ final class MacPlatform: Platform {
             }
             guard !hidden.isEmpty else { continue }
             // Without titles every one might be ours, as before.
-            guard let titles = remoteWindowTitles(pid: p.pid) else {
+            guard let titles = remoteWindowTitles(pid: p.pid, finding: Set(hidden)) else {
                 out += hidden.map { _ in nil }
                 continue
             }
@@ -302,20 +302,26 @@ final class MacPlatform: Platform {
         return out
     }
 
-    // Probes element ids 0..<1000, as AltTab does. Nil when the private call
-    // fails or the app stops answering.
-    private func remoteWindowTitles(pid: pid_t) -> [CGWindowID: String]? {
+    // Probes element ids until every window in `finding` is titled. Long-running
+    // browsers number windows past AltTab's 1000, hence the higher ceiling;
+    // about 0.1s per 1000. Nil when the private call fails or the app hangs.
+    private func remoteWindowTitles(pid: pid_t, finding: Set<CGWindowID>) -> [CGWindowID: String]? {
         var token = Data(count: 20)
         withUnsafeBytes(of: pid) { token.replaceSubrange(0..<4, with: $0) }
         withUnsafeBytes(of: UInt32(0x636F_636F)) { token.replaceSubrange(8..<12, with: $0) }
         var titles: [CGWindowID: String] = [:]
-        for elementID: UInt64 in 0..<1000 {
+        // Ids run roughly in order, so a long gap means they've run out: a
+        // surface that isn't a window would otherwise cost the full ceiling.
+        var lastLive: UInt64 = 0
+        for elementID: UInt64 in 0..<10_000 {
+            if finding.isSubset(of: titles.keys) || elementID - lastLive > 1000 { break }
             withUnsafeBytes(of: elementID) { token.replaceSubrange(12..<20, with: $0) }
             guard let el = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue() else { return nil }
             AXUIElementSetMessagingTimeout(el, 0.2)
             var subrole: CFTypeRef?
             let err = AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &subrole)
             if err == .cannotComplete { return nil }
+            if err != .invalidUIElement { lastLive = elementID }
             guard (subrole as? String) == kAXStandardWindowSubrole, let id = windowID(el) else { continue }
             titles[id] = axCopy(el, kAXTitleAttribute) as? String ?? ""
         }

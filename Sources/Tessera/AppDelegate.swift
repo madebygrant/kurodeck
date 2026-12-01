@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func inputSourceChanged() { bindHotkeys() }
 
     private func bindHotkeys() {
+        engine?.keysRebound()
         let problems = hotkeys.bindAll(engine?.bindings ?? [])
         let fresh = problems.filter { !warnedHotkeys.contains($0) }
         warnedHotkeys.formUnion(fresh)
@@ -97,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func wirePrompt() {
         platform.onPrompt = { [weak self] in self?.prompt.show() }
         prompt.complete = { [weak self] in self?.engine?.completions(for: $0) ?? [] }
+        prompt.hint = { [weak self] in self?.engine?.promptHint ?? "status" }
         prompt.title = { [weak self] in
             let profile = self?.engine?.profile.map { "  //  " + $0.uppercased() } ?? ""
             return "TESSERA  //  UPLINK" + profile
