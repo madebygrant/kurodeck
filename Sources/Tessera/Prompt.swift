@@ -27,6 +27,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private var panel: PromptPanel?
     private let field = NSTextField()
     private let header = NSTextField(labelWithString: "")
+    private let mark = Theme.mark(14)
     private let footer = NSTextField(labelWithString: "tab complete   ↑↓ pick   ⏎ run   esc close")
     private var rows: [NSView] = []
     private var state = PromptState { _ in [] }
@@ -57,7 +58,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             state.reset()
             sync()
         }
-        header.stringValue = title?() ?? "TESSERA"
+        header.stringValue = title?() ?? "UPLINK"
         field.placeholderAttributedString = NSAttributedString(
             string: hint?() ?? "",
             attributes: [.font: Self.mono(22), .foregroundColor: Self.muted.withAlphaComponent(0.6)]
@@ -87,7 +88,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         state.down()
         field.stringValue = text
         message = error.map { ([$0], true) }
-        header.stringValue = title?() ?? "TESSERA"
+        header.stringValue = title?() ?? "UPLINK"
         layout()
         guard let root = panel.contentView, let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) else { return nil }
         root.cacheDisplay(in: root.bounds, to: rep)
@@ -116,6 +117,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         header.font = Self.mono(11, .medium)
         header.textColor = Self.muted
         root.addSubview(header)
+        root.addSubview(mark)
 
         let caret = NSTextField(labelWithString: ">")
         caret.font = Self.mono(22, .bold)
@@ -166,7 +168,8 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
         // Top-down positions, flipped into AppKit's bottom-up as they're placed.
         func y(_ top: CGFloat, _ h: CGFloat) -> CGFloat { height - top - h }
-        header.frame = NSRect(x: 20, y: y(12, 16), width: width - 40, height: 16)
+        mark.frame = NSRect(x: 20, y: y(12, 14) - 1, width: 14, height: 14)
+        header.frame = NSRect(x: 44, y: y(12, 16), width: width - 64, height: 16)
         if let caret = root.subviews.first(where: { $0.identifier?.rawValue == "caret" }) {
             caret.frame = NSRect(x: 18, y: y(headerH + 6, 30), width: 22, height: 30)
         }

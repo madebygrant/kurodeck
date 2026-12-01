@@ -67,6 +67,8 @@ public enum PlatformEvent: Sendable {
     // On a HUD item that has actions, by `HudRow.action`.
     case hudClicked(Int)
     case hudScrolled(Int, delta: Int)
+    // On one of the `apps` item's tabs, numbered from 0.
+    case hudTabClicked(Int, tab: Int)
     // The HUD bar took space (`to`) or gave it back (`from`); usable areas have
     // already changed.
     case hudSpaceChanged(from: CGRect?, to: CGRect?)
@@ -146,6 +148,8 @@ public protocol Platform: AnyObject {
     func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void)
     // The dropdown under a bar item, showing `command`'s output; open again closes it.
     func toggleHudPopup(item: Int, title: String, command: String, timeout: Double)
+    // The same dropdown with lines Tessera wrote; a `# ` line is a heading.
+    func toggleHudPopup(item: Int, title: String, lines: [String])
     var wallClock: Date { get }
     // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.
     var volume: (level: Double, muted: Bool)? { get }
@@ -154,6 +158,62 @@ public protocol Platform: AnyObject {
     var systemUptime: Double { get }
     func showOverlay(_ elements: [OverlayElement])
     func hideOverlay()
+
+    // Every regular app's standard windows on this Space, minimized ones too,
+    // frontmost first. Focusing one unminimizes it.
+    func allWindows() -> [(app: String, window: WindowInfo)]
+    func storedNumber(_ key: String) -> Double?
+    func storeNumber(_ value: Double?, _ key: String)
+    // The config file as text; a write is picked up by the reload on save.
+    func readConfig() -> String?
+    func writeConfig(_ text: String) throws
+    // Cheap enough to ask every second: the platform caches and refetches.
+    func meetings() -> MeetingFeed
+    func open(url: URL)
+    // Shown until a key, a click or this again.
+    func toggleKeySheet(_ groups: [KeyGroup])
+}
+
+public struct Meeting: Sendable, Equatable {
+    public let title: String
+    public let start: Date
+    public let end: Date
+    // A video call link from the event's URL, location or notes.
+    public let link: URL?
+    public let allDay: Bool
+    public init(title: String, start: Date, end: Date, link: URL? = nil, allDay: Bool = false) {
+        self.title = title
+        self.start = start
+        self.end = end
+        self.link = link
+        self.allDay = allDay
+    }
+}
+
+public enum MeetingFeed: Sendable, Equatable {
+    // Asking for calendar access, or the first fetch.
+    case waiting
+    case denied
+    // Today's and tomorrow's events still to end, soonest first.
+    case ready([Meeting])
+}
+
+// One section of the key sheet.
+public struct KeyGroup: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public let chord: String
+        public let what: String
+        public init(chord: String, what: String) {
+            self.chord = chord
+            self.what = what
+        }
+    }
+    public let title: String
+    public let rows: [Row]
+    public init(title: String, rows: [Row]) {
+        self.title = title
+        self.rows = rows
+    }
 }
 
 // An error worth interrupting for: what went wrong, then what to do about it.
@@ -216,10 +276,17 @@ public final class MainScheduler: Scheduler {
 extension Config {
     // A missing monitor falls back to the first screen instead of erroring.
     public func frame(ofSlot name: String, screens list: [ScreenInfo]) -> CGRect {
-        guard let slot = slots[name] else { return .zero }
-        let spec = screens[slot.screen] ?? slot.screen
-        guard let screen = list.first(where: { $0.name.contains(spec) }) ?? list.first else { return .zero }
+        slots[name].map { frame(of: $0, screens: list) } ?? .zero
+    }
+
+    public func frame(of slot: Slot, screens list: [ScreenInfo]) -> CGRect {
+        guard let screen = self.screen(of: slot, in: list) else { return .zero }
         return frameFor(screen: screen.usable, inset: screenInsets?[slot.screen], gap: gap ?? 0, slot: slot)
+    }
+
+    func screen(of slot: Slot, in list: [ScreenInfo]) -> ScreenInfo? {
+        let spec = screens[slot.screen] ?? slot.screen
+        return list.first(where: { $0.name.contains(spec) }) ?? list.first
     }
 }
 

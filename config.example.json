@@ -55,6 +55,10 @@
     // Also on keys.switcher: ICE and the HUD on and off. Each needs its block below.
     "ice": "i",
     "hud": "h",
+    // Also on keys.switcher: move the line between the anchor and the other
+    // slot left and right (kept per profile), and a sheet of every key.
+    "split": ["-", "="],
+    "help": "k",
     "profile":  ["ctrl", "alt", "cmd"],
     "maximize": "f",
     // On keys.switcher: back to the app shown before, and undo the last key
@@ -87,7 +91,10 @@
     "position": "bottom",
     "items": ["profile", "apps", "ice", "dive"],
     // `icon` is an SF Symbol; output starting with `!` shows red.
+    // `meeting` is your next calendar event, red `alertBefore` minutes out;
+    // click it to join the call.
     "right": [
+      { "item": "meeting", "alertBefore": 5 },
       { "shell": "pmset -g batt | grep -o '[0-9]*%'", "label": "BAT", "icon": "battery.75percent", "every": 30 },
       { "item": "time", "format": "HH:mm" },
     ],
@@ -104,7 +111,8 @@
     { "app": "zoom.us", "slot": "mainMax" },
   ],
 
-  // key       rides on keys.profile unless the profile names its own `modifier`
+  // key       rides on keys.profile unless the profile names its own `modifier`;
+  //           without one, the profile is applied by name (`apply`, the menu)
   // switcher  anchor + anchorSlot pinned; `apps` cycle through otherSlot on
   //           switcher+1..N; maximize puts the current one in fullSlot
   // screens   screens this profile needs; picked at load and on dock/undock

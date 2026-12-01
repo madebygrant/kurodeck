@@ -232,6 +232,7 @@ final class MacPlatform: Platform {
     // NSRunningApplication.activate can be refused since macOS 14.
     func focus(_ ref: WinID) {
         guard let el = element(ref) else { return }
+        if (axCopy(el, kAXMinimizedAttribute) as? Bool) == true { axSet(el, kAXMinimizedAttribute, kCFBooleanFalse) }
         axSet(axApp(ref.pid), kAXFrontmostAttribute, kCFBooleanTrue)
         axSet(el, kAXMainAttribute, kCFBooleanTrue)
         AXUIElementPerformAction(el, kAXRaiseAction as CFString)
@@ -622,6 +623,10 @@ final class MacPlatform: Platform {
         }
     }
 
+    func toggleHudPopup(item: Int, title: String, lines: [String]) {
+        HudPopup.toggle(item: item, title: title, lines: lines)
+    }
+
     func hideHud() {
         HudPopup.close()
         HudWindow.hide()
@@ -700,6 +705,45 @@ final class MacPlatform: Platform {
     }
     func showOverlay(_ elements: [OverlayElement]) { OverlayWindows.show(elements) }
     func hideOverlay() { OverlayWindows.hide() }
+
+    // A short timeout per app: one hung app mustn't stall the prompt for long.
+    func allWindows() -> [(app: String, window: WindowInfo)] {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let stack = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        var depth: [CGWindowID: Int] = [:]
+        for (i, info) in stack.enumerated() {
+            if let n = info[kCGWindowNumber as String] as? CGWindowID { depth[n] = i }
+        }
+        var out: [(app: String, window: WindowInfo)] = []
+        for app in NSWorkspace.shared.runningApplications
+        where app.activationPolicy == .regular && !app.isTerminated && app.processIdentifier != me {
+            let el = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(el, 0.3)
+            for w in axElements(axCopy(el, kAXWindowsAttribute)) {
+                guard let info = info(w, app.processIdentifier), info.isStandard else { continue }
+                out.append((app.localizedName ?? "?", info))
+            }
+        }
+        // Minimized windows aren't on screen, so they go last.
+        return out.sorted { (depth[$0.window.ref.id] ?? .max) < (depth[$1.window.ref.id] ?? .max) }
+    }
+
+    func storedNumber(_ key: String) -> Double? { UserDefaults.standard.object(forKey: key) as? Double }
+    func storeNumber(_ value: Double?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
+
+    func readConfig() -> String? { try? String(contentsOf: ConfigFile.url, encoding: .utf8) }
+    // In place, not by rename, so the file keeps its permissions and any link to it.
+    func writeConfig(_ text: String) throws {
+        let handle = try FileHandle(forWritingTo: ConfigFile.url)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: Data(text.utf8))
+    }
+
+    private let calendar = Meetings()
+    func meetings() -> MeetingFeed { calendar.feed }
+    func open(url: URL) { NSWorkspace.shared.open(url) }
+    func toggleKeySheet(_ groups: [KeyGroup]) { KeySheet.toggle(groups) }
 }
 
 // One `runShell` call's output, collected off the main thread and answered once.

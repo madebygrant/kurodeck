@@ -185,10 +185,10 @@ final class Overlay {
         }
         if let screen = engine.usableScreen(ofSlot: block.anchorSlot) {
             let shared = KeyNames.glyphs(config.keys.profile ?? [])
-            let byKey = config.profiles.sorted { ($0.value.key.lowercased(), $0.key) < ($1.value.key.lowercased(), $1.key) }
+            let byKey = config.keyedProfiles.sorted { ($0.profile.key!.lowercased(), $0.name) < ($1.profile.key!.lowercased(), $1.name) }
             let chips = byKey.map { name, p in
                 let own = p.modifier.map(KeyNames.glyphs)
-                let key = (own != nil && own != shared ? own! : "") + KeyNames.label(p.key)
+                let key = (own != nil && own != shared ? own! : "") + KeyNames.label(p.key!)
                 return OverlayElement.ProfileChip(key: key, name: prettyName(name), active: name == profile)
             }
             out.append(.profiles(screen, chips: chips, sharedModifiers: shared))

@@ -31,6 +31,20 @@ enum Theme {
         }
     }
 
+    // The menu bar mark in gold, glowing, where a header would say TESSERA.
+    static func mark(_ size: CGFloat) -> NSImageView {
+        let v = NSImageView(image: StatusIcon.mark(accent))
+        v.imageScaling = .scaleProportionallyUpOrDown
+        v.frame.size = NSSize(width: size, height: size)
+        v.wantsLayer = true
+        v.layer?.shadowColor = accent.cgColor
+        v.layer?.shadowRadius = 3
+        v.layer?.shadowOpacity = 0.6
+        v.layer?.shadowOffset = .zero
+        v.layer?.masksToBounds = false
+        return v
+    }
+
     // Section labels, as the prompt's header reads: TESSERA  //  SWITCHER.
     static func header(_ section: String) -> String { "TESSERA  //  " + section }
 }

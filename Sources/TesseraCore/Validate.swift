@@ -9,6 +9,13 @@ extension Config {
         if let k = keys.dive { try key(k, "keys.dive") }
         if let k = keys.ice { try key(k, "keys.ice") }
         if let k = keys.hud { try key(k, "keys.hud") }
+        if let k = keys.help { try key(k, "keys.help") }
+        if let split = keys.split {
+            guard split.count == 2, split[0].lowercased() != split[1].lowercased() else {
+                throw ConfigError("keys.split needs two different keys: left (or up), then right (or down)")
+            }
+            for k in split { try key(k, "keys.split") }
+        }
         if let hud { try validateHud(hud) }
         if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
         if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
@@ -43,11 +50,13 @@ extension Config {
 
         for (name, p) in profiles.sorted(by: { $0.key < $1.key }) {
             let at = "profile '\(name)'"
-            try key(p.key, "\(at) key")
-            guard let mods = p.modifier ?? keys.profile else {
-                throw ConfigError("\(at) has no modifier and keys.profile is missing")
+            if let k = p.key {
+                try key(k, "\(at) key")
+                guard let mods = p.modifier ?? keys.profile else {
+                    throw ConfigError("\(at) has no modifier and keys.profile is missing")
+                }
+                _ = try nonEmptyModifiers(mods, "\(at) modifier")
             }
-            _ = try nonEmptyModifiers(mods, "\(at) modifier")
 
             let sw = p.switcher
             try app(sw.anchor, "\(at) switcher.anchor")
@@ -93,6 +102,11 @@ extension Config {
         }
     }
 
+    // By name: the order profile keys are bound in.
+    var keyedProfiles: [(name: String, profile: Profile)] {
+        profiles.filter { $0.value.key != nil }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
     // Bound only with the feature on, so `enabled: false` keeps the key in the file.
     var iceKey: String? { isOn(ice) ? keys.ice : nil }
     var hudKey: String? { isOn(hud) ? keys.hud : nil }
@@ -108,8 +122,12 @@ extension Config {
         if let k = keys.dive { out.append((sw, k, "deep dive")) }
         if let k = iceKey { out.append((sw, k, "ice")) }
         if let k = hudKey { out.append((sw, k, "hud")) }
-        for (name, p) in profiles.sorted(by: { $0.key < $1.key }) {
-            out.append((p.modifier ?? keys.profile ?? [], p.key, "profile '\(name)'"))
+        if let split = keys.split {
+            out += [(sw, split[0], "split left"), (sw, split[1], "split right")]
+        }
+        if let k = keys.help { out.append((sw, k, "key sheet")) }
+        for (name, p) in keyedProfiles {
+            out.append((p.modifier ?? keys.profile ?? [], p.key!, "profile '\(name)'"))
         }
         if isOn(slotMove), let mods = keys.slotMove {
             out += (0..<maxSlotMoveKeys).map { (mods, "\($0 + 1)", "slot move \($0 + 1)") }
@@ -134,12 +152,16 @@ extension Config {
                 if let name = item.item, !HudItem.builtIns.contains(name) {
                     throw ConfigError("\(at) '\(name)' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))")
                 }
-                if item.format != nil && !["time", "date"].contains(item.item ?? "") {
-                    throw ConfigError("\(at): format only applies to time and date")
+                if item.format != nil && !["time", "date", "meeting"].contains(item.item ?? "") {
+                    throw ConfigError("\(at): format only applies to time, date and meeting")
                 }
                 if let every = item.every {
                     if item.shell == nil { throw ConfigError("\(at): every only applies to shell") }
                     if every < 1 { throw ConfigError("\(at).every must be at least 1 second") }
+                }
+                if let before = item.alertBefore {
+                    if item.item != "meeting" { throw ConfigError("\(at): alertBefore only applies to meeting") }
+                    if before < 0 { throw ConfigError("\(at).alertBefore can't be negative") }
                 }
                 if item.click != nil && item.popup != nil {
                     throw ConfigError("\(at) can have click or popup, not both: both act on a click")

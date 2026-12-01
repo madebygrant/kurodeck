@@ -208,6 +208,8 @@ final class FakePlatform: Platform {
     }
     private(set) var popups: [(item: Int, title: String, command: String)] = []
     func toggleHudPopup(item: Int, title: String, command: String, timeout: Double) { popups.append((item, title, command)) }
+    private(set) var linePopups: [(item: Int, title: String, lines: [String])] = []
+    func toggleHudPopup(item: Int, title: String, lines: [String]) { linePopups.append((item, title, lines)) }
     func finishShell(_ i: Int, _ output: String) { shells[i].done(output) }
     var wallClock = Date(timeIntervalSince1970: 1_800_000_000)
     var volume: (level: Double, muted: Bool)? = (0.5, false)
@@ -219,6 +221,22 @@ final class FakePlatform: Platform {
         overlay = elements
     }
     func hideOverlay() { overlay = nil }
+
+    func allWindows() -> [(app: String, window: WindowInfo)] {
+        order.compactMap { ref in wins[ref].flatMap { w in w.isStandard ? (processName(pid: ref.pid) ?? "?", w) : nil } }
+    }
+    var numbers: [String: Double] = [:]
+    func storedNumber(_ key: String) -> Double? { numbers[key] }
+    func storeNumber(_ value: Double?, _ key: String) { numbers[key] = value }
+    var configText: String?
+    func readConfig() -> String? { configText }
+    func writeConfig(_ text: String) throws { configText = text }
+    var meetingFeed: MeetingFeed = .waiting
+    func meetings() -> MeetingFeed { meetingFeed }
+    private(set) var opened: [URL] = []
+    func open(url: URL) { opened.append(url) }
+    private(set) var keySheets: [[KeyGroup]] = []
+    func toggleKeySheet(_ groups: [KeyGroup]) { keySheets.append(groups) }
 }
 
 // External 2000x1000: left and right halves, plus full. Laptop: max.
@@ -284,11 +302,13 @@ struct Scene {
     // Text swaps on the scene JSON, for one-off variations.
     var edits: [(String, String)] = []
 
-    func config() throws -> Config {
+    func json() -> String {
         var json = sceneJSON.replacingOccurrences(of: "EXTRA", with: (launchAtLoad ? "" : "\"launchAtLoad\": false,") + extra)
         for (from, to) in edits { json = json.replacingOccurrences(of: from, with: to) }
-        return try Config.decode(Data(json.utf8))
+        return json
     }
+
+    func config() throws -> Config { try Config.decode(Data(json().utf8)) }
 
     func start() throws -> Engine {
         try Engine(config: config(), platform: platform, scheduler: clock)

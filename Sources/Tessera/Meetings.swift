@@ -1,0 +1,66 @@
+import EventKit
+import TesseraCore
+
+// Today's and tomorrow's events from the accounts in the Calendar app,
+// refetched each minute and whenever the calendar store changes.
+@MainActor
+final class Meetings {
+    private let store = EKEventStore()
+    private var cached: [Meeting]?
+    private var fetchedAt = Date.distantPast
+    private var asked = false
+    private var observer: NSObjectProtocol?
+
+    static let callHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com"]
+
+    var feed: MeetingFeed {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: break
+        case .notDetermined:
+            ask()
+            return .waiting
+        default: return .denied
+        }
+        if cached == nil || Date().timeIntervalSince(fetchedAt) > 60 { fetch() }
+        return .ready(cached ?? [])
+    }
+
+    // The next read after the answer sees it.
+    private func ask() {
+        guard !asked else { return }
+        asked = true
+        store.requestFullAccessToEvents { _, _ in }
+    }
+
+    private func fetch() {
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cached = nil }
+            }
+        }
+        let now = Date()
+        let end = Calendar.current.startOfDay(for: now).addingTimeInterval(2 * 86400)
+        let events = store.events(matching: store.predicateForEvents(withStart: now.addingTimeInterval(-86400), end: end, calendars: nil))
+        cached = events
+            .filter { e in
+                e.endDate > now && e.status != .canceled
+                    && e.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
+            }
+            .sorted { $0.startDate < $1.startDate }
+            .map { Meeting(title: $0.title ?? "Untitled", start: $0.startDate, end: $0.endDate, link: Self.link($0), allDay: $0.isAllDay) }
+        fetchedAt = now
+    }
+
+    // The event's URL, or the first call address in its location or notes.
+    private static func link(_ e: EKEvent) -> URL? {
+        func isCall(_ url: URL) -> Bool {
+            guard let host = url.host()?.lowercased() else { return false }
+            return callHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        }
+        if let url = e.url, isCall(url) { return url }
+        let text = [e.location, e.notes].compactMap { $0 }.joined(separator: "\n")
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        let found = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(\.url) ?? []
+        return found.first(where: isCall) ?? e.url
+    }
+}

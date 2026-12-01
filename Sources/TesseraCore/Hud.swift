@@ -122,7 +122,8 @@ final class Hud {
         for (i, item) in items.enumerated() {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
-            let acts = item.click != nil || item.scroll != nil || item.popup != nil || item.item == "volume"
+            let acts = item.click != nil || item.scroll != nil || item.popup != nil
+                || ["volume", "apps", "meeting", "date"].contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
@@ -170,19 +171,79 @@ final class Hud {
             return HudRow("DATE", format(item.format ?? "EEE dd MMM").uppercased(), icon: "calendar")
         case "uptime":
             return HudRow("UPTIME", Self.duration(engine.platform.systemUptime), icon: "timer")
+        case "meeting":
+            return meetingRow(item)
         default:
             return nil
         }
     }
 
-    private func format(_ pattern: String) -> String {
+    private func format(_ pattern: String, _ date: Date? = nil) -> String {
         let f = formatters[pattern] ?? {
             let f = DateFormatter()
             f.dateFormat = pattern
             return f
         }()
         formatters[pattern] = f
-        return f.string(from: engine.platform.wallClock)
+        return f.string(from: date ?? engine.platform.wallClock)
+    }
+
+    // The meeting on now, or the next one once it's `alertBefore` minutes
+    // off. Gone when there's nothing left today.
+    static let defaultAlertBefore = 5.0
+
+    private func meetingRow(_ item: HudItem) -> HudRow? {
+        if engine.platform.meetings() == .denied {
+            return HudRow("MTG", "NO CALENDAR ACCESS", .muted, icon: "calendar.badge.exclamationmark")
+        }
+        let soon = item.alertBefore ?? Self.defaultAlertBefore
+        guard let m = shownMeeting(soon: soon) else { return nil }
+        let now = engine.platform.wallClock
+        let title = m.title.count > 28 ? m.title.prefix(27) + "…" : m.title
+        let icon = m.link != nil ? "video.fill" : "calendar"
+        if m.start <= now {
+            let left = Int((m.end.timeIntervalSince(now) / 60).rounded(.up))
+            return HudRow("MTG", "\(title) · \(left)m LEFT", .accent, icon: icon)
+        }
+        let mins = Int((m.start.timeIntervalSince(now) / 60).rounded(.up))
+        if Double(mins) <= soon { return HudRow("MTG", "\(title) IN \(mins)m", .alert, icon: icon) }
+        if mins < 60 { return HudRow("MTG", "\(title) IN \(mins)m", icon: icon) }
+        return HudRow("MTG", "\(title) \(format(item.format ?? "HH:mm", m.start))", .muted, icon: icon)
+    }
+
+    private func shownMeeting(soon: Double) -> Meeting? {
+        guard case let .ready(list) = engine.platform.meetings() else { return nil }
+        let now = engine.platform.wallClock
+        // The bar is for today's timed events; the agenda has the rest.
+        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86400)
+        let today = list.filter { !$0.allDay && $0.start < midnight }
+        let next = today.first { $0.start > now }
+        if let next, next.start.timeIntervalSince(now) <= soon * 60 { return next }
+        return today.first { $0.start <= now && $0.end > now } ?? next
+    }
+
+    // What a click on the date shows: what's left of today, then tomorrow.
+    func agenda() -> [String] {
+        let list: [Meeting]
+        switch engine.platform.meetings() {
+        case .waiting: return ["…"]
+        case .denied: return ["No calendar access", "Allow Tessera in System Settings > Privacy & Security > Calendars"]
+        case let .ready(l): list = l
+        }
+        let now = engine.platform.wallClock
+        let today = Calendar.current.startOfDay(for: now)
+        var lines: [String] = []
+        for (day, name) in [(today, "TODAY"), (today.addingTimeInterval(86400), "TOMORROW")] {
+            let end = day.addingTimeInterval(86400)
+            let events = list.filter { $0.start < end && $0.end > max(day, now) }
+            lines.append("# \(name) · \(format("EEE dd MMM", day).uppercased())")
+            if events.isEmpty { lines.append("Nothing on") }
+            for e in events {
+                let when = e.allDay ? "ALL DAY" : e.start <= now ? "NOW" : format("HH:mm", e.start)
+                lines.append("\(when): \(e.title)")
+            }
+        }
+        return lines
     }
 
     static func duration(_ seconds: Double) -> String {
@@ -204,6 +265,13 @@ final class Hud {
             engine.platform.setMuted(!v.muted)
             refresh()
         }
+        if item.item == "date", item.click == nil, item.popup == nil {
+            engine.platform.toggleHudPopup(item: i, title: "AGENDA", lines: agenda())
+        }
+        // A meeting joins its call, or opens Calendar without one.
+        if item.item == "meeting", item.click == nil, item.popup == nil {
+            if let link = shownMeeting(soon: item.alertBefore ?? Self.defaultAlertBefore)?.link { engine.platform.open(url: link) } else { engine.platform.open("Calendar") }
+        }
         if let popup = item.popup {
             engine.platform.toggleHudPopup(item: i, title: (item.label ?? item.item ?? "").uppercased(), command: popup,
                                            timeout: Self.actionTimeout)
@@ -211,8 +279,16 @@ final class Hud {
         if let click = item.click { act(i, click) }
     }
 
+    // A tab on `apps` switches to that app.
+    func tabClicked(_ i: Int, tab: Int) {
+        guard items.indices.contains(i), items[i].item == "apps" else { return }
+        engine.switcher.press(tab)
+    }
+
     func scrolled(_ i: Int, _ delta: Int) {
         guard items.indices.contains(i) else { return }
+        // Down for the next app, as a list reads.
+        if items[i].item == "apps", items[i].scroll == nil { return engine.cycle(-delta) }
         if items[i].item == "volume", items[i].scroll == nil, let v = engine.platform.volume {
             // Unmuted first: a device without a mute unmutes by restoring its level.
             if v.muted { engine.platform.setMuted(false) }

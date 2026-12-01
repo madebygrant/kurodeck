@@ -33,6 +33,8 @@
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>The HUD shows your next meeting and joins its call on a click.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

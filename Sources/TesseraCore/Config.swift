@@ -65,6 +65,11 @@ public struct Keys: Codable, Sendable {
     // Also on `switcher`: ICE and the HUD, on and off.
     public var ice: String?
     public var hud: String?
+    // Also on `switcher`: two keys that move the line between the anchor and
+    // the other slot, left (or up) and right (or down).
+    public var split: [String]?
+    // Also on `switcher`: a sheet of every key.
+    public var help: String?
 }
 
 public struct SwitcherBlock: Codable, Sendable {
@@ -88,7 +93,8 @@ public struct Placement: Codable, Sendable {
 }
 
 public struct Profile: Codable, Sendable {
-    public var key: String
+    // Unset for a profile applied only by name, as `save` writes them.
+    public var key: String?
     public var modifier: [String]?
     public var screens: [String]?
     public var switcher: SwitcherBlock
@@ -180,12 +186,14 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var click: String?
     public var scroll: String?
     public var popup: String?
+    // For `meeting`: minutes before the start that it turns red; 5 unless set.
+    public var alertBefore: Double?
 
-    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime"]
+    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
                 shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
-                click: String? = nil, scroll: String? = nil, popup: String? = nil) {
+                click: String? = nil, scroll: String? = nil, popup: String? = nil, alertBefore: Double? = nil) {
         self.item = item
         self.label = label
         self.format = format
@@ -197,6 +205,7 @@ public struct HudItem: Codable, Sendable, Equatable {
         self.click = click
         self.scroll = scroll
         self.popup = popup
+        self.alertBefore = alertBefore
     }
 
     private struct AnyKey: CodingKey {
@@ -212,7 +221,7 @@ public struct HudItem: Codable, Sendable, Equatable {
             return
         }
         // Items have the most free-form keys, so a typo like `fromat` is an error, not ignored.
-        let known = Set(["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup"])
+        let known = Set(["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore"])
         if let typo = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !known.contains($0.stringValue) }) {
             let at = decoder.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined().dropFirst()
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
@@ -229,7 +238,8 @@ public struct HudItem: Codable, Sendable, Equatable {
                   icon: try c.decodeIfPresent(String.self, forKey: .icon),
                   click: try c.decodeIfPresent(String.self, forKey: .click),
                   scroll: try c.decodeIfPresent(String.self, forKey: .scroll),
-                  popup: try c.decodeIfPresent(String.self, forKey: .popup))
+                  popup: try c.decodeIfPresent(String.self, forKey: .popup),
+                  alertBefore: try c.decodeIfPresent(Double.self, forKey: .alertBefore))
     }
 }
 
@@ -331,6 +341,63 @@ public func frameFor(screen f: CGRect, inset: Insets?, gap: Double, slot: Slot) 
         width: w0 * (slot.w ?? 1) - 2 * gap,
         height: h0 * (slot.h ?? 1) - 2 * gap
     )
+}
+
+// The line two slots share when they sit side by side or one above the other,
+// as an anchor and its other slot usually do.
+public struct SplitLine: Equatable {
+    // Side by side, so the line runs top to bottom and moves left and right.
+    let sideBySide: Bool
+    // Whether the first slot is the left (or top) one.
+    let firstLeads: Bool
+    // How far the line can move from where the config has it, each side kept
+    // at least `minShare` of the screen.
+    public let range: ClosedRange<Double>
+    static let minShare = 0.15
+    static let tolerance = 0.002
+
+    public init?(_ a: Slot, _ b: Slot) {
+        guard a.screen == b.screen else { return nil }
+        func near(_ x: Double, _ y: Double) -> Bool { abs(x - y) <= Self.tolerance }
+        let (ax, aw, ay, ah) = (a.x ?? 0, a.w ?? 1, a.y ?? 0, a.h ?? 1)
+        let (bx, bw, by, bh) = (b.x ?? 0, b.w ?? 1, b.y ?? 0, b.h ?? 1)
+        let lead: Double, trail: Double
+        if near(ay, by), near(ah, bh), near(ax + aw, bx) || near(bx + bw, ax) {
+            sideBySide = true
+            firstLeads = near(ax + aw, bx)
+            (lead, trail) = firstLeads ? (aw, bw) : (bw, aw)
+        } else if near(ax, bx), near(aw, bw), near(ay + ah, by) || near(by + bh, ay) {
+            sideBySide = false
+            firstLeads = near(ay + ah, by)
+            (lead, trail) = firstLeads ? (ah, bh) : (bh, ah)
+        } else {
+            return nil
+        }
+        guard lead > Self.minShare, trail > Self.minShare else { return nil }
+        range = (Self.minShare - lead)...(trail - Self.minShare)
+    }
+
+    // Both slots with the line moved by `shift` (positive is right or down).
+    public func moved(_ a: Slot, _ b: Slot, by shift: Double) -> (Slot, Slot) {
+        let d = min(max(shift, range.lowerBound), range.upperBound)
+        func grow(_ s: Slot) -> Slot {
+            var s = s
+            if sideBySide { s.w = (s.w ?? 1) + d } else { s.h = (s.h ?? 1) + d }
+            return s
+        }
+        func shrink(_ s: Slot) -> Slot {
+            var s = s
+            if sideBySide {
+                s.x = (s.x ?? 0) + d
+                s.w = (s.w ?? 1) - d
+            } else {
+                s.y = (s.y ?? 0) + d
+                s.h = (s.h ?? 1) - d
+            }
+            return s
+        }
+        return firstLeads ? (grow(a), shrink(b)) : (shrink(a), grow(b))
+    }
 }
 
 // Takes status bars macOS doesn't count (the HUD's) off a screen's usable

@@ -147,7 +147,7 @@ enum HudWindow {
     // Where an item sits, in screen (top-left) coordinates, for its popup.
     static func frame(ofItem item: Int) -> CGRect? {
         guard let bar, bar.isVisible, let view = bar.contentView as? BarView,
-              let local = view.regions.first(where: { $0.item == item })?.rect
+              let local = view.regions.first(where: { $0.item == item && $0.tab == nil })?.rect
         else { return nil }
         let screen = bar.convertToScreen(view.convert(local, to: nil))
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
@@ -278,6 +278,10 @@ enum HudWindow {
                         put(n, x)
                         put(name, x + n.frame.width + 5)
                         let tabW = n.frame.width + 5 + name.frame.width
+                        // Ahead of the whole item's region, so a click finds the tab first.
+                        if let item = row.actionItem {
+                            root.regions.append((NSRect(x: x - 5, y: 0, width: tabW + 10, height: h), item, i))
+                        }
                         // The current tab's underline sits on the edge facing the windows.
                         if i == current { glow(fill(root, NSRect(x: x, y: top ? 0 : h - 2, width: tabW, height: 2), Theme.accent)) }
                         x += tabW + gap
@@ -314,7 +318,7 @@ enum HudWindow {
         // A little wider than the item, so it's an easy target.
         func region(_ row: HudRow, _ x: CGFloat, _ width: CGFloat) {
             guard let item = row.actionItem else { return }
-            root.regions.append((NSRect(x: x - 6, y: 0, width: width + 12, height: h), item))
+            root.regions.append((NSRect(x: x - 6, y: 0, width: width + 12, height: h), item, nil))
         }
         for row in left {
             let p = piece(row)
@@ -410,7 +414,8 @@ enum HudWindow {
 // The bar's view: hit areas for the items that act, a hover wash over the one
 // under the pointer, and clicks and scroll steps sent on.
 final class BarView: NSView {
-    var regions: [(rect: NSRect, item: Int)] = []
+    // A tab of the `apps` item has its own, ahead of the item's.
+    var regions: [(rect: NSRect, item: Int, tab: Int?)] = []
     var passThrough = false
     private let wash = CALayer()
     // A trackpad scrolls in points; this many make one step.
@@ -453,9 +458,9 @@ final class BarView: NSView {
         CATransaction.commit()
     }
 
-    private func item(_ event: NSEvent) -> Int? {
+    private func region(_ event: NSEvent) -> (item: Int, tab: Int?)? {
         let p = convert(event.locationInWindow, from: nil)
-        return regions.first { $0.rect.contains(p) }?.item
+        return regions.first { $0.rect.contains(p) }.map { ($0.item, $0.tab) }
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -469,12 +474,12 @@ final class BarView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         // A click on the bar but not an item closes a popup, as one elsewhere does.
-        guard let i = item(event) else { return HudPopup.close() }
-        HudWindow.onEvent?(.hudClicked(i))
+        guard let hit = region(event) else { return HudPopup.close() }
+        HudWindow.onEvent?(hit.tab.map { .hudTabClicked(hit.item, tab: $0) } ?? .hudClicked(hit.item))
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard let i = item(event) else { return }
+        guard let i = region(event)?.item else { return }
         // Physical direction: up is up, whatever natural scrolling says.
         let dy = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
         guard event.hasPreciseScrollingDeltas else {
@@ -511,11 +516,23 @@ enum HudPopup {
             guard generation == mine, open == item, let anchor = HudWindow.frame(ofItem: item) else { return }
             show(title: title, lines: output.isEmpty ? ["(nothing)"] : output.components(separatedBy: "\n"), anchor: anchor)
         }
-        if monitor == nil {
-            // Other apps' clicks; the bar's own come in as item clicks.
-            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
-                MainActor.assumeIsolated { close() }
-            }
+        closeOnClicks()
+    }
+
+    static func toggle(item: Int, title: String, lines: [String]) {
+        if open == item { return close() }
+        guard let anchor = HudWindow.frame(ofItem: item) else { return }
+        open = item
+        generation += 1
+        show(title: title, lines: lines, anchor: anchor)
+        closeOnClicks()
+    }
+
+    // Other apps' clicks; the bar's own come in as item clicks.
+    private static func closeOnClicks() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
+            MainActor.assumeIsolated { close() }
         }
     }
 
@@ -557,17 +574,20 @@ enum HudPopup {
         let shown = lines.count > maxLines ? Array(lines.prefix(maxLines - 1)) + ["… \(lines.count - maxLines + 1) more lines"] : lines
         let rows: [(NSTextField?, NSTextField)] = shown.map { line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("# ") {
+                return (nil, field(String(trimmed.dropFirst(2)), Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85)))
+            }
             if let r = trimmed.range(of: ": "), trimmed.distance(from: trimmed.startIndex, to: r.lowerBound) <= 24 {
                 return (field(String(trimmed[..<r.lowerBound]).uppercased(), Theme.mono(10, .medium), Theme.muted),
                         field(String(trimmed[r.upperBound...]), Theme.mono(12), Theme.soft))
             }
             return (nil, field(trimmed, Theme.mono(12), Theme.soft))
         }
-        let header = field(Theme.header(title), Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+        let header = field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
         let labelW = rows.compactMap { $0.0?.frame.width }.max() ?? 0
         let col = labelW > 0 ? labelW + 16 : 0
         let valueW = min(rows.map { $0.0 == nil ? $0.1.frame.width - col : $0.1.frame.width }.max() ?? 0, 460)
-        let width = ceil(max(pad * 2 + col + valueW, header.frame.width + pad * 2, 220))
+        let width = ceil(max(pad * 2 + col + valueW, header.frame.width + 20 + pad * 2, 220))
         let height = ceil(headerH + CGFloat(rows.count) * rowH + pad - 2)
 
         let root = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -588,8 +608,11 @@ enum HudPopup {
         shape.lineWidth = 1
         root.layer?.addSublayer(shape)
 
-        header.setFrameOrigin(NSPoint(x: pad, y: height - headerH + 6))
+        header.setFrameOrigin(NSPoint(x: pad + 20, y: height - headerH + 6))
         root.addSubview(header)
+        let mark = Theme.mark(12)
+        mark.setFrameOrigin(NSPoint(x: pad, y: (header.frame.midY - 6).rounded()))
+        root.addSubview(mark)
         let rule = NSView(frame: NSRect(x: pad, y: height - headerH, width: width - pad * 2, height: 1))
         rule.wantsLayer = true
         rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.2).cgColor

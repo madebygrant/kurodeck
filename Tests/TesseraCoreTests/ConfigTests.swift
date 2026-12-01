@@ -86,8 +86,8 @@ func validationNamesTheProblem(profiles: String, message: String) {
 }
 
 @Test func missingFieldIsReadable() {
-    #expect(throws: ConfigError("missing `key` in profiles.desk")) {
-        try config(#""desk": { \#(sw) }"#)
+    #expect(throws: ConfigError("missing `switcher` in profiles.desk")) {
+        try config(#""desk": { "key": "j" }"#)
     }
 }
 

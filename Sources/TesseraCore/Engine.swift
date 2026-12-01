@@ -39,6 +39,10 @@ public final class Engine {
     // that changes nothing mustn't cost the step before it.
     private var latest: UndoBatch?
     private var undoBatch: UndoBatch?
+    // Per profile, as moved by the split keys; loaded from storage on first use.
+    var splitShifts: [String: Double] = [:]
+    // The prompt asks on every keystroke, too often for Accessibility across every app.
+    var findCache: (at: Double, list: [(label: String, ref: WinID)])?
 
     // What one key changed: each moved window's frame from before it, and the
     // switcher state to go back to.
@@ -128,8 +132,7 @@ public final class Engine {
             if let at = placedAt[ref], scheduler.now - at <= Self.clampWindow { clamp(ref) }
         case .screensChanged:
             // Frames from before a display change would land on the wrong screen.
-            undoBatch = nil
-            latest = nil
+            forgetUndo()
             layouts.screensChanged()
             ice?.screensChanged()
             hud?.refresh()
@@ -146,6 +149,8 @@ public final class Engine {
             hud?.clicked(i)
         case let .hudScrolled(i, delta):
             hud?.scrolled(i, delta)
+        case let .hudTabClicked(i, tab):
+            hud?.tabClicked(i, tab: tab)
         case .volumeChanged:
             hud?.refresh()
         case let .hudSpaceChanged(old, new):
@@ -169,7 +174,12 @@ public final class Engine {
         if config.keys.dive != nil { actions.append { [weak self] in self?.toggleDive() } }
         if config.iceKey != nil { actions.append { [weak self] in self?.toggleIce() } }
         if config.hudKey != nil { actions.append { [weak self] in self?.hud?.toggle() } }
-        for name in config.profiles.keys.sorted() {
+        if config.keys.split != nil {
+            actions.append { [weak self] in self?.split(-1) }
+            actions.append { [weak self] in self?.split(1) }
+        }
+        if config.keys.help != nil { actions.append { [weak self] in self?.showKeys() } }
+        for (name, _) in config.keyedProfiles {
             actions.append { [weak self] in self?.layouts.apply(name) }
         }
         if config.isOn(config.slotMove), config.keys.slotMove != nil {
@@ -256,6 +266,11 @@ public final class Engine {
         if changed { undoBatch = latest }
     }
 
+    func forgetUndo() {
+        undoBatch = nil
+        latest = nil
+    }
+
     // Undoing is itself undoable, so a second press puts things back.
     public func undo() {
         guard let batch = undoBatch, scheduler.now - batch.at <= Self.undoWindow else { return }
@@ -299,6 +314,10 @@ public final class Engine {
         case let .move(n): moveFocused(toSlot: n - 1)
         case let .showApp(name): switcher.press(switcherIndex(named: name)!)
         case let .moveTo(name): moveFocused(toSlot: slotIndex(named: name)!)
+        case let .find(query): focusFound(query)
+        case let .split(step): split(step)
+        case let .save(name): return try save(name)
+        case .keys: showKeys()
         }
         return ""
     }
@@ -321,6 +340,9 @@ public final class Engine {
             throw CommandError("no slot `\(name)`; there's \(slots.joined(separator: ", "))")
         case .ice where ice == nil: throw CommandError("ice is off; add \"ice\": {} to the config")
         case .hud where hud == nil: throw CommandError("hud is off; add \"hud\": {} to the config")
+        case let .find(query) where found(query).isEmpty: throw CommandError("no window matches `\(query)`")
+        case .split where splitLine(profile) == nil:
+            throw CommandError("\(profile ?? "this profile")'s anchor and other slots don't share an edge, so there's no split to move")
         default: break
         }
     }
@@ -368,6 +390,10 @@ public final class Engine {
         }
         if words.isEmpty { return Command.verbs }
         if words.count == 1 && !finished { return starting(Command.verbs, words[0]) }
+        if words[0].lowercased() == "find" {
+            let query = words.dropFirst().joined(separator: " ")
+            return found(query).prefix(20).map { "find \($0.label)" }
+        }
         guard words.count <= 2 else { return [] }
         let verb = words[0].lowercased()
         let partial = words.count == 2 ? words[1] : ""
@@ -376,6 +402,8 @@ public final class Engine {
         case "apply": options = config.profiles.keys.sorted()
         case "switch": options = switcher.block?.apps ?? []
         case "move": options = profile.flatMap { config.profiles[$0]?.slotOrder } ?? []
+        case "save": options = config.profiles.keys.sorted()
+        case "split": options = ["left", "right", "reset"]
         default: options = []
         }
         return starting(options, partial).map { "\(verb) \($0)" }
@@ -467,15 +495,16 @@ public final class Engine {
                 running: config.apps[ref].map { !platform.processes(named: $0.app).isEmpty } ?? false
             )
         }
-        let profiles = config.profiles.sorted { ($0.value.key.lowercased(), $0.key) < ($1.value.key.lowercased(), $1.key) }
+        // Keyed profiles by key, then those applied only by name.
+        let profiles = config.profiles.sorted { ($0.value.key?.lowercased() ?? "~", $0.key) < ($1.value.key?.lowercased() ?? "~", $1.key) }
             .map { id, p in
-                MenuState.ProfileItem(id: id, name: prettyName(id), chord: chord(p.modifier ?? config.keys.profile, p.key),
+                MenuState.ProfileItem(id: id, name: prettyName(id), chord: p.key.flatMap { chord(p.modifier ?? config.keys.profile, $0) },
                                       active: id == profile, fits: config.profileFits(id, connected: screenNames))
             }
         let active = profile.flatMap { config.profiles[$0] }
         return MenuState(
             profileName: profile.map(prettyName),
-            profileChord: active.flatMap { chord($0.modifier ?? config.keys.profile, $0.key) },
+            profileChord: active.flatMap { p in p.key.flatMap { chord(p.modifier ?? config.keys.profile, $0) } },
             screens: screenNames, apps: apps, maximizeChord: chord(sw, config.keys.maximize),
             maximized: switcher.maximized, profiles: profiles, overlayOn: overlay != nil
         )
@@ -494,8 +523,11 @@ public final class Engine {
     func stateChanged() { hud?.refresh() }
 
     public var status: [String] {
-        ["Profile \(profile ?? "none")"] + switcher.status
-            + (ice.map { ["ICE \($0.on ? "armed, holding \($0.count) windows" : "off")"] } ?? [])
+        var lines = ["Profile \(profile ?? "none")"] + switcher.status
+        if let profile, case let shift = splitShift(profile), shift != 0 {
+            lines.append(String(format: "Split moved %+.0f%%", shift * 100))
+        }
+        return lines + (ice.map { ["ICE \($0.on ? "armed, holding \($0.count) windows" : "off")"] } ?? [])
     }
 
     // MARK: Profile state
@@ -534,7 +566,15 @@ public final class Engine {
         platform.processes(named: app).lazy.compactMap(\.name).first ?? app
     }
 
-    func frame(ofSlot name: String) -> CGRect { config.frame(ofSlot: name, screens: platform.screens) }
+    // The anchor and other slots follow the profile's split.
+    func frame(ofSlot name: String) -> CGRect {
+        guard let profile, let (line, block) = splitLine(profile), [block.anchorSlot, block.otherSlot].contains(name),
+              case let shift = splitShift(profile), shift != 0,
+              let a = config.slots[block.anchorSlot], let o = config.slots[block.otherSlot]
+        else { return config.frame(ofSlot: name, screens: platform.screens) }
+        let (anchor, other) = line.moved(a, o, by: shift)
+        return config.frame(of: name == block.anchorSlot ? anchor : other, screens: platform.screens)
+    }
     func usableScreen(ofSlot name: String) -> CGRect? { config.usableScreen(ofSlot: name, screens: platform.screens) }
 
     func standardWindows(_ app: String) -> [WindowInfo] {

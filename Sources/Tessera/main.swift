@@ -74,7 +74,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-effects"), i + 1 < C
         left: [HudRow("PROFILE", "NETRUNNER", .accent, style: .pill),
                HudRow("APPS", "", style: .tabs(["HERDR", "ZED", "OBSIDIAN"], current: 0)),
                HudRow("ICE", "ARMED · 4", .alert, icon: "snowflake", style: .chip)],
-        right: [HudRow("WIFI", "", icon: "wifi"), HudRow("VOL", "MUTED", .alert, icon: "speaker.slash"),
+        right: [HudRow("MTG", "DESIGN CRIT IN 4m", .alert, icon: "video.fill"), HudRow("WIFI", "", icon: "wifi"), HudRow("VOL", "MUTED", .alert, icon: "speaker.slash"),
                 HudRow("BAT", "80%", icon: "battery.75percent"), HudRow("DATE", "TUE 01 DEC", icon: "calendar"),
                 HudRow("TIME", "11:57:21", .bright, icon: "clock")],
         size: CGSize(width: 1440, height: HudWindow.barHeight), top: true)
@@ -84,8 +84,25 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-effects"), i + 1 < C
         "Channel: 36 (5GHz, 40MHz)", "Signal / Noise: -43 dBm / -96 dBm",
     ])
     try? snapshot(popup)?.write(to: dir.appending(path: "popup.png"))
+    let agenda = HudPopup.content(title: "AGENDA", lines: [
+        "# TODAY · TUE 01 DEC", "NOW: Design crit", "16:30: 1:1 with Sam",
+        "# TOMORROW · WED 02 DEC", "ALL DAY: Release freeze", "09:30: Standup", "14:00: Planning",
+    ])
+    try? snapshot(agenda)?.write(to: dir.appending(path: "agenda.png"))
+    let row = { (c: String, w: String) in KeyGroup.Row(chord: c, what: w) }
+    let keys = KeySheet.content([
+        KeyGroup(title: "Switcher", rows: [row("⌃⌥1", "Herdr"), row("⌃⌥2", "Zed"), row("⌃⌥3", "Obsidian"),
+                                           row("⌃⌥← →", "Previous, next app"), row("⌃⌥F", "Fill the screen"),
+                                           row("⌃⌥TAB", "Back to the last app")]),
+        KeyGroup(title: "Tools", rows: [row("⌃⌥/", "Command prompt"), row("⌃⌥Z", "Undo, again to redo"),
+                                        row("⌃⌥- =", "Move the split"), row("⌃⌥D", "Deep dive"), row("⌃⌥I", "ICE"),
+                                        row("⌃⌥H", "HUD"), row("⌃⌥K", "This sheet")]),
+        KeyGroup(title: "Profiles", rows: [row("⌃⌥⌘H", "Offgrid"), row("⌃⌥⌘J", "Netrunner ●"), row("⌃⌥⌘K", "Cyberdeck")]),
+        KeyGroup(title: "Send to slot", rows: [row("⌃⌥⇧1", "Left Half"), row("⌃⌥⇧2", "Right Half"), row("⌃⌥⇧ drag", "Drop in a slot")]),
+    ])
+    try? snapshot(keys)?.write(to: dir.appending(path: "keys.png"))
     let prompt = Prompt()
-    prompt.title = { "TESSERA  //  UPLINK  //  NETRUNNER" }
+    prompt.title = { "UPLINK  //  NETRUNNER" }
     prompt.complete = { text in ["apply cyberdeck", "apply hardline", "apply netrunner", "apply offgrid"].filter { $0.hasPrefix(text) } }
     try? prompt.snapshot(text: "apply ")?.write(to: dir.appending(path: "prompt.png"))
     try? prompt.snapshot(text: "switch slack", error: "no switcher app `slack`; there's herdr, zed, obsidian")?

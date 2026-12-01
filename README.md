@@ -20,6 +20,13 @@ through a second slot.
   under the pointer.
 - Rules that send new windows of other apps to a slot as they open.
 - A command prompt (`keys.prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
+- Find (`find slack`): every open window by its app and title, from the prompt; Return brings it up, minimized or not.
+- Split keys (`keys.split`): move the line between the anchor and the other
+  slot left and right, kept per profile. The windows in both slots follow.
+- Save (`save research`): writes where your windows are now into the config as
+  a profile, making slots for windows that sit in none. Comments and order in
+  the file stay as they were.
+- A key sheet (`keys.help`, or Keys… in the menu): every key the config binds, on one card.
 - Deep dive (`keys.dive`): dims everything but the focused window, following focus until you turn it off.
 - An optional glitch flash over the slot on each switch (`glitch`), skipped under Reduce Motion.
 - ICE (`ice`, `keys.ice`): holds every window Tessera placed where it is. Drag
@@ -93,12 +100,16 @@ The CLI and `tessera://` URLs take the same commands:
 | `tessera switch 2` or `switch zed` | `tessera://switch/2` |
 | `tessera move 1` or `move leftHalf` | `tessera://move/1` |
 | `tessera dive`, `ice`, `hud` | `tessera://dive` and so on |
+| `tessera find slack general` | `tessera://find/slack` |
+| `tessera split left`, `right`, `reset` | `tessera://split/left` |
+| `tessera save research` | `tessera://save/research` |
+| `tessera keys` (prints them) | `tessera://keys` (shows the sheet) |
 | `tessera cycle -1` | `tessera://cycle/-1` |
 | `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
 | `tessera status` | |
 
 The command prompt takes the same commands, with tab completion for profile,
-app and slot names. `status` prints in the prompt itself.
+app and slot names, and window names after `find`. `status` prints in the prompt itself.
 
 `move` sends the focused window, so from a terminal it moves the terminal. To
 apply a profile when a Focus turns on, add a Shortcuts automation for that Focus
@@ -139,7 +150,13 @@ hiding a reserving bar moves only the windows it overlaps. A corner panel lists
 Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
-mute; it follows the volume keys too), `time`, `date`, `uptime`.
+mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`.
+Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
+`date` for the rest of today's events and tomorrow's.
+`meeting` is the event on now or next today, from the accounts in the
+Calendar app (macOS asks for access once): it counts down and turns red
+`alertBefore` minutes out (5 unless set), and a click joins its Zoom, Meet
+or Teams call, or opens Calendar when there's none. Its `format` is for the start time of a later meeting.
 `format` is a [date format pattern](https://www.unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table).
 A `shell` line shows the first line its command prints, rerun every `every`
 seconds (10 by default) and given up on after 5. Output starting with `!` shows
@@ -193,6 +210,17 @@ after changing it, check these by hand on the installed app:
   another app closes it.
 - HUD with `"reserve": false`: clicks on empty bar reach the window beneath.
 - Reload: with ICE armed and the HUD hidden, save the config; both stay so.
+- HUD tabs: clicking a tab switches to it; scrolling over the tabs cycles.
+- Agenda: clicking the date lists today's and tomorrow's events, all-day ones
+  included; a second click closes it.
+- Meeting: first run asks for calendar access; with an event on today, it
+  shows, and a click opens the call.
+- Find: `find` + a few letters lists windows from every app; Return focuses one,
+  and a minimized one comes back up.
+- Split: the split keys move both slots' windows, Ghostty included, and a
+  config reload keeps the line.
+- Key sheet: `keys.help` shows it centred on the pointer's screen; any key or
+  click closes it.
 
 Publishing a GitHub release runs `.github/workflows/release-dmg.yml`, which
 builds the app and attaches the DMG to the release.

@@ -423,7 +423,7 @@ struct HudTests {
         let cases: [(String, String)] = [
             (#"{ "items": ["weather"] }"#, "hud.items[0] 'weather' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
             (#"{ "items": [{ "text": "a", "shell": "b" }] }"#, "hud.items[0] needs exactly one of item, text or shell"),
-            (#"{ "items": [{ "item": "app", "format": "HH" }] }"#, "hud.items[0]: format only applies to time and date"),
+            (#"{ "items": [{ "item": "app", "format": "HH" }] }"#, "hud.items[0]: format only applies to time, date and meeting"),
             (#"{ "items": [{ "shell": "x", "every": 0 }] }"#, "hud.items[0].every must be at least 1 second"),
             (#"{ "items": [{ "item": "time", "every": 5 }] }"#, "hud.items[0]: every only applies to shell"),
             (#"{ "items": [{ "item": "time", "fromat": "HH" }] }"#, "hud.items[0] has an unknown key `fromat`"),

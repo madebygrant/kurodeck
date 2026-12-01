@@ -3,8 +3,15 @@ import Foundation
 // What the CLI and tessera:// URLs can ask for, spelled the same way in both:
 // `tessera apply netrunner` and tessera://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, maximize, previous, undo, dive, ice, hud
+    case status, maximize, previous, undo, dive, ice, hud, keys
     case apply(String)
+    // Any window, by words of its app name and title.
+    case find(String)
+    // Moves the line between the anchor and the other slot: -1 left or up,
+    // 1 right or down, 0 back to the config's.
+    case split(Int)
+    // Where the windows are now, written to the config as a profile.
+    case save(String)
     // Numbers count from 1, as the keys do.
     case show(Int), move(Int)
     // By name: a switcher app's ref, or a slot of the active profile.
@@ -12,11 +19,12 @@ public enum Command: Equatable, Sendable {
     case cycle(Int)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | dive | ice | hud"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys"
 
     // In the order the prompt offers them.
     public static let verbs = [
-        "switch", "apply", "move", "maximize", "previous", "undo", "dive", "ice", "hud", "cycle", "status",
+        "switch", "find", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
+        "cycle", "status",
     ]
 
 
@@ -34,6 +42,22 @@ public enum Command: Equatable, Sendable {
         case "dive": try none(); self = .dive
         case "ice": try none(); self = .ice
         case "hud": try none(); self = .hud
+        case "keys": try none(); self = .keys
+        case "find":
+            guard !args.isEmpty else { throw CommandError("find takes words of a window's app or title, e.g. `find slack`") }
+            self = .find(args.joined(separator: " "))
+        case "split":
+            let steps = ["left": -1, "up": -1, "right": 1, "down": 1, "reset": 0]
+            guard args.count == 1, let step = steps[args[0].lowercased()] else {
+                throw CommandError("split takes left, right or reset (up and down for a stacked split)")
+            }
+            self = .split(step)
+        case "save":
+            guard args.count == 1 else { throw CommandError("save takes a profile name, e.g. `save research`") }
+            guard args[0].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else {
+                throw CommandError("a profile name is letters, digits, - and _")
+            }
+            self = .save(args[0])
         case "switch", "move":
             guard args.count == 1 else { throw CommandError("\(name) takes a number from 1 or a name, e.g. `\(name) 2`") }
             if let n = Int(args[0]) {
@@ -89,6 +113,8 @@ public enum ControlReply {
                 return (lines + ["Accessibility \(trusted ? "on" : "off")"]).joined(separator: "\n")
             }
             guard let engine else { throw CommandError("no config loaded") }
+            // A terminal gets the sheet as text; the prompt and URLs show it.
+            if command == .keys { return engine.keySheetText }
             return try engine.run(command)
         } catch {
             return errorPrefix + "\(error)"

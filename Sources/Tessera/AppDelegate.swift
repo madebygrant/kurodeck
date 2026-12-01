@@ -103,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prompt.hint = { [weak self] in self?.engine?.promptHint ?? "status" }
         prompt.title = { [weak self] in
             let profile = self?.engine?.profile.map { "  //  " + $0.uppercased() } ?? ""
-            return "TESSERA  //  UPLINK" + profile
+            return "UPLINK" + profile
         }
         prompt.submit = { [weak self] text in
             guard let self else { return .error("Tessera is shutting down") }
@@ -116,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 guard let engine else { throw CommandError("no config loaded") }
                 try engine.validate(command)
+                // Nothing to act on but a reply worth reading.
+                if case .save = command { return .lines([try engine.run(command)]) }
                 return .run { [weak self] in
                     do { _ = try self?.engine?.run(command) } catch {
                         Toasts.show(Notice("Couldn't run `\(text)`", "\(error)"))
@@ -128,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openPrompt() { prompt.show() }
+    @objc private func showKeys() { engine?.showKeys() }
     @objc private func toggleDive() { _ = try? engine?.run(.dive) }
     @objc private func toggleIce() { _ = try? engine?.run(.ice) }
     @objc private func toggleHud() { _ = try? engine?.run(.hud) }
@@ -254,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let sw = try? KeyNames.modifiers(engine.config.keys.switcher)
             let chord = { (key: String?) in key.flatMap { k in sw.map { Engine.MenuState.Chord(modifiers: $0, key: k) } } }
             add(menu, plain("Command Prompt…"), action: #selector(openPrompt), chord: chord(engine.config.keys.prompt))
+            add(menu, plain("Keys…"), action: #selector(showKeys), chord: chord(engine.config.keys.help))
             let dive = add(menu, plain("Deep Dive"), action: #selector(toggleDive), chord: chord(engine.config.keys.dive))
             dive.state = engine.diving ? .on : .off
             if let on = engine.iceOn {

@@ -5,7 +5,7 @@ import Foundation
 public struct PromptState {
     public static let maxRows = 6
     // Verbs Tab leaves a space after, ready for the argument.
-    static let takesArgument: Set<String> = ["switch", "apply", "move", "cycle"]
+    static let takesArgument: Set<String> = ["switch", "apply", "move", "cycle", "find", "split", "save"]
 
     private let complete: (String) -> [String]
     public private(set) var text = ""
