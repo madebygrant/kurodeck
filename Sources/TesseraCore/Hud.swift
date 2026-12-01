@@ -1,0 +1,256 @@
+import CoreGraphics
+import Foundation
+
+public struct HudRow: Sendable, Equatable {
+    public enum Tone: String, Sendable, CaseIterable {
+        case plain, bright, accent, alert, muted
+    }
+    // How the bar draws it; the corner panel shows every row as label and value.
+    public enum Style: Sendable, Equatable {
+        case text
+        // Filled in its tone: the profile.
+        case pill
+        // Outlined in its tone: a state that's on (ICE armed, diving).
+        case chip
+        // Numbered names, `current` marked: the switcher's apps.
+        case tabs([String], current: Int)
+    }
+    public let label: String
+    public let value: String
+    public let tone: Tone
+    // An SF Symbol the bar shows in place of the label.
+    public let icon: String?
+    public let style: Style
+    // Which `hud` item it came from, for clicks and scrolls to name; nil if it
+    // has no click, scroll or popup.
+    public let action: Int?
+    public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
+                action: Int? = nil) {
+        self.label = label
+        self.value = value
+        self.tone = tone
+        self.icon = icon
+        self.style = style
+        self.action = action
+    }
+}
+
+public enum HudCorner: String, Sendable {
+    case topLeft, topRight, bottomLeft, bottomRight
+}
+
+public enum HudPlacement: Sendable, Equatable {
+    case bar(top: Bool, reserve: Bool)
+    case corner(HudCorner)
+}
+
+// A bar (or corner panel) of `hud.items` and `hud.right`, redrawn only when
+// something on it changes.
+@MainActor
+final class Hud {
+    private unowned let engine: Engine
+    private let block: HudBlock
+    private let items: [HudItem]
+    // The first this many of `items` go at the bar's left end.
+    private let leftCount: Int
+    private(set) var visible = false
+    private var tick: Cancellable?
+    private var drawn: (left: [HudRow], right: [HudRow], screen: CGRect)?
+    // Keyed by item index.
+    private var shellOutput: [Int: String] = [:]
+    private var shellRan: [Int: Double] = [:]
+    private var shellBusy: Set<Int> = []
+    private var formatters: [String: DateFormatter] = [:]
+
+    static let defaultEvery = 10.0
+    // An item is redrawn every second, so it mustn't wait long; a click's
+    // command or a popup can.
+    static let itemTimeout = 5.0
+    static let actionTimeout = 15.0
+
+    init(engine: Engine, block: HudBlock) {
+        self.engine = engine
+        self.block = block
+        let left = block.items ?? HudBlock.defaultItems
+        // The defaults on the right only come with the defaults on the left.
+        let right = block.right ?? (block.items == nil ? HudBlock.defaultRight : [])
+        items = left + right
+        leftCount = left.count
+    }
+
+    func toggle() { visible ? hide() : show() }
+
+    func show() {
+        visible = true
+        refresh()
+    }
+
+    func hide() {
+        tick?.cancel()
+        tick = nil
+        drawn = nil
+        guard visible else { return }
+        visible = false
+        engine.platform.hideHud()
+    }
+
+    func refresh() {
+        guard visible else { return }
+        runDueShells()
+        let rows = self.rows()
+        let screen = self.screen
+        if drawn.map({ $0.left != rows.left || $0.right != rows.right || $0.screen != screen }) ?? true {
+            drawn = (rows.left, rows.right, screen)
+            engine.platform.showHud(left: rows.left, right: rows.right, at: block.placement, screen: screen)
+        }
+        tick?.cancel()
+        tick = engine.scheduler.after(1) { [weak self] in self?.refresh() }
+    }
+
+    // The whole frame, not the usable area: a reserving bar takes itself out of
+    // that, and placing by it would walk the bar inward on every redraw.
+    private var screen: CGRect {
+        let list = engine.platform.screens
+        let spec = block.screen.flatMap { engine.config.screens[$0] }
+        return (spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero
+    }
+
+    // Split at the bar's ends. A state that's off (ICE, dive) drops out, as a
+    // status bar shows only what's happening.
+    func rows() -> (left: [HudRow], right: [HudRow]) {
+        var left: [HudRow] = [], right: [HudRow] = []
+        for (i, item) in items.enumerated() {
+            guard let row = self.row(i, item) else { continue }
+            let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
+            let acts = item.click != nil || item.scroll != nil || item.popup != nil || item.item == "volume"
+            let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
+                             action: acts ? i : nil)
+            if i < leftCount { left.append(out) } else { right.append(out) }
+        }
+        return (left, right)
+    }
+
+    private func row(_ i: Int, _ item: HudItem) -> HudRow? {
+        if let text = item.text { return HudRow("", text) }
+        if item.shell != nil {
+            // A leading `!` marks the value as an alert, so a command can flag MUTED or OFF.
+            let full = shellOutput[i] ?? "…"
+            let first = full.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            let out = String(first.trimmingCharacters(in: .whitespaces).prefix(60))
+            return out.hasPrefix("!") ? HudRow("SH", String(out.dropFirst()), .alert) : HudRow("SH", out)
+        }
+        let sw = engine.switcher!
+        switch item.item ?? "" {
+        case "profile":
+            return HudRow("PROFILE", (engine.profile ?? "none").uppercased(), .accent, style: .pill)
+        case "app":
+            let current = sw.index
+            let apps = sw.block?.apps ?? []
+            let name = current < apps.count ? prettyName(apps[current]).uppercased() : "—"
+            return HudRow("APP", sw.maximized ? name + " [MAX]" : name, icon: "macwindow")
+        case "apps":
+            let names = (sw.block?.apps ?? []).map { prettyName($0).uppercased() }
+            let text = names.enumerated().map { $0 == sw.index ? "[\($1)]" : $1 }.joined(separator: " ")
+            return HudRow("APPS", names.isEmpty ? "—" : text, style: .tabs(names, current: sw.index))
+        case "ice":
+            guard let ice = engine.ice, ice.on else { return nil }
+            return HudRow("ICE", "ARMED · \(ice.count)", .alert, icon: "snowflake", style: .chip)
+        case "dive":
+            guard engine.diving else { return nil }
+            return HudRow("DIVE", "DIVING", .accent, icon: "scope", style: .chip)
+        case "volume":
+            guard let v = engine.platform.volume else { return HudRow("VOL", "—", .muted, icon: "speaker.slash") }
+            if v.muted { return HudRow("VOL", "MUTED", .alert, icon: "speaker.slash.fill") }
+            let icon = v.level == 0 ? "speaker.fill" : v.level < 0.34 ? "speaker.wave.1.fill"
+                : v.level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+            return HudRow("VOL", "\(Int((v.level * 100).rounded()))%", icon: icon)
+        case "time":
+            return HudRow("TIME", format(item.format ?? "HH:mm:ss"), .bright, icon: "clock")
+        case "date":
+            return HudRow("DATE", format(item.format ?? "EEE dd MMM").uppercased(), icon: "calendar")
+        case "uptime":
+            return HudRow("UPTIME", Self.duration(engine.platform.systemUptime), icon: "timer")
+        default:
+            return nil
+        }
+    }
+
+    private func format(_ pattern: String) -> String {
+        let f = formatters[pattern] ?? {
+            let f = DateFormatter()
+            f.dateFormat = pattern
+            return f
+        }()
+        formatters[pattern] = f
+        return f.string(from: engine.platform.wallClock)
+    }
+
+    static func duration(_ seconds: Double) -> String {
+        let s = Int(seconds)
+        let (d, h, m) = (s / 86400, s % 86400 / 3600, s % 3600 / 60)
+        return d > 0 ? String(format: "%dd %02dh %02dm", d, h, m) : String(format: "%02dh %02dm", h, m)
+    }
+
+    // A slow command never stacks up: the next run waits for the last.
+    // Per scroll step; small, since a trackpad sends many.
+    static let volumeStep = 0.02
+
+    func clicked(_ i: Int) {
+        guard items.indices.contains(i) else { return }
+        let item = items[i]
+        // Volume is native, so it changes as fast as you scroll; a `click` or
+        // `scroll` in the config still wins.
+        if item.item == "volume", item.click == nil, item.popup == nil, let v = engine.platform.volume {
+            engine.platform.setMuted(!v.muted)
+            refresh()
+        }
+        if let popup = item.popup {
+            engine.platform.toggleHudPopup(item: i, title: (item.label ?? item.item ?? "").uppercased(), command: popup,
+                                           timeout: Self.actionTimeout)
+        }
+        if let click = item.click { act(i, click) }
+    }
+
+    func scrolled(_ i: Int, _ delta: Int) {
+        guard items.indices.contains(i) else { return }
+        if items[i].item == "volume", items[i].scroll == nil, let v = engine.platform.volume {
+            engine.platform.setVolume(min(1, max(0, v.level + Double(delta) * Self.volumeStep)))
+            if v.muted { engine.platform.setMuted(false) }
+            return refresh()
+        }
+        guard let scroll = items[i].scroll, !acting.contains(i) else { return }
+        act(i, "export DELTA=\(delta); " + scroll)
+    }
+
+    // One at a time per item: a trackpad's burst of scroll steps would
+    // otherwise queue up behind a slow command.
+    private var acting: Set<Int> = []
+
+    // Then the item's own value runs again, so a mute shows straight away.
+    private func act(_ i: Int, _ command: String) {
+        acting.insert(i)
+        engine.platform.runShell(command, timeout: Self.actionTimeout) { [weak self] _ in
+            guard let self else { return }
+            self.acting.remove(i)
+            self.shellRan[i] = nil
+            self.refresh()
+        }
+    }
+
+    private func runDueShells() {
+        let now = engine.scheduler.now
+        for (i, item) in items.enumerated() {
+            guard let command = item.shell, !shellBusy.contains(i),
+                  shellRan[i].map({ now - $0 >= item.every ?? Self.defaultEvery }) ?? true
+            else { continue }
+            shellBusy.insert(i)
+            shellRan[i] = now
+            engine.platform.runShell(command, timeout: Self.itemTimeout) { [weak self] output in
+                guard let self else { return }
+                self.shellBusy.remove(i)
+                self.shellOutput[i] = output
+                self.refresh()
+            }
+        }
+    }
+}

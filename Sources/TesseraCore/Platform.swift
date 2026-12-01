@@ -64,6 +64,11 @@ public enum PlatformEvent: Sendable {
     // Left-button drags and releases, top-left screen coordinates.
     case mouseDragged(CGPoint)
     case mouseUp(CGPoint)
+    // On a HUD item that has actions, by `HudRow.action`.
+    case hudClicked(Int)
+    case hudScrolled(Int, delta: Int)
+    // The output volume or mute changed, from anywhere.
+    case volumeChanged
 }
 
 // Everything the engine needs from macOS, so tests can swap in a fake.
@@ -127,6 +132,27 @@ public protocol Platform: AnyObject {
     func showDive(hole: CGRect?)
     func hideDive()
     func glitch(_ rect: CGRect)
+    // Red edges on `rects`: all of them as ICE arms, one as a window snaps back.
+    func icePulse(_ rects: [CGRect], armed: Bool)
+    // From CoreGraphics, so polling can't stall on a hung app. On-screen windows only.
+    func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect]
+    var leftMouseDown: Bool { get }
+    // `screen` is a whole frame; the platform clears the menu bar and Sketchybar.
+    // A reserving bar comes off every screen's usable area, and a change to it
+    // posts `screensChanged`.
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect)
+    func hideHud()
+    // `sh -c`, off the main thread; `done` gets its output, trimmed, on main,
+    // or `ERR <status>` or `TIMEOUT` when it printed nothing.
+    func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void)
+    // The dropdown under a bar item, showing `command`'s output; open again closes it.
+    func toggleHudPopup(item: Int, title: String, command: String, timeout: Double)
+    var wallClock: Date { get }
+    // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.
+    var volume: (level: Double, muted: Bool)? { get }
+    func setVolume(_ level: Double)
+    func setMuted(_ muted: Bool)
+    var systemUptime: Double { get }
     func showOverlay(_ elements: [OverlayElement])
     func hideOverlay()
 }

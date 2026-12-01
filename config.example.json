@@ -52,6 +52,9 @@
     // and off. ctrl+alt+space is macOS's input source switch, so not that.
     "prompt": "/",
     "dive": "d",
+    // Also on keys.switcher: ICE and the HUD on and off. Each needs its block below.
+    "ice": "i",
+    "hud": "h",
     "profile":  ["ctrl", "alt", "cmd"],
     "maximize": "f",
     // On keys.switcher: back to the app shown before, and undo the last key
@@ -75,6 +78,23 @@
 
   // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
   "glitch": {},
+
+  // ICE holds every window Tessera placed in its slot: one dragged or resized
+  // away snaps back. Off until keys.ice or `tessera ice`.
+  "ice": {},
+
+  // A bar across a screen, windows kept clear of it. `items` (left) and
+  // `right` take built-ins (profile, app, apps, ice, dive, time, date,
+  // uptime), `text`, and `shell` commands; see the README.
+  "hud": {
+    "position": "bottom",
+    "items": ["profile", "apps", "ice", "dive"],
+    // `icon` is an SF Symbol; output starting with `!` shows red.
+    "right": [
+      { "shell": "pmset -g batt | grep -o '[0-9]*%'", "label": "BAT", "icon": "battery.75percent", "every": 30 },
+      { "item": "time", "format": "HH:mm" },
+    ],
+  },
 
   // Hold keys.slotMove while dragging a window to drop it in a slot; `drag:
   // false` turns that off.

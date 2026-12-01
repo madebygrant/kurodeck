@@ -7,6 +7,9 @@ extension Config {
         if let k = keys.undo { try key(k, "keys.undo") }
         if let k = keys.prompt { try key(k, "keys.prompt") }
         if let k = keys.dive { try key(k, "keys.dive") }
+        if let k = keys.ice { try key(k, "keys.ice") }
+        if let k = keys.hud { try key(k, "keys.hud") }
+        if let hud { try validateHud(hud) }
         if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
         if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
         if let after = peek?.after, after < 0 {
@@ -90,6 +93,10 @@ extension Config {
         }
     }
 
+    // Bound only with the feature on, so `enabled: false` keeps the key in the file.
+    var iceKey: String? { isOn(ice) ? keys.ice : nil }
+    var hudKey: String? { isOn(hud) ? keys.hud : nil }
+
     // Every hotkey the config binds, in the order the engine binds them.
     public var hotkeys: [(modifiers: [String], key: String, purpose: String)] {
         let sw = keys.switcher
@@ -99,6 +106,8 @@ extension Config {
         if let k = keys.undo { out.append((sw, k, "undo")) }
         if let k = keys.prompt { out.append((sw, k, "command prompt")) }
         if let k = keys.dive { out.append((sw, k, "deep dive")) }
+        if let k = iceKey { out.append((sw, k, "ice")) }
+        if let k = hudKey { out.append((sw, k, "hud")) }
         for (name, p) in profiles.sorted(by: { $0.key < $1.key }) {
             out.append((p.modifier ?? keys.profile ?? [], p.key, "profile '\(name)'"))
         }
@@ -106,6 +115,37 @@ extension Config {
             out += (0..<maxSlotMoveKeys).map { (mods, "\($0 + 1)", "slot move \($0 + 1)") }
         }
         return out
+    }
+
+    private func validateHud(_ hud: HudBlock) throws {
+        if let p = hud.position, !HudBlock.positions.contains(p) {
+            throw ConfigError("hud.position '\(p)' should be one of \(HudBlock.positions.joined(separator: ", "))")
+        }
+        if let ref = hud.screen, screens[ref] == nil { throw ConfigError("hud.screen names unknown screen '\(ref)'") }
+        let lists = [("items", hud.items ?? []), ("right", hud.right ?? [])]
+        for (list, items) in lists {
+            for (i, item) in items.enumerated() {
+                let at = "hud.\(list)[\(i)]"
+                let kinds = [item.item, item.text, item.shell].compactMap { $0 }.count
+                guard kinds == 1 else { throw ConfigError("\(at) needs exactly one of item, text or shell") }
+                if let name = item.item, !HudItem.builtIns.contains(name) {
+                    throw ConfigError("\(at) '\(name)' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))")
+                }
+                if item.format != nil && !["time", "date"].contains(item.item ?? "") {
+                    throw ConfigError("\(at): format only applies to time and date")
+                }
+                if let every = item.every {
+                    if item.shell == nil { throw ConfigError("\(at): every only applies to shell") }
+                    if every < 1 { throw ConfigError("\(at).every must be at least 1 second") }
+                }
+                if item.click != nil && item.popup != nil {
+                    throw ConfigError("\(at) can have click or popup, not both: both act on a click")
+                }
+                if let tone = item.tone, !HudRow.Tone.allCases.map(\.rawValue).contains(tone) {
+                    throw ConfigError("\(at).tone '\(tone)' should be plain, bright, accent, alert or muted")
+                }
+            }
+        }
     }
 
     private func app(_ ref: String, _ field: String) throws {

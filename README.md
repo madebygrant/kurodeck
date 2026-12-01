@@ -22,6 +22,12 @@ through a second slot.
 - A command prompt (`keys.prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
 - Deep dive (`keys.dive`): dims everything but the focused window, following focus until you turn it off.
 - An optional glitch flash over the slot on each switch (`glitch`), skipped under Reduce Motion.
+- ICE (`ice`, `keys.ice`): holds every window Tessera placed where it is. Drag
+  or resize one away and it snaps back with a red pulse; Tessera's own moves
+  still work.
+- A HUD (`hud`, `keys.hud`): a bar across a screen, Sketchybar style, showing
+  whatever you list, including your own shell commands. Windows keep clear of
+  it. See [HUD](#hud).
 - Peek: hold a switcher number to look at that app; letting go returns to where you were.
 - Flip back to the previous app (`keys.previous`) and undo the last move (`keys.undo`, again to redo).
 - An overlay of the slots and their keys while you hold a modifier.
@@ -87,7 +93,7 @@ The CLI and `tessera://` URLs take the same commands:
 | `tessera apply netrunner` | `tessera://apply/netrunner` |
 | `tessera switch 2` or `switch zed` | `tessera://switch/2` |
 | `tessera move 1` or `move leftHalf` | `tessera://move/1` |
-| `tessera dive` | `tessera://dive` |
+| `tessera dive`, `ice`, `hud` | `tessera://dive` and so on |
 | `tessera cycle -1` | `tessera://cycle/-1` |
 | `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
 | `tessera status`, `push` | |
@@ -102,6 +108,61 @@ with an Open URLs action.
 Any app can open these URLs, web pages included once you've told the browser to
 allow them. The worst one can do is move your windows or start the apps in your
 config, `launch` commands included.
+
+## HUD
+
+The HUD is a bar across one screen. `items` fill it from the left and `right`
+from the right end. An item is a built-in's name, or an object to change its
+label, format or colour:
+
+```json5
+"hud": {
+  "position": "bottom",      // top, or a corner (topLeft...) for a small panel
+  "screen": "external",      // a `screens` ref; the first screen if unset
+  "reserve": true,           // windows keep clear of the bar; false lets them under
+  "hidden": false,           // true starts it hidden until keys.hud
+  "items": [
+    "profile", "apps", "ice", "dive",
+    { "text": "WAKE UP, NEO", "tone": "muted" },
+  ],
+  "right": [
+    { "shell": "pmset -g batt | grep -o '[0-9]*%'", "label": "BAT", "icon": "battery.75percent", "every": 30 },
+    { "item": "date", "format": "EEE dd MMM", "label": "DAY" },
+    { "item": "time", "format": "HH:mm" },
+  ],
+},
+```
+
+A top bar sits under the menu bar and Sketchybar, a bottom one above the Dock.
+Showing, hiding or resizing a reserving bar refits the active profile, as
+Sketchybar starting does. A corner panel lists `right` after `items`.
+
+Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
+(all of them as numbered tabs, the current one underlined), `ice` and `dive`
+(a chip while on, gone while off), `volume` (scroll to change it, click to
+mute; it follows the volume keys too), `time`, `date`, `uptime`.
+`format` is a [date format pattern](https://www.unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table).
+A `shell` line shows the first line its command prints, rerun every `every`
+seconds (10 by default) and given up on after 5. Output starting with `!` shows
+red, without the `!`, so a command can flag MUTED or OFF; empty output shows
+just the icon. `tone` is `plain` (the default), `bright`, `accent`, `alert` or
+`muted`. On the bar, `icon` (an [SF Symbol](https://developer.apple.com/sf-symbols/)
+name, such as `wifi`) replaces the label; the built-ins have their own. Without
+`items` it shows profile, app and ice, with date and time on the right.
+
+Bar items can act. `click` runs a command on a click, `scroll` runs one per
+scroll step with `$DELTA` set to 1 (up) or -1 (down), and `popup` shows a
+command's output in a dropdown under the item, `key: value` lines in two
+columns; click the item again or anywhere else to close it. After a `click` or
+`scroll`, the item's own `shell` runs again so it shows the change at once:
+
+```json5
+{ "shell": "brightness -l | awk '/brightness/ { printf \"%d%%\", $4 * 100; exit }'", "icon": "sun.max",
+  "scroll": "brightness $(brightness -l | awk -v d=$DELTA '/brightness/ { print $4 + d * 0.05; exit }')" },
+{ "shell": "…", "icon": "wifi", "popup": "\"$HOME/Library/Application Support/tessera/scripts/wifi.sh\"" },
+```
+
+Longer commands are easier to keep as scripts beside the config, as above.
 
 ## Sketchybar
 
@@ -128,6 +189,12 @@ after changing it, check these by hand on the installed app:
 - Drag: hold `keys.slotMove` mid-drag and the slots show; let go over one.
 - Prompt: `keys.prompt`, type, Tab, Return; the app you were in keeps focus.
 - Font: the prompt and overlay draw in Nordwand Mono.
+- ICE: `tessera ice`, drag a placed window away and let go; it snaps back
+  with a red pulse. A switch still moves windows.
+- HUD: the bar spans its screen, windows sit clear of it, the time ticks,
+  and a `shell` item fills in. `tessera hud` twice gives the space back.
+  Hovering an item with actions washes it gold; scroll and click act, and a
+  popup opens under its item and closes on a click elsewhere.
 
 Publishing a GitHub release runs `.github/workflows/release-dmg.yml`, which
 builds the app and attaches the DMG to the release.

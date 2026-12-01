@@ -1,5 +1,7 @@
 import AppKit
 import ApplicationServices
+import AudioToolbox
+import CoreAudio
 import TesseraCore
 
 // Private, but stable for a decade; Hammerspoon and every tiling manager use it.
@@ -46,6 +48,7 @@ final class MacPlatform: Platform {
 
     init() {
         keyTap.onEvent = { [weak self] in self?.onEvent?($0) }
+        HudWindow.onEvent = { [weak self] in self?.onEvent?($0) }
         let ws = NSWorkspace.shared.notificationCenter
         listen(ws, NSWorkspace.didLaunchApplicationNotification) { $0.launched($1) }
         listen(ws, NSWorkspace.didActivateApplicationNotification) { $0.onEvent?(.appActivated($0.process($1))) }
@@ -81,7 +84,7 @@ final class MacPlatform: Platform {
         func flip(_ r: NSRect) -> CGRect {
             CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
         }
-        let bars = barFrames
+        let bars = barFrames + (hudReserved.map { [$0] } ?? [])
         let list = NSScreen.screens.map { s in
             let frame = flip(s.frame)
             return ScreenInfo(name: s.localizedName, frame: frame,
@@ -533,6 +536,209 @@ final class MacPlatform: Platform {
     func showDive(hole: CGRect?) { DiveWindows.show(hole: hole) }
     func hideDive() { DiveWindows.hide() }
     func glitch(_ rect: CGRect) { Glitch.flash(rect) }
+    func icePulse(_ rects: [CGRect], armed: Bool) { IcePulse.flash(rects, armed: armed) }
+    // The HUD bar's frame while it keeps windows off it.
+    private var hudReserved: CGRect?
+    private var hudRelease: DispatchWorkItem?
+
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect) {
+        hudRelease?.cancel()
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let ns = NSScreen.screens.first { s in
+            CGRect(x: s.frame.minX, y: primaryHeight - s.frame.maxY, width: s.frame.width, height: s.frame.height) == screen
+        } ?? NSScreen.screens.first
+        guard let ns else { return }
+        let visible = CGRect(x: ns.visibleFrame.minX, y: primaryHeight - ns.visibleFrame.maxY,
+                             width: ns.visibleFrame.width, height: ns.visibleFrame.height)
+        // Clear of the menu bar and Sketchybar, not of itself.
+        let area = clearing(bars: barFrames, from: visible, screen: screen)
+        switch placement {
+        case let .corner(corner):
+            HudWindow.showPanel(left + right, corner: corner, in: area)
+            reserveHud(nil)
+        case let .bar(top, reserve):
+            let h = HudWindow.barHeight
+            let rect = CGRect(x: area.minX, y: top ? area.minY : area.maxY - h, width: area.width, height: h)
+            HudWindow.showBar(left: left, right: right, in: rect, top: top)
+            reserveHud(reserve ? rect : nil)
+        }
+    }
+
+    // Briefly late, so a config reload's hide and show don't refit every window twice.
+    // MARK: Volume
+
+    private var audioDevice: AudioDeviceID?
+    private var audioWatched = false
+
+    private static func address(_ selector: AudioObjectPropertySelector, output: Bool = true) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: output ? kAudioDevicePropertyScopeOutput : kAudioObjectPropertyScopeGlobal,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private func outputDevice() -> AudioDeviceID? {
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = Self.address(kAudioHardwarePropertyDefaultOutputDevice, output: false)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id) == noErr,
+              id != 0 else { return nil }
+        return id
+    }
+
+    // Listeners on the default output, moved when the default changes (headphones
+    // plugged in), so keyboard volume keys show on the bar too.
+    private func watchAudio() {
+        guard !audioWatched else { return }
+        audioWatched = true
+        var addr = Self.address(kAudioHardwarePropertyDefaultOutputDevice, output: false)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.attachAudio()
+                self?.onEvent?(.volumeChanged)
+            }
+        }
+        attachAudio()
+    }
+
+    private let audioListener: AudioObjectPropertyListenerBlock = { _, _ in
+        DispatchQueue.main.async { MainActor.assumeIsolated { MacPlatform.audioChanged?() } }
+    }
+    private static var audioChanged: (() -> Void)?
+
+    private func attachAudio() {
+        if let old = audioDevice {
+            for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute] {
+                var addr = Self.address(sel)
+                AudioObjectRemovePropertyListenerBlock(old, &addr, nil, audioListener)
+            }
+        }
+        audioDevice = outputDevice()
+        Self.audioChanged = { [weak self] in self?.onEvent?(.volumeChanged) }
+        guard let id = audioDevice else { return }
+        for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute] {
+            var addr = Self.address(sel)
+            AudioObjectAddPropertyListenerBlock(id, &addr, nil, audioListener)
+        }
+    }
+
+    var volume: (level: Double, muted: Bool)? {
+        watchAudio()
+        guard let id = audioDevice else { return nil }
+        var level = Float32(0)
+        var size = UInt32(MemoryLayout<Float32>.size)
+        var addr = Self.address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        guard AudioObjectHasProperty(id, &addr), AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &level) == noErr else { return nil }
+        var muted = UInt32(0)
+        size = UInt32(MemoryLayout<UInt32>.size)
+        addr = Self.address(kAudioDevicePropertyMute)
+        _ = AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &muted)
+        return (Double(level), muted != 0)
+    }
+
+    func setVolume(_ level: Double) {
+        guard let id = audioDevice else { return }
+        var value = Float32(level)
+        var addr = Self.address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
+    }
+
+    func setMuted(_ muted: Bool) {
+        guard let id = audioDevice else { return }
+        var value = UInt32(muted ? 1 : 0)
+        var addr = Self.address(kAudioDevicePropertyMute)
+        AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
+    }
+
+    func toggleHudPopup(item: Int, title: String, command: String, timeout: Double) {
+        HudPopup.toggle(item: item, title: title, command: command, timeout: timeout) { [weak self] c, t, done in
+            self?.runShell(c, timeout: t, done)
+        }
+    }
+
+    func hideHud() {
+        HudPopup.close()
+        HudWindow.hide()
+        hudRelease?.cancel()
+        let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.reserveHud(nil) } }
+        hudRelease = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: release)
+    }
+
+    private func reserveHud(_ rect: CGRect?) {
+        guard rect != hudReserved else { return }
+        hudReserved = rect
+        knownUsable = nil
+        // Not from inside the engine's own call.
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onEvent?(.screensChanged) } }
+    }
+    var leftMouseDown: Bool { NSEvent.pressedMouseButtons & 1 != 0 }
+    var wallClock: Date { Date() }
+    var systemUptime: Double { ProcessInfo.processInfo.systemUptime }
+
+    func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect] {
+        guard !refs.isEmpty else { return [:] }
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        var out: [WinID: CGRect] = [:]
+        for info in list {
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let number = info[kCGWindowNumber as String] as? CGWindowID,
+                  case let ref = WinID(pid: pid, id: number), refs.contains(ref),
+                  let b = bounds(info)
+            else { continue }
+            out[ref] = b
+        }
+        return out
+    }
+
+    // Answers within `timeout` whatever the command does: a background child can hold
+    // the pipe open after `sh` exits, so the reply never waits on the pipe closing.
+    func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void) {
+        let run = ShellRun(done)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", command]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil } else { run.append(data) }
+        }
+        // Output written just before exit can land a moment after it.
+        p.terminationHandler = { p in
+            let status = p.terminationStatus
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { run.finish(status: status) }
+        }
+        do { try p.run() } catch { return run.finish(status: -1) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if p.isRunning { p.terminate() }
+            pipe.fileHandleForReading.readabilityHandler = nil
+            run.finish(timedOut: true)
+        }
+    }
     func showOverlay(_ elements: [OverlayElement]) { OverlayWindows.show(elements) }
     func hideOverlay() { OverlayWindows.hide() }
+}
+
+// One `runShell` call's output, collected off the main thread and answered once.
+private final class ShellRun: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    private var done: (@MainActor (String) -> Void)?
+
+    init(_ done: @escaping @MainActor (String) -> Void) { self.done = done }
+
+    func append(_ chunk: Data) {
+        lock.withLock { data.append(chunk) }
+    }
+
+    func finish(status: Int32 = 0, timedOut: Bool = false) {
+        let (reply, text): ((@MainActor (String) -> Void)?, String) = lock.withLock {
+            defer { done = nil }
+            return (done, String(decoding: data, as: UTF8.self))
+        }
+        guard let reply else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let output = !trimmed.isEmpty ? trimmed : timedOut ? "TIMEOUT" : status != 0 ? "ERR \(status)" : ""
+        DispatchQueue.main.async { MainActor.assumeIsolated { reply(output) } }
+    }
 }

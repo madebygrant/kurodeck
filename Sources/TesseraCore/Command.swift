@@ -3,7 +3,7 @@ import Foundation
 // What the CLI and tessera:// URLs can ask for, spelled the same way in both:
 // `tessera apply netrunner` and tessera://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, push, maximize, previous, undo, dive
+    case status, push, maximize, previous, undo, dive, ice, hud
     case apply(String)
     // Numbers count from 1, as the keys do.
     case show(Int), move(Int)
@@ -12,11 +12,11 @@ public enum Command: Equatable, Sendable {
     case cycle(Int)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | dive | push"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | dive | ice | hud | push"
 
     // In the order the prompt offers them. Not push: that's the bar's.
     public static let verbs = [
-        "switch", "apply", "move", "maximize", "previous", "undo", "dive", "cycle", "status",
+        "switch", "apply", "move", "maximize", "previous", "undo", "dive", "ice", "hud", "cycle", "status",
     ]
 
 
@@ -33,6 +33,8 @@ public enum Command: Equatable, Sendable {
         case "previous": try none(); self = .previous
         case "undo": try none(); self = .undo
         case "dive": try none(); self = .dive
+        case "ice": try none(); self = .ice
+        case "hud": try none(); self = .hud
         case "switch", "move":
             guard args.count == 1 else { throw CommandError("\(name) takes a number from 1 or a name, e.g. `\(name) 2`") }
             if let n = Int(args[0]) {

@@ -2,12 +2,12 @@ import AppKit
 
 // Global top-left (AX) rects to AppKit's bottom-left.
 @MainActor
-private func cocoa(_ r: CGRect) -> NSRect {
+func cocoa(_ r: CGRect) -> NSRect {
     let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
     return NSRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
 }
 
-private func clickThroughPanel(level: NSWindow.Level) -> NSPanel {
+func clickThroughPanel(level: NSWindow.Level) -> NSPanel {
     let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.level = level
     panel.isOpaque = false
@@ -21,7 +21,7 @@ private func clickThroughPanel(level: NSWindow.Level) -> NSPanel {
     return panel
 }
 
-private let diveLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+let diveLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
 
 private let gold = Theme.accent
 
@@ -240,6 +240,13 @@ func renderGlitch(size: CGSize) -> Data? {
     let view = GlitchView(frame: NSRect(origin: .zero, size: size))
     view.wantsLayer = true
     view.layer?.backgroundColor = NSColor(srgbRed: 0.12, green: 0.13, blue: 0.16, alpha: 1).cgColor
+    guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+    view.cacheDisplay(in: view.bounds, to: rep)
+    return rep.representation(using: .png, properties: [:])
+}
+
+@MainActor
+func snapshot(_ view: NSView) -> Data? {
     guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
     view.cacheDisplay(in: view.bounds, to: rep)
     return rep.representation(using: .png, properties: [:])

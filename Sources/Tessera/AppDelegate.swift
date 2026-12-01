@@ -127,6 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openPrompt() { prompt.show() }
     @objc private func toggleDive() { _ = try? engine?.run(.dive) }
+    @objc private func toggleIce() { _ = try? engine?.run(.ice) }
+    @objc private func toggleHud() { _ = try? engine?.run(.hud) }
 
     private func handle(_ words: [String]) -> String {
         ControlReply.respond(to: words, engine: engine, trusted: AXIsProcessTrusted())
@@ -252,6 +254,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, plain("Command Prompt…"), action: #selector(openPrompt), chord: chord(engine.config.keys.prompt))
             let dive = add(menu, plain("Deep Dive"), action: #selector(toggleDive), chord: chord(engine.config.keys.dive))
             dive.state = engine.diving ? .on : .off
+            if let on = engine.iceOn {
+                add(menu, plain("ICE"), action: #selector(toggleIce), chord: chord(engine.config.keys.ice)).state = on ? .on : .off
+            }
+            if let on = engine.hudVisible {
+                add(menu, plain("HUD"), action: #selector(toggleHud), chord: chord(engine.config.keys.hud)).state = on ? .on : .off
+            }
         } else {
             add(menu, bold("No config loaded"), enabled: false)
             menu.addItem(.separator())

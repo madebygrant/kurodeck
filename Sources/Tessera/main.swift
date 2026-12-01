@@ -61,6 +61,29 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-effects"), i + 1 < C
     let size = CGSize(width: 1440, height: 900)
     try? DiveWindows.snapshot(size: size, hole: CGRect(x: 720, y: 30, width: 720, height: 870))?.write(to: dir.appending(path: "dive.png"))
     try? renderGlitch(size: CGSize(width: 720, height: 870))?.write(to: dir.appending(path: "glitch.png"))
+    let ice = IcePulse.edges(size: CGSize(width: 720, height: 450), label: "ICE // RESTORED")
+    ice.layer?.backgroundColor = NSColor(srgbRed: 0.12, green: 0.13, blue: 0.16, alpha: 1).cgColor
+    try? snapshot(ice)?.write(to: dir.appending(path: "ice.png"))
+    let hud = HudWindow.content([
+        HudRow("PROFILE", "NETRUNNER", .accent), HudRow("APP", "HERDR"), HudRow("APPS", "[HERDR] ZED OBSIDIAN"),
+        HudRow("ICE", "ARMED · 4", .alert), HudRow("TIME", "23:41:07"), HudRow("DATE", "TUE 01 DEC"),
+        HudRow("BAT", "87%"), HudRow("", "WAKE UP, NEO", .muted),
+    ])
+    try? snapshot(hud)?.write(to: dir.appending(path: "hud.png"))
+    let bar = HudWindow.barContent(
+        left: [HudRow("PROFILE", "NETRUNNER", .accent, style: .pill),
+               HudRow("APPS", "", style: .tabs(["HERDR", "ZED", "OBSIDIAN"], current: 0)),
+               HudRow("ICE", "ARMED · 4", .alert, icon: "snowflake", style: .chip)],
+        right: [HudRow("WIFI", "", icon: "wifi"), HudRow("VOL", "MUTED", .alert, icon: "speaker.slash"),
+                HudRow("BAT", "80%", icon: "battery.75percent"), HudRow("DATE", "TUE 01 DEC", icon: "calendar"),
+                HudRow("TIME", "11:57:21", .bright, icon: "clock")],
+        size: CGSize(width: 1440, height: HudWindow.barHeight), top: true)
+    try? snapshot(bar)?.write(to: dir.appending(path: "bar.png"))
+    let popup = HudPopup.content(title: "WIFI", lines: [
+        "Status: connected", "IP: 192.168.10.52", "Router: 192.168.10.1", "PHY Mode: 802.11ac",
+        "Channel: 36 (5GHz, 40MHz)", "Signal / Noise: -43 dBm / -96 dBm",
+    ])
+    try? snapshot(popup)?.write(to: dir.appending(path: "popup.png"))
     let prompt = Prompt()
     prompt.title = { "TESSERA  //  UPLINK  //  NETRUNNER" }
     prompt.complete = { text in ["apply cyberdeck", "apply hardline", "apply netrunner", "apply offgrid"].filter { $0.hasPrefix(text) } }

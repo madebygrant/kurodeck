@@ -186,6 +186,36 @@ final class FakePlatform: Platform {
     func hideDive() { dive = nil }
     private(set) var glitches: [CGRect] = []
     func glitch(_ rect: CGRect) { glitches.append(rect) }
+    private(set) var pulses: [(rects: [CGRect], armed: Bool)] = []
+    func icePulse(_ rects: [CGRect], armed: Bool) { pulses.append((rects, armed)) }
+    // Off screen: minimized or on another Space.
+    var offScreen: Set<WinID> = []
+    func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect] {
+        var out: [WinID: CGRect] = [:]
+        for ref in refs where !offScreen.contains(ref) { out[ref] = wins[ref]?.frame }
+        return out
+    }
+    var leftMouseDown = false
+    private(set) var hud: (rows: [HudRow], right: [HudRow], placement: HudPlacement, screen: CGRect)?
+    private(set) var hudDraws = 0
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect) {
+        hud = (left, right, placement, screen)
+        hudDraws += 1
+    }
+    func hideHud() { hud = nil }
+    // Commands run so far; answer them with `finishShell`.
+    private(set) var shells: [(command: String, done: @MainActor (String) -> Void)] = []
+    func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void) {
+        shells.append((command, done))
+    }
+    private(set) var popups: [(item: Int, title: String, command: String)] = []
+    func toggleHudPopup(item: Int, title: String, command: String, timeout: Double) { popups.append((item, title, command)) }
+    func finishShell(_ i: Int, _ output: String) { shells[i].done(output) }
+    var wallClock = Date(timeIntervalSince1970: 1_800_000_000)
+    var volume: (level: Double, muted: Bool)? = (0.5, false)
+    func setVolume(_ level: Double) { volume?.level = level }
+    func setMuted(_ muted: Bool) { volume?.muted = muted }
+    var systemUptime = 0.0
     var barMoved = false
     func barsChanged() -> Bool {
         defer { barMoved = false }

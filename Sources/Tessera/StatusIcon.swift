@@ -5,8 +5,17 @@ import AppKit
 // a template can't, so it draws in the bar's label colour itself.
 enum StatusIcon {
     static func make(attention: Bool = false) -> NSImage {
-        let ink: NSColor = attention ? .labelColor : .black
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+        let image = draw(attention ? .labelColor : .black, attention: attention)
+        image.isTemplate = !attention
+        image.accessibilityDescription = "Tessera"
+        return image
+    }
+
+    // In one colour, for the HUD bar.
+    static func mark(_ ink: NSColor) -> NSImage { draw(ink, attention: false) }
+
+    private static func draw(_ ink: NSColor, attention: Bool) -> NSImage {
+        NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             func polygon(_ points: [(CGFloat, CGFloat)]) -> NSBezierPath {
                 let path = NSBezierPath()
                 path.move(to: NSPoint(x: points[0].0, y: points[0].1))
@@ -31,8 +40,5 @@ enum StatusIcon {
             }
             return true
         }
-        image.isTemplate = !attention
-        image.accessibilityDescription = "Tessera"
-        return image
     }
 }

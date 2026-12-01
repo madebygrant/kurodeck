@@ -22,6 +22,8 @@ public final class Engine {
     private(set) var overlay: Overlay?
     private(set) var drag: SlotDrag?
     private(set) var dive: Dive!
+    private(set) var ice: Ice?
+    private(set) var hud: Hud?
     private var rules: Rules?
     public private(set) var profile: String?
 
@@ -67,7 +69,12 @@ public final class Engine {
         layouts = Layouts(engine: self)
         dive = Dive(engine: self)
         let start = config.bestProfile(saved: savedProfile, connected: screenNames)
+        if config.isOn(config.ice) { ice = Ice(engine: self) }
         switcher = Switcher(engine: self, startProfile: start)
+        if let block = config.hud, config.isOn(block) {
+            hud = Hud(engine: self, block: block)
+            if block.hidden != true { hud?.show() }
+        }
         pushToBar(focused: false)
         if config.isOn(config.overlay) {
             overlay = Overlay(engine: self, delay: config.overlay?.delay ?? 1.0)
@@ -83,6 +90,8 @@ public final class Engine {
         overlay?.stop()
         drag?.stop()
         dive.stop()
+        ice?.stop()
+        hud?.hide()
         platform.watchInput(keys: false, drags: false)
     }
 
@@ -96,6 +105,7 @@ public final class Engine {
             dive.refresh()
         case let .appQuit(pid):
             rules?.appQuit(pid)
+            ice?.appQuit(pid)
         case let .windowsChanged(p):
             waits.appChanged(p)
             rules?.windowsChanged(p)
@@ -106,6 +116,8 @@ public final class Engine {
             undoBatch = nil
             latest = nil
             layouts.screensChanged()
+            ice?.screensChanged()
+            hud?.refresh()
         case let .modifiersChanged(mods):
             overlay?.modifiersChanged(mods)
             drag?.modifiersChanged()
@@ -115,6 +127,12 @@ public final class Engine {
             drag?.dragged(to: point)
         case let .mouseUp(point):
             drag?.released(at: point)
+        case let .hudClicked(i):
+            hud?.clicked(i)
+        case let .hudScrolled(i, delta):
+            hud?.scrolled(i, delta)
+        case .volumeChanged:
+            hud?.refresh()
         }
     }
 
@@ -131,7 +149,9 @@ public final class Engine {
         if config.keys.previous != nil { actions.append { [weak self] in self?.switcher.flip() } }
         if config.keys.undo != nil { actions.append { [weak self] in self?.undo() } }
         if config.keys.prompt != nil { actions.append { [weak self] in self?.platform.showPrompt() } }
-        if config.keys.dive != nil { actions.append { [weak self] in self?.dive.toggle() } }
+        if config.keys.dive != nil { actions.append { [weak self] in self?.toggleDive() } }
+        if config.iceKey != nil { actions.append { [weak self] in self?.toggleIce() } }
+        if config.hudKey != nil { actions.append { [weak self] in self?.hud?.toggle() } }
         for name in config.profiles.keys.sorted() {
             actions.append { [weak self] in self?.layouts.apply(name) }
         }
@@ -233,6 +253,7 @@ public final class Engine {
                 guard let now = platform.window(ref)?.frame, now != frame else { continue }
                 latest?.frames[ref] = now
                 platform.setFrame(ref, frame)
+                ice?.placed(ref, frame)
             }
             if let ref = batch.focused { platform.focus(ref) }
         }
@@ -257,7 +278,9 @@ public final class Engine {
         case .maximize: switcher.toggleMaximize()
         case .previous: switcher.flip()
         case .undo: undo()
-        case .dive: dive.toggle()
+        case .dive: toggleDive()
+        case .ice: toggleIce()
+        case .hud: hud?.toggle()
         // Throttled: the bar's scroll sends this in bursts.
         case let .cycle(step): cycle(step)
         case let .apply(name): layouts.apply(name)
@@ -285,11 +308,25 @@ public final class Engine {
             throw CommandError("no switcher app `\(name)`; there's \(switcher.block?.apps.joined(separator: ", ") ?? "none")")
         case let .moveTo(name) where slotIndex(named: name) == nil:
             throw CommandError("no slot `\(name)`; there's \(slots.joined(separator: ", "))")
+        case .ice where ice == nil: throw CommandError("ice is off; add \"ice\": {} to the config")
+        case .hud where hud == nil: throw CommandError("hud is off; add \"hud\": {} to the config")
         default: break
         }
     }
 
     public var diving: Bool { dive.on }
+    public var iceOn: Bool? { ice?.on }
+    public var hudVisible: Bool? { hud?.visible }
+
+    private func toggleDive() {
+        dive.toggle()
+        hud?.refresh()
+    }
+
+    private func toggleIce() {
+        ice?.toggle()
+        hud?.refresh()
+    }
 
     private func slotIndex(named name: String) -> Int? {
         (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).firstIndex { $0.lowercased() == name.lowercased() }
@@ -422,6 +459,7 @@ public final class Engine {
     // `focused` says the switcher just pulled the app forward, which beats
     // waiting on the bar's own front_app event. A retarget focuses nothing.
     func pushToBar(focused: Bool) {
+        hud?.refresh()
         guard config.isOn(config.sketchybar), let switcher, let block = switcher.block else { return }
         let i = switcher.index
         let current = i < switcher.workspace.count ? switcher.workspace[i] : nil
@@ -440,6 +478,7 @@ public final class Engine {
 
     public var status: [String] {
         ["Profile \(profile ?? "none")"] + switcher.status
+            + (ice.map { ["ICE \($0.on ? "armed, holding \($0.count) windows" : "off")"] } ?? [])
     }
 
     // MARK: Profile state
@@ -503,6 +542,7 @@ public final class Engine {
         }
         platform.setFrame(ref, frame)
         clamp(ref)
+        ice?.placed(ref, frame)
         let now = scheduler.now
         placedAt = placedAt.filter { now - $0.value <= Self.clampWindow }
         placedAt[ref] = now

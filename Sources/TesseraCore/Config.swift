@@ -62,6 +62,9 @@ public struct Keys: Codable, Sendable {
     // Also on `switcher`: the command prompt, and deep dive on and off.
     public var prompt: String?
     public var dive: String?
+    // Also on `switcher`: ICE and the HUD, on and off.
+    public var ice: String?
+    public var hud: String?
 }
 
 public struct SwitcherBlock: Codable, Sendable {
@@ -139,6 +142,105 @@ public struct PeekBlock: Codable, Sendable, FeatureBlock {
     public var after: Double?
 }
 
+public struct HudBlock: Codable, Sendable, FeatureBlock {
+    public var enabled: Bool?
+    // top or bottom (the default) for a bar across the screen, or a corner
+    // (topLeft, topRight, bottomLeft, bottomRight) for a panel.
+    public var position: String?
+    // A `screens` ref; unset is the first screen.
+    public var screen: String?
+    // A bar's left and right ends; a panel lists `right` after `items`.
+    public var items: [HudItem]?
+    public var right: [HudItem]?
+    // A bar keeps windows off it, as Sketchybar's does; false lets them under.
+    public var reserve: Bool?
+    // Starts hidden until its key or `tessera hud`.
+    public var hidden: Bool?
+
+    public static let positions = ["top", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight"]
+    public static let defaultItems: [HudItem] = ["profile", "app", "ice"].map { HudItem(item: $0) }
+    public static let defaultRight: [HudItem] = ["date", "time"].map { HudItem(item: $0) }
+
+    public var placement: HudPlacement {
+        let p = position ?? "bottom"
+        if let corner = HudCorner(rawValue: p) { return .corner(corner) }
+        return .bar(top: p == "top", reserve: reserve != false)
+    }
+}
+
+// One HUD line: a built-in (`"time"`, or `{ "item": "time", "format": "HH:mm" }`),
+// fixed `text`, or a `shell` command whose first line of output shows.
+public struct HudItem: Codable, Sendable, Equatable {
+    public var item: String?
+    public var label: String?
+    // A date format (Unicode TR35) for time and date.
+    public var format: String?
+    public var text: String?
+    public var shell: String?
+    // Seconds between shell runs; 10 unless set.
+    public var every: Double?
+    // plain (the default), bright, accent, alert or muted.
+    public var tone: String?
+    // An SF Symbol the bar shows in place of the label, e.g. "wifi".
+    public var icon: String?
+    // On the bar: a command to run on click, one to run per scroll step (with
+    // $DELTA 1 for up, -1 for down), and one whose output a click shows in a dropdown.
+    public var click: String?
+    public var scroll: String?
+    public var popup: String?
+
+    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime"]
+
+    public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
+                shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
+                click: String? = nil, scroll: String? = nil, popup: String? = nil) {
+        self.item = item
+        self.label = label
+        self.format = format
+        self.text = text
+        self.shell = shell
+        self.every = every
+        self.tone = tone
+        self.icon = icon
+        self.click = click
+        self.scroll = scroll
+        self.popup = popup
+    }
+
+    private struct AnyKey: CodingKey {
+        let stringValue: String
+        init(stringValue: String) { self.stringValue = stringValue }
+        var intValue: Int? { nil }
+        init?(intValue: Int) { nil }
+    }
+
+    public init(from decoder: Decoder) throws {
+        if let name = try? decoder.singleValueContainer().decode(String.self) {
+            self.init(item: name)
+            return
+        }
+        // Items have the most free-form keys, so a typo like `fromat` is an error, not ignored.
+        let known = Set(["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup"])
+        if let typo = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !known.contains($0.stringValue) }) {
+            let at = decoder.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined().dropFirst()
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "\(at) has an unknown key `\(typo.stringValue)`"))
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(item: try c.decodeIfPresent(String.self, forKey: .item),
+                  label: try c.decodeIfPresent(String.self, forKey: .label),
+                  format: try c.decodeIfPresent(String.self, forKey: .format),
+                  text: try c.decodeIfPresent(String.self, forKey: .text),
+                  shell: try c.decodeIfPresent(String.self, forKey: .shell),
+                  every: try c.decodeIfPresent(Double.self, forKey: .every),
+                  tone: try c.decodeIfPresent(String.self, forKey: .tone),
+                  icon: try c.decodeIfPresent(String.self, forKey: .icon),
+                  click: try c.decodeIfPresent(String.self, forKey: .click),
+                  scroll: try c.decodeIfPresent(String.self, forKey: .scroll),
+                  popup: try c.decodeIfPresent(String.self, forKey: .popup))
+    }
+}
+
 public struct OverlayBlock: Codable, Sendable, FeatureBlock {
     public var enabled: Bool?
     // Long enough not to pop up while picking a number.
@@ -160,6 +262,9 @@ public struct Config: Codable, Sendable {
     public var peek: PeekBlock?
     // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
     public var glitch: Feature?
+    // Holds placed windows in their slots; toggled by keys.ice or `tessera ice`.
+    public var ice: Feature?
+    public var hud: HudBlock?
     public var overlay: OverlayBlock?
     public var sketchybar: SketchybarBlock?
 
