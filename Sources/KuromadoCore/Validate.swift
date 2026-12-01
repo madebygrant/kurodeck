@@ -3,14 +3,16 @@ extension Config {
     public func validate() throws {
         if let keys { try validateOldKeys(keys) }
         if let hud { try validateHud(hud) }
-        if let after = peek?.after, after < 0 {
-            throw ConfigError("peek.after can't be negative")
+        // A peek of 0 counts every release as a peek, undoing every switch.
+        if let after = peek?.after, !(after > 0 && after.isFinite) {
+            throw ConfigError("\(usesFeatures ? "features.peek" : "peek.after") should be more than 0 seconds\(usesFeatures ? ", or false" : "")")
         }
-        if let delay = overlay?.delay, delay < 0 {
-            throw ConfigError("overlay.delay can't be negative")
+        if let delay = overlay?.delay, !(delay >= 0 && delay.isFinite) {
+            throw ConfigError("\(usesFeatures ? "features.overlay" : "overlay.delay") can't be negative")
         }
         if isOn(slotMove) && moveModifiers == nil {
-            throw ConfigError(keys == nil ? "slotMove is on but no key is bound to move" : "slotMove is on but keys.slotMove is missing")
+            let on = usesFeatures ? "features.slotMove" : "slotMove"
+            throw ConfigError(keys == nil ? "\(on) is on but no key is bound to move" : "\(on) is on but keys.slotMove is missing")
         }
         try checkCommandNames()
 

@@ -284,6 +284,8 @@ public struct Config: Decodable, Sendable {
     public var ice: Feature?
     public var hud: HudBlock?
     public var overlay: OverlayBlock?
+    // The features block turned these on, so messages name it.
+    var usesFeatures = false
 
     public func isOn(_ feature: (some FeatureBlock)?) -> Bool {
         feature.map { $0.enabled != false } ?? false
@@ -311,6 +313,17 @@ public struct Config: Decodable, Sendable {
         hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
         overlay = try c.decodeIfPresent(OverlayBlock.self, forKey: .overlay)
         profiles = [:]
+        if let f = try c.decodeIfPresent(FeaturesSpec.self, forKey: .features) {
+            let both = ["slotMove": slotMove != nil, "peek": peek != nil, "glitch": glitch != nil,
+                        "ice": ice != nil, "overlay": overlay != nil].filter(\.value).keys.sorted()
+            if let block = both.first {
+                throw ConfigError(f.given.contains(block)
+                    ? "\(block) is set both in features and as its own block; keep the one in features"
+                    : "\(block) is its own block, but features is present; move it into features")
+            }
+            usesFeatures = true
+            try lower(f)
+        }
         for (name, source) in try c.decode([String: ProfileSource].self, forKey: .profiles).sorted(by: { $0.key < $1.key }) {
             switch source {
             case let .old(p): profiles[name] = p
@@ -329,7 +342,7 @@ public struct Config: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad
-        case slotMove, rules, peek, glitch, ice, hud, overlay
+        case slotMove, rules, peek, glitch, ice, hud, overlay, features
     }
 
     public static func decode(_ data: Data) throws -> Config {

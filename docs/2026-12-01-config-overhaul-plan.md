@@ -131,7 +131,7 @@ as today in `Kuromado --check`.
 Exit: every key in the user's current config does the same thing bound the
 new way, and the overlay, menu and key sheet show the same chords.
 
-## Wave 3: Features block and the Ghostty fix
+## Wave 3: Features block and the Ghostty fix [done 2026-12-01]
 
 - `features`: `ice`, `glitch` (bools), `peek` (seconds, or false), `overlay`
   (delay, or false), `dragToSlot`, `slotMove`. Replaces the six top-level

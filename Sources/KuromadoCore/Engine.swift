@@ -62,6 +62,7 @@ public final class Engine {
     // An app's own resize this soon after a placement gets clamped (Ghostty
     // snapping to its cell grid); later ones are the user's.
     static let clampWindow = 1.0
+    static let snapTolerance: CGFloat = 24
 
     public init(config: Config, platform: Platform, scheduler: Scheduler) {
         self.config = config
@@ -601,12 +602,19 @@ public final class Engine {
     }
 
     // Right edge only, so a window can't bleed onto the next screen. Falling off
-    // the bottom beats overlapping the slot above.
+    // the bottom beats overlapping the slot above. An app snapping a few points
+    // wider (Ghostty's cell grid) runs off the edge instead of over its neighbour.
     func clamp(_ ref: WinID) {
         guard let f = platform.window(ref)?.frame,
               let s = usableFrame(containing: f, screens: platform.screens),
               f.maxX > s.maxX
         else { return }
+        // Only off the screen itself: a right-side Dock or another screen there
+        // would show it. The slot's own edge sits `gap` in from the usable one.
+        let spill = CGRect(x: s.maxX, y: f.minY, width: f.maxX - s.maxX, height: f.height)
+        let ownEdge = platform.screens.first { $0.usable == s }?.frame.maxX == s.maxX
+        let nextScreen = platform.screens.contains { $0.usable != s && $0.frame.intersects(spill) }
+        if spill.width + (config.gap ?? 0) < Self.snapTolerance && ownEdge && !nextScreen { return }
         platform.setPosition(ref, CGPoint(x: s.maxX - f.width, y: f.minY))
     }
 

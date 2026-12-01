@@ -126,6 +126,6 @@ struct PeekTests {
     @Test func negativeDelayIsAConfigError() {
         var s = Scene()
         s.extra = #""peek": { "after": -1 },"#
-        #expect(throws: ConfigError("peek.after can't be negative")) { try s.config() }
+        #expect(throws: ConfigError("peek.after should be more than 0 seconds")) { try s.config() }
     }
 }

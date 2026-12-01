@@ -118,7 +118,8 @@ extension Config {
             }
             guard let feature else { return true }
             if !feature.present {
-                throw ConfigError("\(b.purpose) binds \(b.command.text), but \(feature.name) is off; add \"\(feature.block)\": {}")
+                let fix = usesFeatures && feature.block != "hud" ? "add \(feature.block): true to features" : "add \"\(feature.block)\": {}"
+                throw ConfigError("\(b.purpose) binds \(b.command.text), but \(feature.name) is off; \(fix)")
             }
             return feature.on
         }
