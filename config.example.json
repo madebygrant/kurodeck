@@ -8,10 +8,9 @@
     "external": "LF32TU87",
   },
 
-  // Pixels to keep clear, for overlays macOS doesn't report (Sketchybar).
-  "screenInsets": {
-    "external": { "top": 28 },
-  },
+  // Pixels to keep clear, for overlays macOS doesn't report. Not needed for
+  // Sketchybar: Tessera finds its bar and keeps windows off it.
+  "screenInsets": {},
 
   // Pixels off every slot edge; neighbours end up 2*gap apart.
   "gap": 0,
@@ -66,7 +65,16 @@
 
   // keys.slotMove+1..N sends the focused window, from any app, to a slot of
   // the active profile: its `slots` list, else the slots `place` uses, in order.
+  // Hold keys.slotMove while dragging a window to drop it in a slot; `drag:
+  // false` turns that off.
   "slotMove": { "enabled": true },
+
+  // New windows of apps the profiles don't place go to a slot, once. Matches
+  // the app's name or bundle id, and `titleSuffix` if given. Name an app the
+  // way `apps` does: a rule's bundle id won't be caught clashing with a name.
+  "rules": [
+    { "app": "zoom.us", "slot": "mainMax" },
+  ],
 
   // key       rides on keys.profile unless the profile names its own `modifier`
   // switcher  anchor + anchorSlot pinned; `apps` cycle through otherSlot on

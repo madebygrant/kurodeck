@@ -53,13 +53,17 @@ public struct ScreenInfo: Sendable {
 public enum PlatformEvent: Sendable {
     case appLaunched(AppProcess)
     case appActivated(AppProcess)
+    case appQuit(Int32)
     // A window appeared or retitled: anything waiting on this app re-checks.
     case windowsChanged(AppProcess)
     case windowResized(WinID)
     case screensChanged
-    // From the key tap, only while watchKeys is on.
+    // From the input tap, only while watchInput asks for them.
     case modifiersChanged(Set<Modifier>)
     case keyDown
+    // Left-button drags and releases, top-left screen coordinates.
+    case mouseDragged(CGPoint)
+    case mouseUp(CGPoint)
 }
 
 // Everything the engine needs from macOS, so tests can swap in a fake.
@@ -112,7 +116,10 @@ public protocol Platform: AnyObject {
     // sketchybar is a no-op, so this is safe on a machine without the bar.
     func triggerBar(bin: String?, event: String, fields: [(String, String)])
 
-    func watchKeys(_ on: Bool)
+    func watchInput(keys: Bool, drags: Bool)
+    // True when a status bar (Sketchybar) appeared, moved or went since the
+    // last call, which changes every screen's usable area.
+    func barsChanged() -> Bool
     // Read live, for when a modifier release was missed.
     var heldModifiers: Set<Modifier> { get }
     func showOverlay(_ elements: [OverlayElement])

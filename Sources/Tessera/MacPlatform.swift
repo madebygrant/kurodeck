@@ -81,7 +81,42 @@ final class MacPlatform: Platform {
         func flip(_ r: NSRect) -> CGRect {
             CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
         }
-        return NSScreen.screens.map { ScreenInfo(name: $0.localizedName, frame: flip($0.frame), usable: flip($0.visibleFrame)) }
+        let bars = barFrames
+        let list = NSScreen.screens.map { s in
+            let frame = flip(s.frame)
+            return ScreenInfo(name: s.localizedName, frame: frame,
+                              usable: clearing(bars: bars, from: flip(s.visibleFrame), screen: frame))
+        }
+        if knownUsable == nil { knownUsable = list.map(\.usable) }
+        return list
+    }
+
+    // Sketchybar's bar is an ordinary window that visibleFrame ignores. Cached
+    // briefly: a drag asks for screens on every mouse move.
+    private var barCache: (at: Double, frames: [CGRect])?
+    // Usable areas as last placed against. Compared rather than the bar's
+    // windows: its items resize whenever a label changes.
+    private var knownUsable: [CGRect]?
+
+    func barsChanged() -> Bool {
+        let before = knownUsable
+        barCache = nil
+        knownUsable = nil
+        let now = screens.map(\.usable)
+        return before != now
+    }
+
+    private var barFrames: [CGRect] {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let barCache, now - barCache.at < 0.5 { return barCache.frames }
+        // Not excludeDesktopElements: the bar sits below normal windows, which counts.
+        let list = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
+        let frames = list.compactMap { info -> CGRect? in
+            guard (info[kCGWindowOwnerName as String] as? String)?.lowercased() == "sketchybar" else { return nil }
+            return bounds(info)
+        }
+        barCache = (now, frames)
+        return frames
     }
 
     var isTrusted: Bool { AXIsProcessTrusted() }
@@ -385,6 +420,7 @@ final class MacPlatform: Platform {
     }
 
     private func terminated(_ pid: pid_t) {
+        onEvent?(.appQuit(pid))
         for obs in [observers.removeValue(forKey: pid), resizeObservers.removeValue(forKey: pid)].compactMap({ $0 }) {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
         }
@@ -484,7 +520,7 @@ final class MacPlatform: Platform {
         run(path, ["--trigger", event] + fields.map { "\($0.0)=\($0.1)" })
     }
 
-    func watchKeys(_ on: Bool) { on ? keyTap.start() : keyTap.stop() }
+    func watchInput(keys: Bool, drags: Bool) { keys ? keyTap.start(drags: drags) : keyTap.stop() }
     var heldModifiers: Set<Modifier> { KeyTap.held }
     func showOverlay(_ elements: [OverlayElement]) { OverlayWindows.show(elements) }
     func hideOverlay() { OverlayWindows.hide() }

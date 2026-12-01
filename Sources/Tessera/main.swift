@@ -1,7 +1,9 @@
 import AppKit
 import TesseraCore
 
-if let command = CommandLine.arguments.dropFirst().first, CLI.commands.contains(command) {
+// Any word goes to the CLI, so a typo errors instead of starting a second app.
+// The app's own flags, and anything Launch Services passes, start with "-".
+if let first = CommandLine.arguments.dropFirst().first, !first.hasPrefix("-") {
     exit(CLI.run(Array(CommandLine.arguments.dropFirst())))
 }
 
@@ -31,6 +33,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-overlay"), i + 1 < C
             .scrim(full), .slot(left, key: "1", name: "Left Half"), .slot(right, key: "2", name: "Right Half"),
             .focused(CGRect(x: 860, y: 120, width: 440, height: 290), app: "Finder"),
             .slotHint(full, modifiers: "⌃⌥⇧", app: "Finder"),
+        ],
+        "drag.png": [
+            .scrim(full), .dropTarget(left, name: "Left Half"), .slot(right, key: "2", name: "Right Half"),
         ],
     ]
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

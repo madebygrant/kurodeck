@@ -1,13 +1,12 @@
 import Foundation
+import TesseraCore
 
 // The CLI and the running app talk over a Mach message port: no socket file
 // to clean up, and a reply comes back synchronously.
 enum Control {
     static var portName: CFString { "local.tessera.control" as CFString }
-
-    enum Command: Int32 {
-        case status = 1, cycle, push
-    }
+    // The message id; the payload is the command's words, one per line.
+    static let commandID: Int32 = 1
 
     enum Outcome {
         case reply(String)
@@ -16,15 +15,13 @@ enum Control {
         case busy
     }
 
-    // Only status waits for an answer; cycle and push just need delivering.
-    static func send(_ command: Command, _ payload: String = "") -> Outcome {
+    static func send(_ words: [String], wait: Bool) -> Outcome {
         guard let remote = CFMessagePortCreateRemote(nil, portName) else { return .notRunning }
-        let wantsReply = command == .status
         var reply: Unmanaged<CFData>?
-        let data = Data(payload.utf8) as CFData
-        let status = wantsReply
-            ? CFMessagePortSendRequest(remote, command.rawValue, data, 2, 5, CFRunLoopMode.defaultMode.rawValue, &reply)
-            : CFMessagePortSendRequest(remote, command.rawValue, data, 2, 0, nil, nil)
+        let data = Data(words.joined(separator: "\n").utf8) as CFData
+        let status = wait
+            ? CFMessagePortSendRequest(remote, commandID, data, 2, 5, CFRunLoopMode.defaultMode.rawValue, &reply)
+            : CFMessagePortSendRequest(remote, commandID, data, 2, 0, nil, nil)
         switch status {
         case kCFMessagePortSuccess:
             return .reply(reply.map { String(decoding: $0.takeRetainedValue() as Data, as: UTF8.self) } ?? "")
@@ -37,7 +34,7 @@ enum Control {
 
     @MainActor
     final class Server {
-        var handler: ((Command, String) -> String)?
+        var handler: (([String]) -> String)?
         private var port: CFMessagePort?
 
         func start() {
@@ -46,10 +43,11 @@ enum Control {
                 retain: nil, release: nil, copyDescription: nil
             )
             port = CFMessagePortCreateLocal(nil, portName, { _, id, data, info in
-                guard let info, let command = Command(rawValue: id) else { return nil }
+                guard let info, id == Control.commandID else { return nil }
                 let server = Unmanaged<Server>.fromOpaque(info).takeUnretainedValue()
                 let payload = data.map { String(decoding: $0 as Data, as: UTF8.self) } ?? ""
-                let reply = MainActor.assumeIsolated { server.handler?(command, payload) ?? "" }
+                let words = payload.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                let reply = MainActor.assumeIsolated { server.handler?(words) ?? "" }
                 return Unmanaged.passRetained(Data(reply.utf8) as CFData)
             }, &context, nil)
             guard let port else {
@@ -60,28 +58,24 @@ enum Control {
     }
 }
 
-// `tessera status | cycle [step] | push`, for the bar and for debugging.
+// `tessera <command>`: the same commands as tessera:// URLs.
 enum CLI {
-    static let commands: Set<String> = ["status", "cycle", "push"]
-
     static func run(_ args: [String]) -> Int32 {
-        let outcome: Control.Outcome
-        switch args.first {
-        case "status":
-            outcome = Control.send(.status)
-        case "cycle":
-            let step = args.count > 1 ? Int(args[1]) : 1
-            guard let step else { return fail("cycle takes a whole number, e.g. `tessera cycle -1`") }
-            outcome = Control.send(.cycle, "\(step)")
-        case "push":
-            outcome = Control.send(.push)
-        default:
-            return fail("usage: tessera status | cycle [step] | push")
+        let command: Command
+        do {
+            command = try Command(args)
+        } catch {
+            return fail("\(error)")
         }
-        switch outcome {
+        switch Control.send(args, wait: command.waitsForReply) {
         case let .reply(text):
-            if !text.isEmpty { print(text) }
-            return 0
+            switch ControlReply.read(text) {
+            case let .failure(error):
+                return fail("\(error)")
+            case let .success(text):
+                if !text.isEmpty { print(text) }
+                return 0
+            }
         case .notRunning:
             return fail("Tessera isn't running")
         case .busy:

@@ -169,11 +169,20 @@ final class FakePlatform: Platform {
     }
 
     private(set) var watchingKeys = false
+    private(set) var watchingDrags = false
     // Every overlay drawn, latest last; nil while hidden.
     private(set) var overlayDraws: [[OverlayElement]] = []
     private(set) var overlay: [OverlayElement]?
-    func watchKeys(_ on: Bool) { watchingKeys = on }
+    func watchInput(keys: Bool, drags: Bool) {
+        watchingKeys = keys
+        watchingDrags = drags
+    }
     var heldModifiers: Set<Modifier> = []
+    var barMoved = false
+    func barsChanged() -> Bool {
+        defer { barMoved = false }
+        return barMoved
+    }
     func showOverlay(_ elements: [OverlayElement]) {
         overlayDraws.append(elements)
         overlay = elements

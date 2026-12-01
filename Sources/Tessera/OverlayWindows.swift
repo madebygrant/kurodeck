@@ -75,7 +75,7 @@ enum OverlayWindows {
     private static func rect(of element: OverlayElement) -> CGRect {
         switch element {
         case let .scrim(r), let .anchor(r, _), let .appList(r, _, _, _, _), let .profiles(r, _, _),
-             let .slot(r, _, _), let .focused(r, _), let .slotHint(r, _, _):
+             let .slot(r, _, _), let .dropTarget(r, _), let .focused(r, _), let .slotHint(r, _, _):
             r
         }
     }
@@ -145,6 +145,18 @@ enum OverlayWindows {
             let size = (compact ? 52 : 88) * k
             center(stack([bigKeycap(key, size: size), label(name, (compact ? 17 : 24) * k, .semibold, .white)],
                          spacing: 14 * k, alignment: .centerX), in: card)
+
+        case let .dropTarget(_, name):
+            let card = self.card(local.insetBy(dx: 16, dy: 16), border: accent, width: 4)
+            // A tint over the dark card: gold alone over the scrim reads as beige.
+            let tint = CALayer()
+            tint.frame = CGRect(origin: .zero, size: card.frame.size)
+            tint.cornerRadius = 20
+            tint.backgroundColor = accent.withAlphaComponent(0.1).cgColor
+            card.layer?.insertSublayer(tint, at: 0)
+            root.addSubview(card)
+            center(stack([label(name, 28 * k, .semibold, .white), label("Release to drop here", 15 * k, .medium, accent)],
+                         spacing: 10 * k, alignment: .centerX), in: card)
 
         case let .focused(_, app):
             let frame = NSView(frame: local)

@@ -38,6 +38,8 @@ public enum OverlayElement: Sendable, Equatable {
     // Along the bottom of this screen area.
     case profiles(CGRect, chips: [ProfileChip], sharedModifiers: String)
     case slot(CGRect, key: String, name: String)
+    // The slot under a window being dragged.
+    case dropTarget(CGRect, name: String)
     case focused(CGRect, app: String)
     // Along the bottom of this screen area: what the layer's keys do to `app`.
     case slotHint(CGRect, modifiers: String, app: String?)
@@ -143,6 +145,8 @@ final class Overlay {
     }
 
     func draw(_ layer: OverlayLayer) {
+        // A drag draws its own slots.
+        if engine.drag?.active == true { return }
         // A missed release would otherwise leave it up with no keys held.
         guard self.layer(for: engine.platform.heldModifiers) == layer else {
             held = nil

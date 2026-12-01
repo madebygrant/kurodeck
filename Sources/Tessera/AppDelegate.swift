@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         platform.onEvent = { [weak self] in self?.engine?.handle($0) }
-        control.handler = { [weak self] command, payload in self?.handle(command, payload) ?? "" }
+        control.handler = { [weak self] words in self?.handle(words) ?? "" }
         control.start()
         // Prompts once; macOS remembers the grant per signing identity.
         let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -92,17 +92,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                            code: fresh.joined(separator: "\n"), action: .openConfig), seconds: 15)
     }
 
-    private func handle(_ command: Control.Command, _ payload: String) -> String {
-        switch command {
-        case .status:
-            let lines = engine?.status ?? ["No config loaded"]
-            return (lines + ["Accessibility \(AXIsProcessTrusted() ? "on" : "off")"]).joined(separator: "\n")
-        case .cycle:
-            engine?.cycle(Int(payload) ?? 1)
-        case .push:
-            engine?.pushToBar()
+    private func handle(_ words: [String]) -> String {
+        ControlReply.respond(to: words, engine: engine, trusted: AXIsProcessTrusted())
+    }
+
+    // tessera://apply/netrunner, from Shortcuts, Raycast and the like. No
+    // terminal to print to, so errors show as an alert.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            do {
+                let command = try Command(url: url)
+                guard let engine else { throw CommandError("no config loaded") }
+                _ = try engine.run(command)
+            } catch {
+                Toasts.show(Notice("Couldn't run \(url.absoluteString)", "\(error)"))
+            }
         }
-        return ""
     }
 
     // Unset means on, as Hammerspoon was; the menu toggle records a choice.

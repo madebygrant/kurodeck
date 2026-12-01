@@ -18,6 +18,8 @@ public final class Engine {
     private(set) var switcher: Switcher!
     private(set) var layouts: Layouts!
     private(set) var overlay: Overlay?
+    private(set) var drag: SlotDrag?
+    private var rules: Rules?
     public private(set) var profile: String?
 
     // Entry key -> the window the switcher placed for it; profiles reuse it.
@@ -57,7 +59,8 @@ public final class Engine {
         self.platform = platform
         self.scheduler = scheduler
         waits = Waits(scheduler: scheduler)
-        platform.observe(apps: Set(config.apps.values.map(\.app)))
+        if let list = config.rules, !list.isEmpty { rules = Rules(engine: self, rules: list) }
+        platform.observe(apps: Set(config.apps.values.map(\.app)).union(rules?.apps ?? []))
         layouts = Layouts(engine: self)
         let start = config.bestProfile(saved: savedProfile, connected: screenNames)
         switcher = Switcher(engine: self, startProfile: start)
@@ -65,7 +68,8 @@ public final class Engine {
         if config.isOn(config.overlay) {
             overlay = Overlay(engine: self, delay: config.overlay?.delay ?? 1.0)
         }
-        platform.watchKeys(overlay != nil)
+        if config.dragsToSlots { drag = SlotDrag(engine: self) }
+        platform.watchInput(keys: overlay != nil || drag != nil, drags: drag != nil)
     }
 
     public func stop() {
@@ -73,7 +77,8 @@ public final class Engine {
         layouts.stop()
         switcher.stop()
         overlay?.stop()
-        platform.watchKeys(false)
+        drag?.stop()
+        platform.watchInput(keys: false, drags: false)
     }
 
     public func handle(_ event: PlatformEvent) {
@@ -83,8 +88,11 @@ public final class Engine {
             waits.appChanged(p)
         case let .appActivated(p):
             switcher.activated(p)
+        case let .appQuit(pid):
+            rules?.appQuit(pid)
         case let .windowsChanged(p):
             waits.appChanged(p)
+            rules?.windowsChanged(p)
         case let .windowResized(ref):
             if let at = placedAt[ref], scheduler.now - at <= Self.clampWindow { clamp(ref) }
         case .screensChanged:
@@ -94,8 +102,13 @@ public final class Engine {
             layouts.screensChanged()
         case let .modifiersChanged(mods):
             overlay?.modifiersChanged(mods)
+            drag?.modifiersChanged()
         case .keyDown:
             overlay?.keyDown()
+        case let .mouseDragged(point):
+            drag?.dragged(to: point)
+        case let .mouseUp(point):
+            drag?.released(at: point)
         }
     }
 
@@ -177,6 +190,43 @@ public final class Engine {
     }
 
     public func apply(profile name: String) { layouts.apply(name) }
+
+    // From the CLI or a URL. Throws what the caller should show.
+    public func run(_ command: Command) throws -> String {
+        func checkCount(_ n: Int, _ count: Int, _ what: String) throws {
+            if n > count { throw CommandError("\(profile ?? "this profile") has \(count) \(what)") }
+        }
+        switch command {
+        case .status: return status.joined(separator: "\n")
+        case .push:
+            pushToBar()
+            // The bar runs this as it starts, maybe after windows were placed
+            // over where it draws; it can take a moment to appear.
+            refitIfBarsMoved()
+            scheduler.after(2) { [weak self] in self?.refitIfBarsMoved() }
+        case .maximize: switcher.toggleMaximize()
+        case .previous: switcher.flip()
+        case .undo: undo()
+        // Throttled: the bar's scroll sends this in bursts.
+        case let .cycle(step): cycle(step)
+        case let .apply(name):
+            guard config.profiles[name] != nil else {
+                throw CommandError("no profile `\(name)`; there's \(config.profiles.keys.sorted().joined(separator: ", "))")
+            }
+            layouts.apply(name)
+        case let .show(n):
+            try checkCount(n, switcher.workspace.count, "switcher apps")
+            switcher.press(n - 1)
+        case let .move(n):
+            try checkCount(n, profile.flatMap { config.profiles[$0]?.slotOrder.count } ?? 0, "slots")
+            moveFocused(toSlot: n - 1)
+        }
+        return ""
+    }
+
+    private func refitIfBarsMoved() {
+        if platform.barsChanged() { handle(.screensChanged) }
+    }
 
     public func previewOverlay() { overlay?.preview() }
     public func switchTo(_ index: Int) { switcher.press(index) }

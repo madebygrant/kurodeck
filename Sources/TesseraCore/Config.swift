@@ -116,6 +116,19 @@ public struct SketchybarBlock: Codable, Sendable, FeatureBlock {
     public var bin: String?
 }
 
+public struct SlotMoveBlock: Codable, Sendable, FeatureBlock {
+    public var enabled: Bool?
+    // Hold keys.slotMove while dragging a window to drop it in a slot. On unless false.
+    public var drag: Bool?
+}
+
+// Each new window of an app the profiles don't place goes straight to a slot.
+public struct Rule: Codable, Sendable {
+    public var app: String
+    public var titleSuffix: String?
+    public var slot: String
+}
+
 public struct OverlayBlock: Codable, Sendable, FeatureBlock {
     public var enabled: Bool?
     // Long enough not to pop up while picking a number.
@@ -132,13 +145,16 @@ public struct Config: Codable, Sendable {
     public var profiles: [String: Profile]
     public var defaultProfile: String
     public var launchAtLoad: Bool?
-    public var slotMove: Feature?
+    public var slotMove: SlotMoveBlock?
+    public var rules: [Rule]?
     public var overlay: OverlayBlock?
     public var sketchybar: SketchybarBlock?
 
     public func isOn(_ feature: (some FeatureBlock)?) -> Bool {
         feature.map { $0.enabled != false } ?? false
     }
+
+    public var dragsToSlots: Bool { isOn(slotMove) && keys.slotMove != nil && slotMove?.drag != false }
 
     public static func decode(_ data: Data) throws -> Config {
         let decoder = JSONDecoder()
@@ -206,6 +222,23 @@ public func frameFor(screen f: CGRect, inset: Insets?, gap: Double, slot: Slot) 
         width: w0 * (slot.w ?? 1) - 2 * gap,
         height: h0 * (slot.h ?? 1) - 2 * gap
     )
+}
+
+// Takes status bars macOS doesn't count (Sketchybar) off a screen's usable
+// area. A bar is a window spanning at least half the screen's width; it clips
+// the top or bottom, whichever edge it sits nearer.
+public func clearing(bars: [CGRect], from usable: CGRect, screen: CGRect) -> CGRect {
+    var top = usable.minY
+    var bottom = usable.maxY
+    for bar in bars where bar.width >= screen.width / 2 && screen.intersects(bar) {
+        if bar.midY < usable.midY {
+            top = max(top, bar.maxY)
+        } else {
+            bottom = min(bottom, bar.minY)
+        }
+    }
+    guard bottom > top else { return usable }
+    return CGRect(x: usable.minX, y: top, width: usable.width, height: bottom - top)
 }
 
 public func centre(of r: CGRect, isIn frame: CGRect) -> Bool {

@@ -14,6 +14,14 @@ extension Config {
             throw ConfigError("slotMove is on but keys.slotMove is missing")
         }
 
+        let managed = Set(apps.values.map(\.app))
+        for (i, rule) in (rules ?? []).enumerated() {
+            try slot(rule.slot, "rules[\(i)]")
+            if managed.contains(rule.app) {
+                throw ConfigError("rules[\(i)]: \(rule.app) is in apps, so profiles place it; drop one or the other")
+            }
+        }
+
         guard profiles[defaultProfile] != nil else {
             throw ConfigError("defaultProfile '\(defaultProfile)' is not a profile")
         }

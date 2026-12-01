@@ -90,3 +90,8 @@ func validationNamesTheProblem(profiles: String, message: String) {
         try config(#""desk": { \#(sw) }"#)
     }
 }
+
+@Test func exampleConfigLoads() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../config.example.json")
+    _ = try Config.decode(Data(contentsOf: url))
+}

@@ -23,6 +23,9 @@ final class KeyTap: @unchecked Sendable {
     private var tapRunLoop: CFRunLoop?
     private var watchdog: Timer?
     private var loggedFailure = false
+    // Read on the tap thread under the lock.
+    private var drags = false
+    private var lastDrag = 0.0
 
     static func modifiers(_ flags: CGEventFlags) -> Set<Modifier> {
         var mods: Set<Modifier> = []
@@ -35,8 +38,14 @@ final class KeyTap: @unchecked Sendable {
 
     static var held: Set<Modifier> { modifiers(CGEventSource.flagsState(.combinedSessionState)) }
 
+    // A changed `drags` rebuilds the tap with the new event mask.
     @MainActor
-    func start() {
+    func start(drags: Bool) {
+        lock.lock()
+        let changed = self.drags != drags
+        self.drags = drags
+        lock.unlock()
+        if changed && watchdog != nil { stop() }
         guard watchdog == nil else { return }
         startThread()
         create()
@@ -85,7 +94,13 @@ final class KeyTap: @unchecked Sendable {
 
     @MainActor
     private func create() {
-        let mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue))
+        lock.lock()
+        let drags = self.drags
+        lock.unlock()
+        var mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue))
+        if drags {
+            mask |= CGEventMask((1 << CGEventType.leftMouseDragged.rawValue) | (1 << CGEventType.leftMouseUp.rawValue))
+        }
         let created = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
             eventsOfInterest: mask,
@@ -143,6 +158,17 @@ final class KeyTap: @unchecked Sendable {
             emitted = .modifiersChanged(Self.modifiers(event.flags))
         case .keyDown:
             emitted = .keyDown
+        case .leftMouseDragged:
+            // Up to 120 a second; the slot under the pointer changes far slower.
+            let now = ProcessInfo.processInfo.systemUptime
+            lock.lock()
+            let due = now - lastDrag >= 1.0 / 30
+            if due { lastDrag = now }
+            lock.unlock()
+            guard due else { return }
+            emitted = .mouseDragged(event.location)
+        case .leftMouseUp:
+            emitted = .mouseUp(event.location)
         default:
             return
         }

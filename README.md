@@ -15,11 +15,15 @@ through a second slot.
 
 - Profiles that place each app's window in a slot, picked by the connected screens.
 - A switcher: `keys.switcher` + 1..N shows an app in the other slot, `F` maximizes it.
-- Slot move: `keys.slotMove` + 1..N sends the focused window of any app to a slot.
+- Slot move: `keys.slotMove` + 1..N sends the focused window of any app to a
+  slot, and holding `keys.slotMove` while dragging a window drops it in the slot
+  under the pointer.
+- Rules that send new windows of other apps to a slot as they open.
 - Flip back to the previous app (`keys.previous`) and undo the last move (`keys.undo`, again to redo).
 - An overlay of the slots and their keys while you hold a modifier.
 - Config reload on save, hotkey collision checks and keyboard-layout-aware keys.
-- A `tessera` CLI (`status`, `cycle`, `push`) and a Sketchybar item.
+- A `tessera` CLI and `tessera://` URLs, for Shortcuts, Raycast and the like.
+- A Sketchybar item, and windows kept clear of Sketchybar's bar without an inset.
 - Open at login.
 
 ## Requirements
@@ -69,6 +73,27 @@ Copy `config.example.json` to
 `~/Library/Application Support/tessera/config.json` and edit it. The file is
 JSON5, so comments and trailing commas are fine. `make check` validates it and
 lists the connected screens.
+
+## CLI and URLs
+
+The CLI and `tessera://` URLs take the same commands:
+
+| CLI | URL |
+| --- | --- |
+| `tessera apply netrunner` | `tessera://apply/netrunner` |
+| `tessera switch 2` | `tessera://switch/2` |
+| `tessera move 1` | `tessera://move/1` |
+| `tessera cycle -1` | `tessera://cycle/-1` |
+| `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
+| `tessera status`, `push` | |
+
+`move` sends the focused window, so from a terminal it moves the terminal. To
+apply a profile when a Focus turns on, add a Shortcuts automation for that Focus
+with an Open URLs action.
+
+Any app can open these URLs, web pages included once you've told the browser to
+allow them. The worst one can do is move your windows or start the apps in your
+config, `launch` commands included.
 
 ## Sketchybar
 
