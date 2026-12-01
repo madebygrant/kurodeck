@@ -358,13 +358,22 @@ public final class Engine {
 
     // MARK: Errors
 
-    func launchBlocker(_ app: String) -> Notice? {
+    func launchBlocker(_ entry: AppEntry) -> Notice? {
+        let app = entry.app
         if !platform.isTrusted {
             return Notice("Tessera has no Accessibility permission",
                           "Nothing moves until it's back. Turn it on, then quit and reopen Tessera.",
                           action: .openAccessibilitySettings)
         }
-        if platform.hasWindowOnOtherSpace(app) {
+        // Only a window this entry would claim blocks it: Helium Work on another
+        // Space mustn't stop Helium Development opening here.
+        let reserved = entry.titleSuffix == nil ? config.reservedSuffixes(app) : []
+        let ours = platform.offSpaceWindowTitles(app).contains { title in
+            guard let title else { return true }
+            if let suffix = entry.titleSuffix { return title.hasSuffix(suffix) }
+            return !reserved.contains { title.hasSuffix($0) }
+        }
+        if ours {
             return Notice("\(app) has a window on another Space",
                           "Tessera won't open a second one. Switch to that Space, or close the window there.")
         }

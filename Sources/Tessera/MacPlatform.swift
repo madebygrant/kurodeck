@@ -6,6 +6,11 @@ import TesseraCore
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+// Builds an element for any of an app's windows, other Spaces included. AltTab
+// relies on it for the same reason.
+@_silgen_name("_AXUIElementCreateWithRemoteToken")
+private func _AXUIElementCreateWithRemoteToken(_ token: CFData) -> Unmanaged<AXUIElement>?
+
 private func axCopy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
@@ -233,22 +238,53 @@ final class MacPlatform: Platform {
         return CGRect(dictionaryRepresentation: dict)
     }
 
-    // AX only lists this Space's windows. CoreGraphics sees every Space but,
-    // without Screen Recording, no titles, so any off-Space window counts.
-    func hasWindowOnOtherSpace(_ app: String) -> Bool {
-        let pids = Set(processes(named: app).map(\.pid))
-        guard !pids.isEmpty else { return false }
-        let seen = Set(pids.flatMap { windows(pid: $0).map(\.ref.id) })
-        return cgWindows().contains { info in
-            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
-                  (info[kCGWindowLayer as String] as? Int) == 0,
-                  (info[kCGWindowIsOnscreen as String] as? Bool) != true,
-                  let number = info[kCGWindowNumber as String] as? CGWindowID, !seen.contains(number),
-                  let b = bounds(info)
-            else { return false }
-            // Skips the tiny utility surfaces some apps keep at layer 0.
-            return b.width >= 100 && b.height >= 100
+    // AX only lists this Space's windows, and CoreGraphics has no titles without
+    // Screen Recording. So CoreGraphics finds the off-Space windows and remote
+    // AX elements read their titles.
+    func offSpaceWindowTitles(_ app: String) -> [String?] {
+        let all = cgWindows()
+        var out: [String?] = []
+        for p in processes(named: app) {
+            let seen = Set(windows(pid: p.pid).map(\.ref.id))
+            let hidden = all.compactMap { info -> CGWindowID? in
+                guard (info[kCGWindowOwnerPID as String] as? pid_t) == p.pid,
+                      (info[kCGWindowLayer as String] as? Int) == 0,
+                      (info[kCGWindowIsOnscreen as String] as? Bool) != true,
+                      let number = info[kCGWindowNumber as String] as? CGWindowID, !seen.contains(number),
+                      let b = bounds(info), b.width >= 100, b.height >= 100
+                else { return nil }
+                return number
+            }
+            guard !hidden.isEmpty else { continue }
+            // Without titles every one might be ours, as before.
+            guard let titles = remoteWindowTitles(pid: p.pid) else {
+                out += hidden.map { _ in nil }
+                continue
+            }
+            // Ids with no standard window are surfaces apps park off screen.
+            out += hidden.compactMap { titles[$0] }
         }
+        return out
+    }
+
+    // Probes element ids 0..<1000, as AltTab does. Nil when the private call
+    // fails or the app stops answering.
+    private func remoteWindowTitles(pid: pid_t) -> [CGWindowID: String]? {
+        var token = Data(count: 20)
+        withUnsafeBytes(of: pid) { token.replaceSubrange(0..<4, with: $0) }
+        withUnsafeBytes(of: UInt32(0x636F_636F)) { token.replaceSubrange(8..<12, with: $0) }
+        var titles: [CGWindowID: String] = [:]
+        for elementID: UInt64 in 0..<1000 {
+            withUnsafeBytes(of: elementID) { token.replaceSubrange(12..<20, with: $0) }
+            guard let el = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue() else { return nil }
+            AXUIElementSetMessagingTimeout(el, 0.2)
+            var subrole: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &subrole)
+            if err == .cannotComplete { return nil }
+            guard (subrole as? String) == kAXStandardWindowSubrole, let id = windowID(el) else { continue }
+            titles[id] = axCopy(el, kAXTitleAttribute) as? String ?? ""
+        }
+        return titles
     }
 
     func hasWindow(pid: Int32, in frame: CGRect) -> Bool {

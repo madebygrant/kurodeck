@@ -90,8 +90,9 @@ public protocol Platform: AnyObject {
     func raise(_ ref: WinID)
     func focus(_ ref: WinID)
 
-    // Neither may call into the app over Accessibility: they guard against hung apps.
-    func hasWindowOnOtherSpace(_ app: String) -> Bool
+    // Titles of the app's windows on other Spaces; nil where it can't be read.
+    func offSpaceWindowTitles(_ app: String) -> [String?]
+    // Mustn't call into the app over Accessibility: it guards against hung apps.
     func hasWindow(pid: Int32, in frame: CGRect) -> Bool
 
     // False when the entry has no launch recipe of its own.

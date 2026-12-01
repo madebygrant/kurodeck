@@ -93,7 +93,7 @@ final class Switcher {
             return focus
         }
 
-        if let blocked = engine.launchBlocker(entry.app) {
+        if let blocked = engine.launchBlocker(entry) {
             engine.alert(blocked)
             return false
         }

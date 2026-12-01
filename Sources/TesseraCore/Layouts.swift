@@ -85,7 +85,7 @@ final class Layouts {
         if tryPlace(item, entry, run) { return settle(run) }
         // A screen-change re-apply only moves what exists.
         guard run.launch else { return settle(run) }
-        if let blocked = engine.launchBlocker(entry.app) {
+        if let blocked = engine.launchBlocker(entry) {
             engine.alert(blocked)
             return settle(run)
         }

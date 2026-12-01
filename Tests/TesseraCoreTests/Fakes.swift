@@ -47,7 +47,7 @@ final class FakePlatform: Platform {
     private var wins: [WinID: WindowInfo] = [:]
     var main: [Int32: WinID] = [:]
     var focused: [Int32: WinID] = [:]
-    var offSpace: Set<String> = []
+    var offSpace: [String: [String?]] = [:]
     var saved: [String: String] = [:]
 
     private(set) var launches: [String] = []
@@ -134,7 +134,7 @@ final class FakePlatform: Platform {
     func raise(_ ref: WinID) { raised.append(ref) }
     func focus(_ ref: WinID) { focusLog.append(ref) }
 
-    func hasWindowOnOtherSpace(_ app: String) -> Bool { offSpace.contains(app) }
+    func offSpaceWindowTitles(_ app: String) -> [String?] { offSpace[app] ?? [] }
 
     func hasWindow(pid: Int32, in frame: CGRect) -> Bool {
         windows(pid: pid).contains { centre(of: $0.frame, isIn: frame) }
@@ -142,7 +142,7 @@ final class FakePlatform: Platform {
 
     func spawn(_ entry: AppEntry) -> Bool {
         guard entry.launch != nil || entry.profileDir != nil else { return false }
-        launches.append("spawn \(entry.app)")
+        launches.append("spawn \(entry.app)" + (entry.profileDir.map { " \($0)" } ?? ""))
         return true
     }
 

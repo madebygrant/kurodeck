@@ -89,7 +89,7 @@ struct BarTests {
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         s.platform.addApp("Herdr")
-        s.platform.offSpace.insert("Herdr")
+        s.platform.offSpace["Herdr"] = [nil]
         let engine = try s.start()
         engine.switcher.press(1)
         #expect(s.platform.barTriggers.last?.hasSuffix("FOCUSED=false") == true)

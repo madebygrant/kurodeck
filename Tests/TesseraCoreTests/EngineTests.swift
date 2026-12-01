@@ -92,7 +92,7 @@ struct SwitcherTests {
         let s = Scene()
         s.platform.addWindow("Zed")
         let engine = try s.start()
-        #expect(s.platform.launches == ["spawn Helium"])
+        #expect(s.platform.launches == ["spawn Helium Default"])
 
         // Helium opens the window before the profile name reaches the title.
         let dev = s.platform.addWindow("Helium", title: "New Tab")
@@ -108,12 +108,32 @@ struct SwitcherTests {
         let s = Scene()
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
-        s.platform.offSpace.insert("Herdr")
+        s.platform.offSpace["Herdr"] = [nil]
         s.platform.addApp("Herdr")
         let engine = try s.start()
         engine.switcher.press(1)
         #expect(s.platform.launches.isEmpty)
         #expect(s.platform.alerts == ["Herdr has a window on another Space"])
+    }
+
+    @Test func aSiblingsWindowOnAnotherSpaceDoesNotBlock() throws {
+        let s = Scene()
+        s.platform.addWindow("Zed")
+        s.platform.addApp("Helium")
+        s.platform.offSpace["Helium"] = ["y - Work"]
+        _ = try s.start()
+        #expect(s.platform.launches == ["spawn Helium Default"])
+        #expect(s.platform.alerts.isEmpty)
+    }
+
+    @Test func itsOwnWindowOnAnotherSpaceBlocks() throws {
+        let s = Scene()
+        s.platform.addWindow("Zed")
+        s.platform.addApp("Helium")
+        s.platform.offSpace["Helium"] = ["y - Work", "x - Development"]
+        _ = try s.start()
+        #expect(s.platform.launches.isEmpty)
+        #expect(s.platform.alerts == ["Helium has a window on another Space"])
     }
 
     @Test func noLaunchAtLoadWhenDisabled() throws {
