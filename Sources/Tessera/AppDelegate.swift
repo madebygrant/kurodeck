@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let scheduler = MainScheduler()
     private let hotkeys = Hotkeys()
     private let control = Control.Server()
+    private let prompt = Prompt()
     private var engine: Engine?
     private var statusItem: NSStatusItem!
     private var axTimer: Timer?
@@ -26,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         platform.onEvent = { [weak self] in self?.engine?.handle($0) }
         control.handler = { [weak self] words in self?.handle(words) ?? "" }
+        wirePrompt()
         control.start()
         // Prompts once; macOS remembers the grant per signing identity.
         let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -91,6 +93,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                            "Change them in your config, or in System Settings > Keyboard > Keyboard Shortcuts.",
                            code: fresh.joined(separator: "\n"), action: .openConfig), seconds: 15)
     }
+
+    private func wirePrompt() {
+        platform.onPrompt = { [weak self] in self?.prompt.show() }
+        prompt.complete = { [weak self] in self?.engine?.completions(for: $0) ?? [] }
+        prompt.title = { [weak self] in
+            let profile = self?.engine?.profile.map { "  //  " + $0.uppercased() } ?? ""
+            return "TESSERA  //  UPLINK" + profile
+        }
+        prompt.submit = { [weak self] text in
+            guard let self else { return .error("Tessera is shutting down") }
+            let words = text.split(separator: " ").map(String.init)
+            do {
+                let command = try Command(words)
+                if command == .status {
+                    let reply = ControlReply.respond(to: words, engine: engine, trusted: AXIsProcessTrusted())
+                    return .lines(reply.components(separatedBy: "\n"))
+                }
+                guard let engine else { throw CommandError("no config loaded") }
+                try engine.validate(command)
+                return .run { [weak self] in
+                    do { _ = try self?.engine?.run(command) } catch {
+                        Toasts.show(Notice("Couldn't run `\(text)`", "\(error)"))
+                    }
+                }
+            } catch {
+                return .error("\(error)")
+            }
+        }
+    }
+
+    @objc private func openPrompt() { prompt.show() }
+    @objc private func toggleDive() { _ = try? engine?.run(.dive) }
 
     private func handle(_ words: [String]) -> String {
         ControlReply.respond(to: words, engine: engine, trusted: AXIsProcessTrusted())
@@ -211,6 +245,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let hold = KeyNames.glyphs(engine.config.keys.switcher)
                 add(menu, withNote("Show Key Overlay", "or hold \(hold)"), action: #selector(showOverlay), enabled: trusted)
             }
+            let sw = try? KeyNames.modifiers(engine.config.keys.switcher)
+            let chord = { (key: String?) in key.flatMap { k in sw.map { Engine.MenuState.Chord(modifiers: $0, key: k) } } }
+            add(menu, plain("Command Prompt…"), action: #selector(openPrompt), chord: chord(engine.config.keys.prompt))
+            let dive = add(menu, plain("Deep Dive"), action: #selector(toggleDive), chord: chord(engine.config.keys.dive))
+            dive.state = engine.diving ? .on : .off
         } else {
             add(menu, bold("No config loaded"), enabled: false)
             menu.addItem(.separator())

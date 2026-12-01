@@ -48,6 +48,10 @@
   "keys": {
     "switcher": ["ctrl", "alt"],
     "slotMove": ["ctrl", "alt", "shift"],
+    // On keys.switcher, both optional: the command prompt, and deep dive on
+    // and off. ctrl+alt+space is macOS's input source switch, so not that.
+    "prompt": "/",
+    "dive": "d",
     "profile":  ["ctrl", "alt", "cmd"],
     "maximize": "f",
     // On keys.switcher: back to the app shown before, and undo the last key
@@ -68,6 +72,9 @@
   // Hold a switcher number past `after` seconds and letting go returns to the
   // app and window you were on. A quicker tap switches as usual.
   "peek": { "after": 0.4 },
+
+  // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
+  "glitch": {},
 
   // Hold keys.slotMove while dragging a window to drop it in a slot; `drag:
   // false` turns that off.

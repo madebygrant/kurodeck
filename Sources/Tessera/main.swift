@@ -46,6 +46,24 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-overlay"), i + 1 < C
 }
 #endif
 
+#if DEBUG
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot-effects"), i + 1 < CommandLine.arguments.count {
+    _ = NSApplication.shared
+    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let size = CGSize(width: 1440, height: 900)
+    try? DiveWindows.snapshot(size: size, hole: CGRect(x: 720, y: 30, width: 720, height: 870))?.write(to: dir.appending(path: "dive.png"))
+    try? renderGlitch(size: CGSize(width: 720, height: 870))?.write(to: dir.appending(path: "glitch.png"))
+    let prompt = Prompt()
+    prompt.title = { "TESSERA  //  UPLINK  //  NETRUNNER" }
+    prompt.complete = { text in ["apply cyberdeck", "apply hardline", "apply netrunner", "apply offgrid"].filter { $0.hasPrefix(text) } }
+    try? prompt.snapshot(text: "apply ")?.write(to: dir.appending(path: "prompt.png"))
+    try? prompt.snapshot(text: "switch slack", error: "no switcher app `slack`; there's herdr, zed, obsidian")?
+        .write(to: dir.appending(path: "prompt-error.png"))
+    exit(0)
+}
+#endif
+
 // `Tessera --check` validates the config and prints where each slot lands,
 // without touching any window.
 if CommandLine.arguments.contains("--check") {

@@ -19,6 +19,9 @@ through a second slot.
   slot, and holding `keys.slotMove` while dragging a window drops it in the slot
   under the pointer.
 - Rules that send new windows of other apps to a slot as they open.
+- A command prompt (`keys.prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
+- Deep dive (`keys.dive`): dims everything but the focused window, following focus until you turn it off.
+- An optional glitch flash over the slot on each switch (`glitch`), skipped under Reduce Motion.
 - Peek: hold a switcher number to look at that app; letting go returns to where you were.
 - Flip back to the previous app (`keys.previous`) and undo the last move (`keys.undo`, again to redo).
 - An overlay of the slots and their keys while you hold a modifier.
@@ -82,11 +85,15 @@ The CLI and `tessera://` URLs take the same commands:
 | CLI | URL |
 | --- | --- |
 | `tessera apply netrunner` | `tessera://apply/netrunner` |
-| `tessera switch 2` | `tessera://switch/2` |
-| `tessera move 1` | `tessera://move/1` |
+| `tessera switch 2` or `switch zed` | `tessera://switch/2` |
+| `tessera move 1` or `move leftHalf` | `tessera://move/1` |
+| `tessera dive` | `tessera://dive` |
 | `tessera cycle -1` | `tessera://cycle/-1` |
 | `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
 | `tessera status`, `push` | |
+
+The command prompt takes the same commands, with tab completion for profile,
+app and slot names. `status` prints in the prompt itself.
 
 `move` sends the focused window, so from a terminal it moves the terminal. To
 apply a profile when a Focus turns on, add a Shortcuts automation for that Focus

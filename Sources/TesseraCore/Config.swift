@@ -59,6 +59,9 @@ public struct Keys: Codable, Sendable {
     // Both ride on `switcher`; unset means unbound.
     public var previous: String?
     public var undo: String?
+    // Also on `switcher`: the command prompt, and deep dive on and off.
+    public var prompt: String?
+    public var dive: String?
 }
 
 public struct SwitcherBlock: Codable, Sendable {
@@ -155,6 +158,8 @@ public struct Config: Codable, Sendable {
     public var slotMove: SlotMoveBlock?
     public var rules: [Rule]?
     public var peek: PeekBlock?
+    // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
+    public var glitch: Feature?
     public var overlay: OverlayBlock?
     public var sketchybar: SketchybarBlock?
 

@@ -3,25 +3,26 @@ import Foundation
 // What the CLI and tessera:// URLs can ask for, spelled the same way in both:
 // `tessera apply netrunner` and tessera://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, push, maximize, previous, undo
+    case status, push, maximize, previous, undo, dive
     case apply(String)
     // Numbers count from 1, as the keys do.
     case show(Int), move(Int)
+    // By name: a switcher app's ref, or a slot of the active profile.
+    case showApp(String), moveTo(String)
     case cycle(Int)
 
     public static let usage =
-        "status | apply <profile> | switch <n> | cycle [step] | maximize | previous | undo | move <n> | push"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | dive | push"
+
+    // In the order the prompt offers them. Not push: that's the bar's.
+    public static let verbs = [
+        "switch", "apply", "move", "maximize", "previous", "undo", "dive", "cycle", "status",
+    ]
 
 
     public init(_ words: [String]) throws {
         guard let name = words.first else { throw CommandError("usage: tessera \(Self.usage)") }
         let args = Array(words.dropFirst())
-        func number() throws -> Int {
-            guard args.count == 1, let n = Int(args[0]), n >= 1 else {
-                throw CommandError("\(name) takes a number from 1, e.g. `\(name) 2`")
-            }
-            return n
-        }
         func none() throws {
             if !args.isEmpty { throw CommandError("\(name) takes no arguments") }
         }
@@ -31,8 +32,15 @@ public enum Command: Equatable, Sendable {
         case "maximize": try none(); self = .maximize
         case "previous": try none(); self = .previous
         case "undo": try none(); self = .undo
-        case "switch": self = .show(try number())
-        case "move": self = .move(try number())
+        case "dive": try none(); self = .dive
+        case "switch", "move":
+            guard args.count == 1 else { throw CommandError("\(name) takes a number from 1 or a name, e.g. `\(name) 2`") }
+            if let n = Int(args[0]) {
+                guard n >= 1 else { throw CommandError("\(name) counts from 1") }
+                self = name == "switch" ? .show(n) : .move(n)
+            } else {
+                self = name == "switch" ? .showApp(args[0]) : .moveTo(args[0])
+            }
         case "apply":
             guard args.count == 1 else { throw CommandError("apply takes a profile name, e.g. `apply netrunner`") }
             self = .apply(args[0])

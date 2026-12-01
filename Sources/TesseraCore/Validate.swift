@@ -5,6 +5,8 @@ extension Config {
         try key(keys.maximize, "keys.maximize")
         if let k = keys.previous { try key(k, "keys.previous") }
         if let k = keys.undo { try key(k, "keys.undo") }
+        if let k = keys.prompt { try key(k, "keys.prompt") }
+        if let k = keys.dive { try key(k, "keys.dive") }
         if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
         if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
         if let after = peek?.after, after < 0 {
@@ -95,6 +97,8 @@ extension Config {
         out += [(sw, "left", "switcher left"), (sw, "right", "switcher right"), (sw, keys.maximize, "maximize")]
         if let k = keys.previous { out.append((sw, k, "switcher previous")) }
         if let k = keys.undo { out.append((sw, k, "undo")) }
+        if let k = keys.prompt { out.append((sw, k, "command prompt")) }
+        if let k = keys.dive { out.append((sw, k, "deep dive")) }
         for (name, p) in profiles.sorted(by: { $0.key < $1.key }) {
             out.append((p.modifier ?? keys.profile ?? [], p.key, "profile '\(name)'"))
         }

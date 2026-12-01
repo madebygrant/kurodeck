@@ -188,6 +188,7 @@ final class Switcher {
         placeApp(anchor, block.anchorSlot, focus: false)
         let focused = placeApp(workspace[index], block.otherSlot, remember: true)
         engine.pushToBar(focused: focused)
+        engine.glitch()
     }
 
     func toggleMaximize() {

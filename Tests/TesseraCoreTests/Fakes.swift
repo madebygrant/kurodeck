@@ -178,6 +178,14 @@ final class FakePlatform: Platform {
         watchingDrags = drags
     }
     var heldModifiers: Set<Modifier> = []
+    private(set) var prompts = 0
+    func showPrompt() { prompts += 1 }
+    // The cut-out while diving, wrapped so a full dim (nil) differs from off.
+    private(set) var dive: CGRect??
+    func showDive(hole: CGRect?) { dive = .some(hole) }
+    func hideDive() { dive = nil }
+    private(set) var glitches: [CGRect] = []
+    func glitch(_ rect: CGRect) { glitches.append(rect) }
     var barMoved = false
     func barsChanged() -> Bool {
         defer { barMoved = false }

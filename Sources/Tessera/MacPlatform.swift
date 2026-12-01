@@ -522,6 +522,11 @@ final class MacPlatform: Platform {
 
     func watchInput(keys: Bool, drags: Bool) { keys ? keyTap.start(drags: drags) : keyTap.stop() }
     var heldModifiers: Set<Modifier> { KeyTap.held }
+    var onPrompt: (() -> Void)?
+    func showPrompt() { onPrompt?() }
+    func showDive(hole: CGRect?) { DiveWindows.show(hole: hole) }
+    func hideDive() { DiveWindows.hide() }
+    func glitch(_ rect: CGRect) { Glitch.flash(rect) }
     func showOverlay(_ elements: [OverlayElement]) { OverlayWindows.show(elements) }
     func hideOverlay() { OverlayWindows.hide() }
 }

@@ -11,6 +11,9 @@ struct CommandParseTests {
         #expect(try Command(["cycle"]) == .cycle(1))
         #expect(try Command(["cycle", "-1"]) == .cycle(-1))
         #expect(try Command(["undo"]) == .undo)
+        #expect(try Command(["switch", "herdr"]) == .showApp("herdr"))
+        #expect(try Command(["move", "left"]) == .moveTo("left"))
+        #expect(try Command(["dive"]) == .dive)
     }
 
     @Test func urlsParseLikeWords() throws {
@@ -21,7 +24,7 @@ struct CommandParseTests {
 
     @Test func badInputIsAnError() {
         #expect(throws: CommandError.self) { try Command(["switch", "0"]) }
-        #expect(throws: CommandError.self) { try Command(["switch", "x"]) }
+        #expect(throws: CommandError.self) { try Command(["switch"]) }
         #expect(throws: CommandError.self) { try Command(["apply"]) }
         #expect(throws: CommandError.self) { try Command(["undo", "now"]) }
         #expect(throws: CommandError.self) { try Command(["dance"]) }

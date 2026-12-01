@@ -122,6 +122,11 @@ public protocol Platform: AnyObject {
     func barsChanged() -> Bool
     // Read live, for when a modifier release was missed.
     var heldModifiers: Set<Modifier> { get }
+    func showPrompt()
+    // Dims every screen but `hole`, the focused window; nil dims everything.
+    func showDive(hole: CGRect?)
+    func hideDive()
+    func glitch(_ rect: CGRect)
     func showOverlay(_ elements: [OverlayElement])
     func hideOverlay()
 }

@@ -21,6 +21,7 @@ public final class Engine {
     private(set) var layouts: Layouts!
     private(set) var overlay: Overlay?
     private(set) var drag: SlotDrag?
+    private(set) var dive: Dive!
     private var rules: Rules?
     public private(set) var profile: String?
 
@@ -64,6 +65,7 @@ public final class Engine {
         if let list = config.rules, !list.isEmpty { rules = Rules(engine: self, rules: list) }
         platform.observe(apps: Set(config.apps.values.map(\.app)).union(rules?.apps ?? []))
         layouts = Layouts(engine: self)
+        dive = Dive(engine: self)
         let start = config.bestProfile(saved: savedProfile, connected: screenNames)
         switcher = Switcher(engine: self, startProfile: start)
         pushToBar(focused: false)
@@ -80,6 +82,7 @@ public final class Engine {
         switcher.stop()
         overlay?.stop()
         drag?.stop()
+        dive.stop()
         platform.watchInput(keys: false, drags: false)
     }
 
@@ -90,6 +93,7 @@ public final class Engine {
             waits.appChanged(p)
         case let .appActivated(p):
             switcher.activated(p)
+            dive.refresh()
         case let .appQuit(pid):
             rules?.appQuit(pid)
         case let .windowsChanged(p):
@@ -126,6 +130,8 @@ public final class Engine {
         actions.append { [weak self] in self?.switcher.toggleMaximize() }
         if config.keys.previous != nil { actions.append { [weak self] in self?.switcher.flip() } }
         if config.keys.undo != nil { actions.append { [weak self] in self?.undo() } }
+        if config.keys.prompt != nil { actions.append { [weak self] in self?.platform.showPrompt() } }
+        if config.keys.dive != nil { actions.append { [weak self] in self?.dive.toggle() } }
         for name in config.profiles.keys.sorted() {
             actions.append { [weak self] in self?.layouts.apply(name) }
         }
@@ -225,6 +231,8 @@ public final class Engine {
             }
             if let ref = batch.focused { platform.focus(ref) }
         }
+        // A peek's return or an undone switch changes the slot as much as a switch.
+        if switcher.index != shown ?? switcher.index { glitch() }
         pushToBar(focused: batch.focused != nil)
     }
 
@@ -232,9 +240,7 @@ public final class Engine {
 
     // From the CLI or a URL. Throws what the caller should show.
     public func run(_ command: Command) throws -> String {
-        func checkCount(_ n: Int, _ count: Int, _ what: String) throws {
-            if n > count { throw CommandError("\(profile ?? "this profile") has \(count) \(what)") }
-        }
+        try validate(command)
         switch command {
         case .status: return status.joined(separator: "\n")
         case .push:
@@ -246,21 +252,78 @@ public final class Engine {
         case .maximize: switcher.toggleMaximize()
         case .previous: switcher.flip()
         case .undo: undo()
+        case .dive: dive.toggle()
         // Throttled: the bar's scroll sends this in bursts.
         case let .cycle(step): cycle(step)
-        case let .apply(name):
-            guard config.profiles[name] != nil else {
-                throw CommandError("no profile `\(name)`; there's \(config.profiles.keys.sorted().joined(separator: ", "))")
-            }
-            layouts.apply(name)
-        case let .show(n):
-            try checkCount(n, switcher.workspace.count, "switcher apps")
-            switcher.press(n - 1)
-        case let .move(n):
-            try checkCount(n, profile.flatMap { config.profiles[$0]?.slotOrder.count } ?? 0, "slots")
-            moveFocused(toSlot: n - 1)
+        case let .apply(name): layouts.apply(name)
+        case let .show(n): switcher.press(n - 1)
+        case let .move(n): moveFocused(toSlot: n - 1)
+        case let .showApp(name): switcher.press(switcherIndex(named: name)!)
+        case let .moveTo(name): moveFocused(toSlot: slotIndex(named: name)!)
         }
         return ""
+    }
+
+    // Checks names and counts without acting, so the prompt can keep a typo
+    // open instead of closing on it.
+    public func validate(_ command: Command) throws {
+        let slots = profile.flatMap { config.profiles[$0]?.slotOrder } ?? []
+        func checkCount(_ n: Int, _ count: Int, _ what: String) throws {
+            if n > count { throw CommandError("\(profile ?? "this profile") has \(count) \(what)") }
+        }
+        switch command {
+        case let .apply(name) where config.profiles[name] == nil:
+            throw CommandError("no profile `\(name)`; there's \(config.profiles.keys.sorted().joined(separator: ", "))")
+        case let .show(n): try checkCount(n, switcher.workspace.count, "switcher apps")
+        case let .move(n): try checkCount(n, slots.count, "slots")
+        case let .showApp(name) where switcherIndex(named: name) == nil:
+            throw CommandError("no switcher app `\(name)`; there's \(switcher.block?.apps.joined(separator: ", ") ?? "none")")
+        case let .moveTo(name) where slotIndex(named: name) == nil:
+            throw CommandError("no slot `\(name)`; there's \(slots.joined(separator: ", "))")
+        default: break
+        }
+    }
+
+    public var diving: Bool { dive.on }
+
+    private func slotIndex(named name: String) -> Int? {
+        (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).firstIndex { $0.lowercased() == name.lowercased() }
+    }
+
+    // A ref, its display name or the app's own name, in any case.
+    private func switcherIndex(named name: String) -> Int? {
+        let want = name.lowercased()
+        return (switcher.block?.apps ?? []).firstIndex { ref in
+            [ref, prettyName(ref), config.apps[ref]?.app ?? ""].contains { $0.lowercased() == want }
+        }
+    }
+
+    // For the prompt: whole lines the input could become, best first.
+    public func completions(for input: String) -> [String] {
+        let words = input.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        let finished = input.hasSuffix(" ")
+        func starting(_ options: [String], _ prefix: String) -> [String] {
+            options.filter { $0.lowercased().hasPrefix(prefix.lowercased()) }
+        }
+        if words.isEmpty { return Command.verbs }
+        if words.count == 1 && !finished { return starting(Command.verbs, words[0]) }
+        guard words.count <= 2 else { return [] }
+        let verb = words[0].lowercased()
+        let partial = words.count == 2 ? words[1] : ""
+        let options: [String]
+        switch verb {
+        case "apply": options = config.profiles.keys.sorted()
+        case "switch": options = switcher.block?.apps ?? []
+        case "move": options = profile.flatMap { config.profiles[$0]?.slotOrder } ?? []
+        default: options = []
+        }
+        return starting(options, partial).map { "\(verb) \($0)" }
+    }
+
+    // Whenever the switcher's slot shows a different app.
+    func glitch() {
+        guard config.isOn(config.glitch), let block = switcher.block else { return }
+        platform.glitch(frame(ofSlot: switcher.maximized ? block.fullSlot : block.otherSlot))
     }
 
     private func refitIfBarsMoved() {
