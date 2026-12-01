@@ -19,6 +19,7 @@ through a second slot.
   slot, and holding `keys.slotMove` while dragging a window drops it in the slot
   under the pointer.
 - Rules that send new windows of other apps to a slot as they open.
+- Peek: hold a switcher number to look at that app; letting go returns to where you were.
 - Flip back to the previous app (`keys.previous`) and undo the last move (`keys.undo`, again to redo).
 - An overlay of the slots and their keys while you hold a modifier.
 - Config reload on save, hotkey collision checks and keyboard-layout-aware keys.

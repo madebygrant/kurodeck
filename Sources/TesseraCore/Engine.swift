@@ -6,6 +6,8 @@ public struct Binding {
     // What the key does, for messages that have to name it.
     public let purpose: String
     public let action: @MainActor () -> Void
+    // When the key comes back up, for keys that care.
+    public var release: (@MainActor () -> Void)?
 }
 
 // One loaded config's worth of state. Reloading builds a new one.
@@ -116,8 +118,9 @@ public final class Engine {
     // are bound for the widest list, so a profile switch never rebinds.
     public var bindings: [Binding] {
         var actions: [@MainActor () -> Void] = (0..<config.maxSwitcherApps).map { i in
-            { [weak self] in self?.switcher.press(i) }
+            { [weak self] in self?.switcherPressed(i) }
         }
+        let peeks = config.isOn(config.peek)
         actions.append { [weak self] in self?.switcher.step(-1) }
         actions.append { [weak self] in self?.switcher.step(1) }
         actions.append { [weak self] in self?.switcher.toggleMaximize() }
@@ -131,13 +134,49 @@ public final class Engine {
                 actions.append { [weak self] in self?.moveFocused(toSlot: i) }
             }
         }
-        return zip(config.hotkeys, actions).map { hotkey, action in
+        var out: [Binding] = []
+        for (n, (hotkey, action)) in zip(config.hotkeys, actions).enumerated() {
             // Any hotkey is a chord, not a look, even when the tap can't see it.
-            Binding(modifiers: hotkey.modifiers, key: hotkey.key, purpose: hotkey.purpose) { [weak self] in
+            let pressed: @MainActor () -> Void = { [weak self] in
                 self?.overlay?.keyDown()
                 action()
             }
+            var release: (@MainActor () -> Void)?
+            if peeks && n < config.maxSwitcherApps {
+                release = { [weak self] in self?.switcherReleased(n) }
+            }
+            out.append(Binding(modifiers: hotkey.modifiers, key: hotkey.key, purpose: hotkey.purpose,
+                               action: pressed, release: release))
         }
+        return out
+    }
+
+    // MARK: Peek
+
+    // The switcher number last pressed, when, and the undo step it made; nil
+    // when there's nothing to return from.
+    private var peekPress: (index: Int, at: Double, batch: Int?)?
+
+    func switcherPressed(_ i: Int) {
+        let now = scheduler.now
+        // Key repeat while held. Bounded, in case the release was never seen.
+        if let p = peekPress, p.index == i, switcher.index == i, now - p.at < 10 { return }
+        let before = undoBatch?.id
+        switcher.press(i)
+        let made = undoBatch.flatMap { $0.id != before ? $0.id : nil }
+        // Undoing a launch midway would strand the window when it lands.
+        peekPress = (i, now, switcher.launching ? nil : made)
+    }
+
+    // Held past `peek.after`, the key was a look: going back is the undo of
+    // its own switch, which also returns focus to where it was.
+    func switcherReleased(_ i: Int) {
+        guard let p = peekPress, p.index == i else { return }
+        peekPress = nil
+        guard let batch = p.batch, scheduler.now - p.at >= (config.peek?.after ?? 0.4),
+              undoBatch?.id == batch
+        else { return }
+        undo()
     }
 
     // Moves whatever window has focus, so an app Tessera doesn't know about

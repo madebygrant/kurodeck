@@ -65,6 +65,10 @@
 
   // keys.slotMove+1..N sends the focused window, from any app, to a slot of
   // the active profile: its `slots` list, else the slots `place` uses, in order.
+  // Hold a switcher number past `after` seconds and letting go returns to the
+  // app and window you were on. A quicker tap switches as usual.
+  "peek": { "after": 0.4 },
+
   // Hold keys.slotMove while dragging a window to drop it in a slot; `drag:
   // false` turns that off.
   "slotMove": { "enabled": true },

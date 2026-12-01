@@ -129,6 +129,13 @@ public struct Rule: Codable, Sendable {
     public var slot: String
 }
 
+public struct PeekBlock: Codable, Sendable, FeatureBlock {
+    public var enabled: Bool?
+    // Seconds a switcher number must be held to count as a peek; a quicker
+    // tap switches as usual.
+    public var after: Double?
+}
+
 public struct OverlayBlock: Codable, Sendable, FeatureBlock {
     public var enabled: Bool?
     // Long enough not to pop up while picking a number.
@@ -147,6 +154,7 @@ public struct Config: Codable, Sendable {
     public var launchAtLoad: Bool?
     public var slotMove: SlotMoveBlock?
     public var rules: [Rule]?
+    public var peek: PeekBlock?
     public var overlay: OverlayBlock?
     public var sketchybar: SketchybarBlock?
 

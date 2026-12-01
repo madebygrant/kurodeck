@@ -26,6 +26,8 @@ final class Switcher {
 
     func stop() { cancelPending() }
 
+    var launching: Bool { pending.keys.contains { $0 != anchor.key } }
+
     var status: [String] {
         var lines = [
             "Index \(index + 1)/\(workspace.count)" + (maximized ? " (maximized)" : ""),

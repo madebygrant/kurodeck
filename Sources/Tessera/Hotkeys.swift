@@ -5,6 +5,7 @@ import TesseraCore
 @MainActor
 final class Hotkeys {
     private static var handlers: [UInt32: @MainActor () -> Void] = [:]
+    private static var releases: [UInt32: @MainActor () -> Void] = [:]
     private static var nextID: UInt32 = 1
     private static var installed = false
     // While Tessera's own menu is open its items handle the same chords, and
@@ -34,7 +35,7 @@ final class Hotkeys {
             if let system = SystemShortcuts.clash(code: code, modifiers: mods) {
                 problems.append("\(combo) (\(b.purpose)) is also macOS's \"\(system)\"")
             }
-            if !register(code, flags, b.action) {
+            if !register(code, flags, b.action, b.release) {
                 problems.append("\(combo) (\(b.purpose)) is taken by another app")
             }
         }
@@ -50,7 +51,8 @@ final class Hotkeys {
         return flags
     }
 
-    private func register(_ code: UInt32, _ flags: UInt32, _ action: @escaping @MainActor () -> Void) -> Bool {
+    private func register(_ code: UInt32, _ flags: UInt32, _ action: @escaping @MainActor () -> Void,
+                          _ release: (@MainActor () -> Void)?) -> Bool {
         let id = Self.nextID
         Self.nextID += 1
         var ref: EventHotKeyRef?
@@ -59,6 +61,7 @@ final class Hotkeys {
             return false
         }
         Self.handlers[id] = action
+        Self.releases[id] = release
         registered.append((ref, id))
         return true
     }
@@ -67,6 +70,7 @@ final class Hotkeys {
         for (ref, id) in registered {
             UnregisterEventHotKey(ref)
             Self.handlers[id] = nil
+            Self.releases[id] = nil
         }
         registered = []
     }
@@ -74,7 +78,10 @@ final class Hotkeys {
     private static func installHandler() {
         guard !installed else { return }
         installed = true
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var specs = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+        ]
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hotKeyID = EventHotKeyID()
             GetEventParameter(
@@ -82,10 +89,16 @@ final class Hotkeys {
                 nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID
             )
             let id = hotKeyID.id
+            let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
             MainActor.assumeIsolated {
-                if !Hotkeys.paused { Hotkeys.handlers[id]?() }
+                // A release still lands while paused: a peek mustn't stick.
+                if pressed {
+                    if !Hotkeys.paused { Hotkeys.handlers[id]?() }
+                } else {
+                    Hotkeys.releases[id]?()
+                }
             }
             return noErr
-        }, 1, &spec, nil, nil)
+        }, specs.count, &specs, nil, nil)
     }
 }

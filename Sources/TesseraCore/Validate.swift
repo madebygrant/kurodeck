@@ -7,6 +7,9 @@ extension Config {
         if let k = keys.undo { try key(k, "keys.undo") }
         if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
         if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
+        if let after = peek?.after, after < 0 {
+            throw ConfigError("peek.after can't be negative")
+        }
         if let delay = overlay?.delay, delay < 0 {
             throw ConfigError("overlay.delay can't be negative")
         }
