@@ -212,8 +212,4 @@ struct GlitchReturnTests {
         two.release?()
         #expect(s.platform.glitches == [right, right])
     }
-
-    @Test func thePromptDoesNotOfferPush() {
-        #expect(!Command.verbs.contains("push"))
-    }
 }

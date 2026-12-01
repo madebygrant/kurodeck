@@ -120,14 +120,8 @@ public protocol Platform: AnyObject {
     func saveProfile(_ name: String, _ key: String)
     func showAlert(_ notice: Notice)
 
-    // `sketchybar --trigger event KEY=value...`, without waiting. A missing
-    // sketchybar is a no-op, so this is safe on a machine without the bar.
-    func triggerBar(bin: String?, event: String, fields: [(String, String)])
 
     func watchInput(keys: Bool, drags: Bool)
-    // True when a status bar (Sketchybar) appeared, moved or went since the
-    // last call, which changes every screen's usable area.
-    func barsChanged() -> Bool
     // Read live, for when a modifier release was missed.
     var heldModifiers: Set<Modifier> { get }
     func showPrompt()
@@ -142,7 +136,7 @@ public protocol Platform: AnyObject {
     // From CoreGraphics, so polling can't stall on a hung app. On-screen windows only.
     func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect]
     var leftMouseDown: Bool { get }
-    // `screen` is a whole frame; the platform clears the menu bar and Sketchybar.
+    // `screen` is a whole frame; the platform clears the menu bar and Dock.
     // A reserving bar comes off every screen's usable area, and a change to it
     // posts `hudSpaceChanged`.
     func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect)

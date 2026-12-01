@@ -25,7 +25,7 @@ through a second slot.
 - ICE (`ice`, `keys.ice`): holds every window Tessera placed where it is. Drag
   or resize one away and it snaps back with a red pulse; Tessera's own moves
   still work.
-- A HUD (`hud`, `keys.hud`): a bar across a screen, Sketchybar style, showing
+- A HUD (`hud`, `keys.hud`): a bar across a screen, showing
   whatever you list, including your own shell commands. Windows keep clear of
   it. See [HUD](#hud).
 - Peek: hold a switcher number to look at that app; letting go returns to where you were.
@@ -33,7 +33,6 @@ through a second slot.
 - An overlay of the slots and their keys while you hold a modifier.
 - Config reload on save, hotkey collision checks and keyboard-layout-aware keys.
 - A `tessera` CLI and `tessera://` URLs, for Shortcuts, Raycast and the like.
-- A Sketchybar item, and windows kept clear of Sketchybar's bar without an inset.
 - Open at login.
 
 ## Requirements
@@ -96,7 +95,7 @@ The CLI and `tessera://` URLs take the same commands:
 | `tessera dive`, `ice`, `hud` | `tessera://dive` and so on |
 | `tessera cycle -1` | `tessera://cycle/-1` |
 | `tessera maximize`, `previous`, `undo` | `tessera://maximize` and so on |
-| `tessera status`, `push` | |
+| `tessera status` | |
 
 The command prompt takes the same commands, with tab completion for profile,
 app and slot names. `status` prints in the prompt itself.
@@ -133,9 +132,9 @@ label, format or colour:
 },
 ```
 
-A top bar sits under the menu bar and Sketchybar, a bottom one above the Dock.
-Showing, hiding or resizing a reserving bar refits the active profile, as
-Sketchybar starting does. A corner panel lists `right` after `items`.
+A top bar sits under the menu bar, a bottom one above the Dock. Showing or
+hiding a reserving bar moves only the windows it overlaps. A corner panel lists
+`right` after `items`.
 
 Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
@@ -164,11 +163,6 @@ columns; click the item again or anywhere else to close it. After a `click` or
 
 Longer commands are easier to keep as scripts beside the config, as above.
 
-## Sketchybar
-
-`sketchybar/items/tessera.sh` and `sketchybar/plugins/tessera.sh` add a bar item
-that shows the current app and profile and cycles apps on scroll.
-
 ## Development
 
 ```sh
@@ -184,8 +178,6 @@ after changing it, check these by hand on the installed app:
 - Launch guard: with an app's window on another Space, a key that would open a
   second one shows an alert instead, and a sibling's window (Helium Work)
   doesn't block another (Helium Development).
-- Bar: `brew services restart sketchybar`; within a few seconds, windows sit
-  below the bar again.
 - Drag: hold `keys.slotMove` mid-drag and the slots show; let go over one.
 - Prompt: `keys.prompt`, type, Tab, Return; the app you were in keeps focus.
 - Font: the prompt and overlay draw in Nordwand Mono.

@@ -114,14 +114,6 @@ public struct Feature: Codable, Sendable, FeatureBlock {
     public var enabled: Bool?
 }
 
-public struct SketchybarBlock: Codable, Sendable, FeatureBlock {
-    public var enabled: Bool?
-    // Must match the `--add event` name on the bar side.
-    public var event: String?
-    // Where sketchybar lives, if not in Homebrew's usual places.
-    public var bin: String?
-}
-
 public struct SlotMoveBlock: Codable, Sendable, FeatureBlock {
     public var enabled: Bool?
     // Hold keys.slotMove while dragging a window to drop it in a slot. On unless false.
@@ -152,7 +144,7 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     // A bar's left and right ends; a panel lists `right` after `items`.
     public var items: [HudItem]?
     public var right: [HudItem]?
-    // A bar keeps windows off it, as Sketchybar's does; false lets them under.
+    // A bar keeps windows off it; false lets them under.
     public var reserve: Bool?
     // Starts hidden until its key or `tessera hud`.
     public var hidden: Bool?
@@ -266,7 +258,6 @@ public struct Config: Codable, Sendable {
     public var ice: Feature?
     public var hud: HudBlock?
     public var overlay: OverlayBlock?
-    public var sketchybar: SketchybarBlock?
 
     public func isOn(_ feature: (some FeatureBlock)?) -> Bool {
         feature.map { $0.enabled != false } ?? false
@@ -326,8 +317,8 @@ public struct Config: Codable, Sendable {
     }
 }
 
-// Top-left origin, as AX uses. `inset` clears overlays macOS doesn't report
-// (Sketchybar); `gap` comes off each edge, so neighbours sit 2*gap apart.
+// Top-left origin, as AX uses. `inset` clears overlays macOS doesn't report;
+// `gap` comes off each edge, so neighbours sit 2*gap apart.
 public func frameFor(screen f: CGRect, inset: Insets?, gap: Double, slot: Slot) -> CGRect {
     let i = inset ?? Insets()
     let x0 = f.minX + (i.left ?? 0)
@@ -342,7 +333,7 @@ public func frameFor(screen f: CGRect, inset: Insets?, gap: Double, slot: Slot) 
     )
 }
 
-// Takes status bars macOS doesn't count (Sketchybar) off a screen's usable
+// Takes status bars macOS doesn't count (the HUD's) off a screen's usable
 // area. A bar is a window spanning at least half the screen's width; it clips
 // the top or bottom, whichever edge it sits nearer.
 public func clearing(bars: [CGRect], from usable: CGRect, screen: CGRect) -> CGRect {

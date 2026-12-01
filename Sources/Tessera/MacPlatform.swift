@@ -84,42 +84,14 @@ final class MacPlatform: Platform {
         func flip(_ r: NSRect) -> CGRect {
             CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
         }
-        let bars = barFrames + (hudReserved.map { [$0] } ?? [])
+        // The HUD bar's space, which visibleFrame doesn't know about.
+        let bars = hudReserved.map { [$0] } ?? []
         let list = NSScreen.screens.map { s in
             let frame = flip(s.frame)
             return ScreenInfo(name: s.localizedName, frame: frame,
                               usable: clearing(bars: bars, from: flip(s.visibleFrame), screen: frame))
         }
-        if knownUsable == nil { knownUsable = list.map(\.usable) }
         return list
-    }
-
-    // Sketchybar's bar is an ordinary window that visibleFrame ignores. Cached
-    // briefly: a drag asks for screens on every mouse move.
-    private var barCache: (at: Double, frames: [CGRect])?
-    // Usable areas as last placed against. Compared rather than the bar's
-    // windows: its items resize whenever a label changes.
-    private var knownUsable: [CGRect]?
-
-    func barsChanged() -> Bool {
-        let before = knownUsable
-        barCache = nil
-        knownUsable = nil
-        let now = screens.map(\.usable)
-        return before != now
-    }
-
-    private var barFrames: [CGRect] {
-        let now = ProcessInfo.processInfo.systemUptime
-        if let barCache, now - barCache.at < 0.5 { return barCache.frames }
-        // Not excludeDesktopElements: the bar sits below normal windows, which counts.
-        let list = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
-        let frames = list.compactMap { info -> CGRect? in
-            guard (info[kCGWindowOwnerName as String] as? String)?.lowercased() == "sketchybar" else { return nil }
-            return bounds(info)
-        }
-        barCache = (now, frames)
-        return frames
     }
 
     var isTrusted: Bool { AXIsProcessTrusted() }
@@ -500,35 +472,6 @@ final class MacPlatform: Platform {
     func saveProfile(_ name: String, _ key: String) { UserDefaults.standard.set(name, forKey: key) }
     func showAlert(_ notice: Notice) { Toasts.show(notice) }
 
-    // Sketchybar's PATH isn't ours, so find the binary rather than run it by name.
-    private var barBinaries: [String: String?] = [:]
-
-    // Misses aren't cached, so installing sketchybar later starts the readout.
-    private func sketchybar(_ configured: String?) -> String? {
-        let key = configured ?? ""
-        if let cached = barBinaries[key] { return cached }
-        let fm = FileManager.default
-        let found: String?
-        if let configured {
-            let path = (configured as NSString).expandingTildeInPath
-            found = fm.isExecutableFile(atPath: path) ? path : nil
-            if found == nil && !barMissLogged {
-                log.error("sketchybar.bin \(configured, privacy: .public) not found; bar readout off")
-                barMissLogged = true
-            }
-        } else {
-            found = ["/opt/homebrew/bin/sketchybar", "/usr/local/bin/sketchybar"].first(where: fm.isExecutableFile)
-        }
-        if found != nil { barBinaries[key] = found }
-        return found
-    }
-    private var barMissLogged = false
-
-    func triggerBar(bin: String?, event: String, fields: [(String, String)]) {
-        guard let path = sketchybar(bin) else { return }
-        run(path, ["--trigger", event] + fields.map { "\($0.0)=\($0.1)" })
-    }
-
     func watchInput(keys: Bool, drags: Bool) { keys ? keyTap.start(drags: drags) : keyTap.stop() }
     var heldModifiers: Set<Modifier> { KeyTap.held }
     var onPrompt: (() -> Void)?
@@ -550,8 +493,8 @@ final class MacPlatform: Platform {
         guard let ns else { return }
         let visible = CGRect(x: ns.visibleFrame.minX, y: primaryHeight - ns.visibleFrame.maxY,
                              width: ns.visibleFrame.width, height: ns.visibleFrame.height)
-        // Clear of the menu bar and Sketchybar, not of itself.
-        let area = clearing(bars: barFrames, from: visible, screen: screen)
+        // Clear of the menu bar and Dock; its own space isn't taken off yet.
+        let area = visible
         switch placement {
         case let .corner(corner):
             HudWindow.showPanel(left + right, corner: corner, in: area)
@@ -692,7 +635,6 @@ final class MacPlatform: Platform {
         guard rect != hudReserved else { return }
         let old = hudReserved
         hudReserved = rect
-        knownUsable = nil
         // Not from inside the engine's own call.
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated { self?.onEvent?(.hudSpaceChanged(from: old, to: rect)) }

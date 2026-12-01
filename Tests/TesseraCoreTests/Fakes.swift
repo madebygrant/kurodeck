@@ -161,12 +161,6 @@ final class FakePlatform: Platform {
     func showAlert(_ notice: Notice) { alerts.append(notice.title) }
 
     // "event K=V K=V ..." per trigger.
-    private(set) var barTriggers: [String] = []
-    private(set) var barBins: [String?] = []
-    func triggerBar(bin: String?, event: String, fields: [(String, String)]) {
-        barBins.append(bin)
-        barTriggers.append(([event] + fields.map { "\($0.0)=\($0.1)" }).joined(separator: " "))
-    }
 
     private(set) var watchingKeys = false
     private(set) var watchingDrags = false
@@ -220,11 +214,6 @@ final class FakePlatform: Platform {
     func setVolume(_ level: Double) { volume?.level = level }
     func setMuted(_ muted: Bool) { volume?.muted = muted }
     var systemUptime = 0.0
-    var barMoved = false
-    func barsChanged() -> Bool {
-        defer { barMoved = false }
-        return barMoved
-    }
     func showOverlay(_ elements: [OverlayElement]) {
         overlayDraws.append(elements)
         overlay = elements

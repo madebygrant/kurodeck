@@ -9,7 +9,7 @@
   },
 
   // Pixels to keep clear, for overlays macOS doesn't report. Not needed for
-  // Sketchybar: Tessera finds its bar and keeps windows off it.
+  // the HUD bar: windows keep clear of it on their own.
   "screenInsets": {},
 
   // Pixels off every slot edge; neighbours end up 2*gap apart.
@@ -62,9 +62,6 @@
     "previous": "tab",
     "undo": "z",
   },
-
-  // Not read yet; coming in a later version.
-  "sketchybar": { "enabled": true, "event": "tessera_switcher" },
 
   // Hold keys.switcher or keys.slotMove alone for `delay` seconds to see what
   // each key does. Long enough not to pop up while picking a number.

@@ -3,7 +3,7 @@ import Foundation
 // What the CLI and tessera:// URLs can ask for, spelled the same way in both:
 // `tessera apply netrunner` and tessera://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, push, maximize, previous, undo, dive, ice, hud
+    case status, maximize, previous, undo, dive, ice, hud
     case apply(String)
     // Numbers count from 1, as the keys do.
     case show(Int), move(Int)
@@ -12,9 +12,9 @@ public enum Command: Equatable, Sendable {
     case cycle(Int)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | dive | ice | hud | push"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | dive | ice | hud"
 
-    // In the order the prompt offers them. Not push: that's the bar's.
+    // In the order the prompt offers them.
     public static let verbs = [
         "switch", "apply", "move", "maximize", "previous", "undo", "dive", "ice", "hud", "cycle", "status",
     ]
@@ -28,7 +28,6 @@ public enum Command: Equatable, Sendable {
         }
         switch name {
         case "status": try none(); self = .status
-        case "push": try none(); self = .push
         case "maximize": try none(); self = .maximize
         case "previous": try none(); self = .previous
         case "undo": try none(); self = .undo
@@ -66,10 +65,10 @@ public enum Command: Equatable, Sendable {
 }
 
 extension Command {
-    // The bar's cycle and push fire often and need no answer.
+    // Cycle can fire in bursts from a scroll and needs no answer.
     public var waitsForReply: Bool {
         switch self {
-        case .cycle, .push: false
+        case .cycle: false
         default: true
         }
     }

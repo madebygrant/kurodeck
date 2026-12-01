@@ -104,7 +104,7 @@ final class Switcher {
             guard let self, let w = self.existingWindow(entry, remember: false) else { return false }
             self.pending[key] = nil
             land(w)
-            if focus { self.engine.pushToBar(focused: true) }
+            self.engine.stateChanged()
             return true
         }, onTimeout: { [weak self] in
             self?.pending[key] = nil
@@ -130,7 +130,7 @@ final class Switcher {
         index = block.startIndex
         previous = nil
         maximized = false
-        engine.pushToBar(focused: false)
+        engine.stateChanged()
         guard apply else { return }
         let adoptOnly = config.launchAtLoad == false
         placeApp(anchor, block.anchorSlot, focus: false, adoptOnly: adoptOnly)
@@ -187,7 +187,7 @@ final class Switcher {
         // Anchor first and without focus, so the switched-to app ends up focused.
         placeApp(anchor, block.anchorSlot, focus: false)
         let focused = placeApp(workspace[index], block.otherSlot, remember: true)
-        engine.pushToBar(focused: focused)
+        engine.stateChanged()
         engine.glitch()
     }
 
@@ -206,7 +206,7 @@ final class Switcher {
             placeApp(anchor, block.anchorSlot, focus: false)
             focused = placeApp(entry, block.otherSlot, remember: true)
         }
-        engine.pushToBar(focused: focused)
+        engine.stateChanged()
     }
 
     // The profile applier stacks every cycled app in one slot without raising
@@ -216,7 +216,7 @@ final class Switcher {
         if index < workspace.count, let w = existingWindow(workspace[index], remember: true) {
             platform.raise(w.ref)
         }
-        engine.pushToBar(focused: false)
+        engine.stateChanged()
     }
 
     // Adopt only, never launch: this fires for processes our own `open -na`

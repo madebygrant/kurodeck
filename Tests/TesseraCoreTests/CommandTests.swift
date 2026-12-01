@@ -76,7 +76,7 @@ struct BarClearingTests {
         #expect(clearing(bars: [bar], from: screen, screen: screen) == CGRect(x: 0, y: 0, width: 2000, height: 970))
     }
 
-    // Each Sketchybar item is its own small window.
+    // A narrow window, like a menu extra, isn't a bar.
     @Test func itemsAndOtherScreensAreIgnored() {
         let item = CGRect(x: 100, y: 0, width: 80, height: 30)
         let elsewhere = CGRect(x: -3000, y: 0, width: 3000, height: 30)
@@ -266,46 +266,9 @@ struct ControlReplyTests {
         #expect(ControlReply.read("Profile desk") == .success("Profile desk"))
     }
 
-    @Test func onlyTheBarsCommandsSkipTheReply() throws {
+    @Test func onlyCycleSkipsTheReply() throws {
         #expect(try !Command(["cycle"]).waitsForReply)
-        #expect(try !Command(["push"]).waitsForReply)
         #expect(try Command(["apply", "desk"]).waitsForReply)
-    }
-}
-
-@MainActor
-struct BarRefitTests {
-    private func scene() throws -> (Scene, Engine, WinID) {
-        let s = Scene()
-        let zed = s.platform.addWindow("Zed")
-        let engine = try s.start()
-        s.clock.advance(3)
-        s.platform.setFrameDirectly(zed, CGRect(x: 7, y: 7, width: 100, height: 100))
-        return (s, engine, zed)
-    }
-
-    @Test func aPushAfterTheBarMovesReplacesWindows() throws {
-        let (s, engine, zed) = try scene()
-        s.platform.barMoved = true
-        _ = try engine.run(.push)
-        s.clock.advance(3)
-        #expect(s.platform.frame(zed) == left)
-    }
-
-    // The bar can still be drawing when it pushes.
-    @Test func aBarThatAppearsJustAfterThePushCounts() throws {
-        let (s, engine, zed) = try scene()
-        _ = try engine.run(.push)
-        s.platform.barMoved = true
-        s.clock.advance(5)
-        #expect(s.platform.frame(zed) == left)
-    }
-
-    @Test func aPushWithTheBarUnchangedMovesNothing() throws {
-        let (s, engine, zed) = try scene()
-        _ = try engine.run(.push)
-        s.clock.advance(5)
-        #expect(s.platform.frame(zed) == CGRect(x: 7, y: 7, width: 100, height: 100))
     }
 }
 

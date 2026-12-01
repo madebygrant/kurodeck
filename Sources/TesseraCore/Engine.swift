@@ -75,7 +75,7 @@ public final class Engine {
             hud = Hud(engine: self, block: block)
             if block.hidden != true { hud?.show() }
         }
-        pushToBar(focused: false)
+        stateChanged()
         if config.isOn(config.overlay) {
             overlay = Overlay(engine: self, delay: config.overlay?.delay ?? 1.0)
         }
@@ -276,7 +276,7 @@ public final class Engine {
         }
         // A peek's return or an undone switch changes the slot as much as a switch.
         if switcher.index != shown ?? switcher.index { glitch() }
-        pushToBar(focused: batch.focused != nil)
+        stateChanged()
     }
 
     public func apply(profile name: String) { layouts.apply(name) }
@@ -286,19 +286,13 @@ public final class Engine {
         try validate(command)
         switch command {
         case .status: return status.joined(separator: "\n")
-        case .push:
-            pushToBar()
-            // The bar runs this as it starts, maybe after windows were placed
-            // over where it draws; it can take a moment to appear.
-            refitIfBarsMoved()
-            scheduler.after(2) { [weak self] in self?.refitIfBarsMoved() }
         case .maximize: switcher.toggleMaximize()
         case .previous: switcher.flip()
         case .undo: undo()
         case .dive: toggleDive()
         case .ice: toggleIce()
         case .hud: hud?.toggle()
-        // Throttled: the bar's scroll sends this in bursts.
+        // Throttled: a scroll wired to it sends bursts.
         case let .cycle(step): cycle(step)
         case let .apply(name): layouts.apply(name)
         case let .show(n): switcher.press(n - 1)
@@ -422,10 +416,6 @@ public final class Engine {
         hud?.refresh()
     }
 
-    private func refitIfBarsMoved() {
-        if platform.barsChanged() { handle(.screensChanged) }
-    }
-
     public func previewOverlay() { overlay?.preview() }
     public func switchTo(_ index: Int) { switcher.press(index) }
     public func toggleMaximize() { switcher.toggleMaximize() }
@@ -491,7 +481,8 @@ public final class Engine {
         )
     }
 
-    // From the bar's scroll: a trackpad sends a burst, so one step per 0.4s.
+    // From `tessera cycle`, which a trackpad scroll can send in bursts, so one
+    // step per 0.4s.
     public func cycle(_ step: Int) {
         let now = scheduler.now
         guard now - lastCycle >= 0.4 else { return }
@@ -499,28 +490,8 @@ public final class Engine {
         switcher.step(step)
     }
 
-    // The bar restarts on its own schedule and asks for the current state.
-    public func pushToBar() { pushToBar(focused: false) }
-
-    // `focused` says the switcher just pulled the app forward, which beats
-    // waiting on the bar's own front_app event. A retarget focuses nothing.
-    func pushToBar(focused: Bool) {
-        hud?.refresh()
-        guard config.isOn(config.sketchybar), let switcher, let block = switcher.block else { return }
-        let i = switcher.index
-        let current = i < switcher.workspace.count ? switcher.workspace[i] : nil
-        platform.triggerBar(bin: config.sketchybar?.bin, event: config.sketchybar?.event ?? "tessera_switcher", fields: [
-            ("APP", i < block.apps.count ? block.apps[i] : ""),
-            ("INDEX", "\(i + 1)"),
-            ("COUNT", "\(block.apps.count)"),
-            ("PROFILE", profile ?? ""),
-            ("MAXIMIZED", "\(switcher.maximized)"),
-            // As macOS reports them, so the bar can match front_app.
-            ("APP_NAME", current.map { displayName($0.app) } ?? ""),
-            ("ANCHOR_NAME", config.apps[block.anchor].map { displayName($0.app) } ?? ""),
-            ("FOCUSED", "\(focused)"),
-        ])
-    }
+    // After anything the HUD shows changes: a switch, maximize or profile.
+    func stateChanged() { hud?.refresh() }
 
     public var status: [String] {
         ["Profile \(profile ?? "none")"] + switcher.status
