@@ -7,6 +7,7 @@ func cocoa(_ r: CGRect) -> NSRect {
     return NSRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
 }
 
+@MainActor
 func clickThroughPanel(level: NSWindow.Level) -> NSPanel {
     let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.level = level
