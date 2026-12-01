@@ -1,6 +1,6 @@
 import CoreGraphics
 
-// Drag a window with keys.slotMove held and the active profile's slots show;
+// Drag a window with slot move's modifiers held and the active profile's slots show;
 // release over one and the window fills it. The modifiers can go down mid-drag,
 // which also keeps ctrl from turning the click into a right-click.
 @MainActor
@@ -65,7 +65,7 @@ final class SlotDrag {
     }
 
     private var held: Bool {
-        guard let mods = engine.config.keys.slotMove else { return false }
+        guard let mods = engine.config.moveModifiers else { return false }
         return engine.platform.heldModifiers == (try? KeyNames.modifiers(mods))
     }
 
@@ -86,7 +86,8 @@ final class SlotDrag {
         for (i, slot) in order.enumerated() {
             let frame = engine.frame(ofSlot: slot)
             let name = prettyName(engine.slotLabel(slot))
-            out.append(slot == hovered ? .dropTarget(frame, name: name) : .slot(frame, key: "\(i + 1)", name: name))
+            let key = engine.config.binding(for: .move(i + 1)).map { KeyNames.label($0.key) } ?? ""
+            out.append(slot == hovered ? .dropTarget(frame, name: name) : .slot(frame, key: key, name: name))
         }
         return out
     }

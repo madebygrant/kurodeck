@@ -150,8 +150,8 @@ struct SaveTests {
         let slot = try #require(saved.slots["researchHerdr"])
         #expect((slot.screen, slot.x, slot.y, slot.w, slot.h) == ("external", 0.25, 0.25, 0.5, 0.5))
         // Without a key it binds nothing.
-        let before = try s.config().hotkeys.count
-        #expect(saved.hotkeys.count == before)
+        let before = try s.config().keyBindings.count
+        #expect(saved.keyBindings.count == before)
     }
 
     @Test func anExistingProfileKeepsAllButItsPlace() throws {

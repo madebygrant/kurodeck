@@ -263,13 +263,15 @@ public struct OverlayBlock: Codable, Sendable, FeatureBlock {
     public var delay: Double?
 }
 
-public struct Config: Codable, Sendable {
+public struct Config: Decodable, Sendable {
     public var screens: [String: String]
     public var screenInsets: [String: Insets]?
     public var gap: Double?
     public var slots: [String: Slot]
     public var apps: [String: AppEntry]
-    public var keys: Keys
+    // The older keys block, kept only to validate it; `keyBindings` is what binds.
+    public var keys: Keys?
+    public var keyBindings: [KeyBinding] = []
     public var profiles: [String: Profile]
     public var defaultProfile: String
     public var launchAtLoad: Bool?
@@ -287,7 +289,7 @@ public struct Config: Codable, Sendable {
         feature.map { $0.enabled != false } ?? false
     }
 
-    public var dragsToSlots: Bool { isOn(slotMove) && keys.slotMove != nil && slotMove?.drag != false }
+    public var dragsToSlots: Bool { isOn(slotMove) && moveModifiers != nil && slotMove?.drag != false }
 
     // Layout profiles lower into slots and apps of their own, so a config of
     // only those needs neither block.
@@ -298,7 +300,7 @@ public struct Config: Codable, Sendable {
         gap = try c.decodeIfPresent(Double.self, forKey: .gap)
         slots = try c.decodeIfPresent([String: Slot].self, forKey: .slots) ?? [:]
         apps = try c.decodeIfPresent([String: AppEntry].self, forKey: .apps) ?? [:]
-        keys = try c.decode(Keys.self, forKey: .keys)
+        let keySource = try c.decode(KeysSource.self, forKey: .keys)
         defaultProfile = try c.decode(String.self, forKey: .defaultProfile)
         launchAtLoad = try c.decodeIfPresent(Bool.self, forKey: .launchAtLoad)
         slotMove = try c.decodeIfPresent(SlotMoveBlock.self, forKey: .slotMove)
@@ -315,6 +317,19 @@ public struct Config: Codable, Sendable {
             case let .new(spec): try lower(name, spec)
             }
         }
+        switch keySource {
+        case let .old(k):
+            keys = k
+            keyBindings = bindings(from: k)
+        case let .map(m):
+            keys = nil
+            keyBindings = try boundOnlyIfOn(Self.bindings(from: m))
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad
+        case slotMove, rules, peek, glitch, ice, hud, overlay
     }
 
     public static func decode(_ data: Data) throws -> Config {

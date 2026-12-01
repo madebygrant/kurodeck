@@ -108,7 +108,7 @@ Exit: `make test` passes with the scene config in the new shape, and the
 user's four profiles, written by hand in the new shape, give the same frames
 as today in `Kuromado --check`.
 
-## Wave 2: Keys bind commands
+## Wave 2: Keys bind commands [done 2026-12-01]
 
 - `keys` becomes modifier groups (`"ctrl+alt"`) mapping keys to command
   strings, parsed with `Command(words)` (`Command.swift`). `"1-9": "switch"`

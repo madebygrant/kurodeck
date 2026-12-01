@@ -140,9 +140,11 @@ if CommandLine.arguments.contains("--check") {
             let f = config.frame(ofSlot: name, screens: screens)
             print("  \(name): x=\(Int(f.minX)) y=\(Int(f.minY)) w=\(Int(f.width)) h=\(Int(f.height))")
         }
+        print("keys:")
+        for b in config.keyBindings { print("  \(KeyNames.glyphs(b.modifiers))\(KeyNames.label(b.key)): \(b.command.text)") }
         print("keyboard layout: \(KeyLayout.name)")
         var clashes = 0
-        for h in config.hotkeys {
+        for h in config.keyBindings {
             guard let code = KeyLayout.code(h.key), let mods = try? KeyNames.modifiers(h.modifiers) else { continue }
             let combo = KeyNames.glyphs(h.modifiers) + KeyNames.label(h.key)
             if code != KeyNames.code(h.key) { print("  \(combo) (\(h.purpose)) is key code \(code) on this layout") }
@@ -151,7 +153,7 @@ if CommandLine.arguments.contains("--check") {
                 clashes += 1
             }
         }
-        print("\(config.hotkeys.count) hotkeys, \(clashes) clashing with macOS shortcuts")
+        print("\(config.keyBindings.count) hotkeys, \(clashes) clashing with macOS shortcuts")
         let saved = UserDefaults.standard.string(forKey: Engine.profileKey(screens.map(\.name)))
         print("profile at start: \(config.bestProfile(saved: saved, connected: screens.map(\.name)))")
         exit(0)

@@ -3,7 +3,7 @@ import Foundation
 // What the CLI and kuromado:// URLs can ask for, spelled the same way in both:
 // `kuromado apply netrunner` and kuromado://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, maximize, previous, undo, dive, ice, hud, keys
+    case status, maximize, previous, undo, dive, ice, hud, keys, prompt
     case apply(String)
     // Any window, by words of its app name and title.
     case find(String)
@@ -19,12 +19,12 @@ public enum Command: Equatable, Sendable {
     case cycle(Int)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt"
 
     // In the order the prompt offers them.
     public static let verbs = [
         "switch", "find", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
-        "cycle", "status",
+        "cycle", "prompt", "status",
     ]
 
 
@@ -43,6 +43,7 @@ public enum Command: Equatable, Sendable {
         case "ice": try none(); self = .ice
         case "hud": try none(); self = .hud
         case "keys": try none(); self = .keys
+        case "prompt": try none(); self = .prompt
         case "find":
             guard !args.isEmpty else { throw CommandError("find takes words of a window's app or title, e.g. `find slack`") }
             self = .find(args.joined(separator: " "))
@@ -90,6 +91,30 @@ public enum Command: Equatable, Sendable {
 }
 
 extension Command {
+    // As the CLI would spell it, for the key sheet's rows.
+    public var text: String {
+        switch self {
+        case .status: "status"
+        case .maximize: "maximize"
+        case .previous: "previous"
+        case .undo: "undo"
+        case .dive: "dive"
+        case .ice: "ice"
+        case .hud: "hud"
+        case .keys: "keys"
+        case .prompt: "prompt"
+        case let .apply(p): "apply \(p)"
+        case let .find(q): "find \(q)"
+        case let .split(s): "split " + (s < 0 ? "left" : s > 0 ? "right" : "reset")
+        case let .save(p): "save \(p)"
+        case let .show(n): "switch \(n)"
+        case let .move(n): "move \(n)"
+        case let .showApp(a): "switch \(a)"
+        case let .moveTo(s): "move \(s)"
+        case let .cycle(n): "cycle \(n)"
+        }
+    }
+
     // Any app or web page can open a kuromado:// URL, so one mustn't write the config.
     public var allowedFromURL: Bool {
         if case .save = self { return false }

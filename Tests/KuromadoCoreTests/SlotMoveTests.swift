@@ -153,7 +153,7 @@ struct HotkeyListTests {
         s.extra = #""slotMove": {},"#
         let engine = try s.start()
         let bound = engine.bindings.map { "\($0.modifiers.joined(separator: "+"))+\($0.key)" }
-        let listed = try s.config().hotkeys.map { "\($0.modifiers.joined(separator: "+"))+\($0.key)" }
+        let listed = try s.config().keyBindings.map { "\($0.modifiers.joined(separator: "+"))+\($0.key)" }
         #expect(bound == listed)
     }
 }

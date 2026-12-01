@@ -159,50 +159,31 @@ public final class Engine {
         }
     }
 
-    // The config's hotkeys, in its order, each given its action. Number keys
-    // are bound for the widest list, so a profile switch never rebinds.
+    // Each bound key runs its command. A switch number also reports its
+    // release, for peek.
     public var bindings: [Binding] {
-        var actions: [@MainActor () -> Void] = (0..<config.maxSwitcherApps).map { i in
-            { [weak self] in self?.switcherPressed(i) }
-        }
         let peeks = config.isOn(config.peek)
-        actions.append { [weak self] in self?.switcher.step(-1) }
-        actions.append { [weak self] in self?.switcher.step(1) }
-        actions.append { [weak self] in self?.switcher.toggleMaximize() }
-        if config.keys.previous != nil { actions.append { [weak self] in self?.switcher.flip() } }
-        if config.keys.undo != nil { actions.append { [weak self] in self?.undo() } }
-        if config.keys.prompt != nil { actions.append { [weak self] in self?.platform.showPrompt() } }
-        if config.keys.dive != nil { actions.append { [weak self] in self?.toggleDive() } }
-        if config.iceKey != nil { actions.append { [weak self] in self?.toggleIce() } }
-        if config.hudKey != nil { actions.append { [weak self] in self?.hud?.toggle() } }
-        if config.keys.split != nil {
-            actions.append { [weak self] in self?.split(-1) }
-            actions.append { [weak self] in self?.split(1) }
-        }
-        if config.keys.help != nil { actions.append { [weak self] in self?.showKeys() } }
-        for (name, _) in config.keyedProfiles {
-            actions.append { [weak self] in self?.layouts.apply(name) }
-        }
-        if config.isOn(config.slotMove), config.keys.slotMove != nil {
-            for i in 0..<config.maxSlotMoveKeys {
-                actions.append { [weak self] in self?.moveFocused(toSlot: i) }
-            }
-        }
-        var out: [Binding] = []
-        for (n, (hotkey, action)) in zip(config.hotkeys, actions).enumerated() {
-            // Any hotkey is a chord, not a look, even when the tap can't see it.
-            let pressed: @MainActor () -> Void = { [weak self] in
-                self?.overlay?.keyDown()
-                action()
-            }
+        return config.keyBindings.map { b in
+            let command = b.command
             var release: (@MainActor () -> Void)?
-            if peeks && n < config.maxSwitcherApps {
-                release = { [weak self] in self?.switcherReleased(n) }
-            }
-            out.append(Binding(modifiers: hotkey.modifiers, key: hotkey.key, purpose: hotkey.purpose,
-                               action: pressed, release: release))
+            if peeks, case let .show(n) = command { release = { [weak self] in self?.switcherReleased(n - 1) } }
+            // Any hotkey is a chord, not a look, even when the tap can't see it.
+            return Binding(modifiers: b.modifiers, key: b.key, purpose: b.purpose, action: { [weak self] in
+                self?.overlay?.keyDown()
+                self?.press(command)
+            }, release: release)
         }
-        return out
+    }
+
+    // A key's command. Unlike `run`, a switch keeps peek, a cycle skips the
+    // throttle meant for scroll bursts, and a key that can't act does nothing.
+    func press(_ command: Command) {
+        switch command {
+        case let .show(n): switcherPressed(n - 1)
+        case let .cycle(step): switcher.step(step)
+        case let .move(n): moveFocused(toSlot: n - 1)
+        default: _ = try? run(command)
+        }
     }
 
     // MARK: Peek
@@ -319,6 +300,7 @@ public final class Engine {
         case let .split(step): split(step)
         case let .save(name): return try save(name)
         case .keys: showKeys()
+        case .prompt: platform.showPrompt()
         }
         return ""
     }
@@ -492,29 +474,30 @@ public final class Engine {
         public let overlayOn: Bool
     }
 
+    // The key a command is bound to, as a menu draws it.
+    public func menuChord(_ command: Command) -> MenuState.Chord? {
+        guard let b = config.binding(for: command), let set = try? KeyNames.modifiers(b.modifiers) else { return nil }
+        return .init(modifiers: set, key: b.key)
+    }
+
     public var menuState: MenuState {
-        func chord(_ mods: [String]?, _ key: String) -> MenuState.Chord? {
-            guard let mods, let set = try? KeyNames.modifiers(mods) else { return nil }
-            return .init(modifiers: set, key: key)
-        }
-        let sw = config.keys.switcher
         let apps = (switcher.block?.apps ?? []).enumerated().map { i, ref in
             MenuState.App(
-                name: prettyName(ref), chord: chord(sw, "\(i + 1)"), showing: i == switcher.index,
+                name: prettyName(ref), chord: menuChord(.show(i + 1)), showing: i == switcher.index,
                 running: config.apps[ref].map { !platform.processes(named: $0.app).isEmpty } ?? false
             )
         }
-        // Keyed profiles by key, then those applied only by name.
-        let profiles = config.profiles.sorted { ($0.value.key?.lowercased() ?? "~", $0.key) < ($1.value.key?.lowercased() ?? "~", $1.key) }
-            .map { id, p in
-                MenuState.ProfileItem(id: id, name: prettyName(id), chord: p.key.flatMap { chord(p.modifier ?? config.keys.profile, $0) },
+        // Bound profiles by key, then those applied only by name.
+        let keyOf = { (id: String) in self.config.binding(for: .apply(id))?.key.lowercased() ?? "~" }
+        let profiles = config.profiles.keys.sorted { (keyOf($0), $0) < (keyOf($1), $1) }
+            .map { id in
+                MenuState.ProfileItem(id: id, name: prettyName(id), chord: menuChord(.apply(id)),
                                       active: id == profile, fits: config.profileFits(id, connected: screenNames))
             }
-        let active = profile.flatMap { config.profiles[$0] }
         return MenuState(
             profileName: profile.map(prettyName),
-            profileChord: active.flatMap { p in p.key.flatMap { chord(p.modifier ?? config.keys.profile, $0) } },
-            screens: screenNames, apps: apps, maximizeChord: chord(sw, config.keys.maximize),
+            profileChord: profile.flatMap { menuChord(.apply($0)) },
+            screens: screenNames, apps: apps, maximizeChord: menuChord(.maximize),
             maximized: switcher.maximized, profiles: profiles, overlayOn: overlay != nil
         )
     }

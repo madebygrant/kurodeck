@@ -126,8 +126,8 @@ final class Overlay {
 
     private func layer(for mods: Set<Modifier>) -> OverlayLayer? {
         let config = engine.config
-        if mods == (try? KeyNames.modifiers(config.keys.switcher)) { return .switcher }
-        if config.isOn(config.slotMove), let slotMods = config.keys.slotMove,
+        if let sw = config.switchModifiers, mods == (try? KeyNames.modifiers(sw)) { return .switcher }
+        if config.isOn(config.slotMove), let slotMods = config.moveModifiers,
            mods == (try? KeyNames.modifiers(slotMods)) {
             return .slotMove
         }
@@ -164,7 +164,10 @@ final class Overlay {
         let config = engine.config
         guard let profile = engine.profile, let block = engine.switcher.block else { return [] }
         let switcher = engine.switcher!
-        let mods = KeyNames.glyphs(config.keys.switcher)
+        // A command's chord as keycaps, or nothing when it isn't bound.
+        func caps(_ c: Command) -> [String] {
+            config.binding(for: c).map { [KeyNames.glyphs($0.modifiers), KeyNames.label($0.key)] } ?? []
+        }
         var out = scrims
 
         let anchorFrame = engine.frame(ofSlot: block.anchorSlot)
@@ -178,18 +181,24 @@ final class Overlay {
             let rows = block.apps.enumerated().map { i, ref in
                 let running = config.apps[ref].map { !engine.platform.processes(named: $0.app).isEmpty } ?? false
                 let state: OverlayElement.AppRow.State = i == switcher.index ? .showing : (running ? .ready : .notRunning)
-                return OverlayElement.AppRow(keys: [mods, "\(i + 1)"], name: prettyName(ref), state: state)
+                return OverlayElement.AppRow(keys: caps(.show(i + 1)), name: prettyName(ref), state: state)
             }
-            out.append(.appList(otherFrame, rows: rows, cycleKeys: [mods, "←", "→"],
-                                maximizeKeys: [mods, KeyNames.label(config.keys.maximize)], maximized: switcher.maximized))
+            let back = caps(.cycle(-1)), on = caps(.cycle(1))
+            // One set of modifiers for both arrows only when they share it.
+            let cycleKeys = !back.isEmpty && !on.isEmpty && back[0] == on[0] ? [back[0], back[1], on[1]] : back + on
+            out.append(.appList(otherFrame, rows: rows, cycleKeys: cycleKeys,
+                                maximizeKeys: caps(.maximize), maximized: switcher.maximized))
         }
         if let screen = engine.usableScreen(ofSlot: block.anchorSlot) {
-            let shared = KeyNames.glyphs(config.keys.profile ?? [])
-            let byKey = config.keyedProfiles.sorted { ($0.profile.key!.lowercased(), $0.name) < ($1.profile.key!.lowercased(), $1.name) }
-            let chips = byKey.map { name, p in
-                let own = p.modifier.map(KeyNames.glyphs)
-                let key = (own != nil && own != shared ? own! : "") + KeyNames.label(p.key!)
-                return OverlayElement.ProfileChip(key: key, name: prettyName(name), active: name == profile)
+            let shared = KeyNames.glyphs(config.profileModifiers)
+            let applies = config.keyBindings.compactMap { b -> (name: String, binding: KeyBinding)? in
+                if case let .apply(name) = b.command { return (name, b) }
+                return nil
+            }
+            let chips = applies.sorted { ($0.binding.key.lowercased(), $0.name) < ($1.binding.key.lowercased(), $1.name) }.map { name, b in
+                let own = KeyNames.glyphs(b.modifiers)
+                return OverlayElement.ProfileChip(key: (own != shared ? own : "") + KeyNames.label(b.key), name: prettyName(name),
+                                                  active: name == profile)
             }
             out.append(.profiles(screen, chips: chips, sharedModifiers: shared))
         }
@@ -199,10 +208,13 @@ final class Overlay {
     func slotMoveElements() -> [OverlayElement] {
         let config = engine.config
         guard let name = engine.profile, let order = config.profiles[name]?.slotOrder, !order.isEmpty,
-              let mods = config.keys.slotMove.map(KeyNames.glyphs)
+              let mods = config.moveModifiers.map(KeyNames.glyphs)
         else { return [] }
         var out = scrims
-        out += order.enumerated().map { i, slot in .slot(engine.frame(ofSlot: slot), key: "\(i + 1)", name: prettyName(engine.slotLabel(slot))) }
+        out += order.enumerated().map { i, slot in
+            .slot(engine.frame(ofSlot: slot), key: config.binding(for: .move(i + 1)).map { KeyNames.label($0.key) } ?? "",
+                  name: prettyName(engine.slotLabel(slot)))
+        }
 
         let front = engine.platform.frontmostWindowSummary()
         let appName = front?.app

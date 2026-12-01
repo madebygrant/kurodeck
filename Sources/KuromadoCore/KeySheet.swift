@@ -2,39 +2,38 @@
 extension Engine {
     public var keyGroups: [KeyGroup] {
         typealias Row = KeyGroup.Row
-        let keys = config.keys
-        let sw = keys.switcher
-        func chord(_ mods: [String], _ key: String) -> String { KeyNames.glyphs(mods) + KeyNames.label(key) }
-
-        var switching = (switcher.block?.apps ?? []).enumerated().map { i, ref in
-            Row(chord: chord(sw, "\(i + 1)"), what: prettyName(ref))
+        func chord(_ b: KeyBinding) -> String { KeyNames.glyphs(b.modifiers) + KeyNames.label(b.key) }
+        func row(_ c: Command, _ what: String) -> Row? { config.binding(for: c).map { Row(chord: chord($0), what: what) } }
+        // Two keys on the same modifiers share a row: ⌃⌥← →.
+        func pair(_ a: Command, _ b: Command, _ what: String) -> [Row] {
+            guard let x = config.binding(for: a), let y = config.binding(for: b) else { return [row(a, what), row(b, what)].compactMap { $0 } }
+            if x.modifiers == y.modifiers { return [Row(chord: chord(x) + " " + KeyNames.label(y.key), what: what)] }
+            return [Row(chord: chord(x), what: what), Row(chord: chord(y), what: what)]
         }
-        switching.append(Row(chord: KeyNames.glyphs(sw) + "← →", what: "Previous, next app"))
-        switching.append(Row(chord: chord(sw, keys.maximize), what: "Fill the screen"))
-        if let k = keys.previous { switching.append(Row(chord: chord(sw, k), what: "Back to the last app")) }
-        if config.isOn(config.peek) { switching.append(Row(chord: KeyNames.glyphs(sw) + "1 held", what: "Peek, back on release")) }
+        let held = KeyNames.glyphs(config.switchModifiers ?? [])
 
-        var tools: [Row] = []
-        if let k = keys.prompt { tools.append(Row(chord: chord(sw, k), what: "Command prompt")) }
-        if let k = keys.undo { tools.append(Row(chord: chord(sw, k), what: "Undo, again to redo")) }
-        if let split = keys.split, splitLine(profile) != nil {
-            tools.append(Row(chord: chord(sw, split[0]) + " " + KeyNames.label(split[1]), what: "Move the split"))
-        }
-        if let k = keys.dive { tools.append(Row(chord: chord(sw, k), what: "Deep dive")) }
-        if let k = config.iceKey { tools.append(Row(chord: chord(sw, k), what: "ICE")) }
-        if let k = config.hudKey { tools.append(Row(chord: chord(sw, k), what: "HUD")) }
-        if let k = keys.help { tools.append(Row(chord: chord(sw, k), what: "This sheet")) }
-        if overlay != nil { tools.append(Row(chord: KeyNames.glyphs(sw) + " held", what: "Key overlay")) }
+        var switching = (switcher.block?.apps ?? []).enumerated().compactMap { i, ref in row(.show(i + 1), prettyName(ref)) }
+        switching += pair(.cycle(-1), .cycle(1), "Previous, next app")
+        switching += [row(.maximize, "Fill the screen"), row(.previous, "Back to the last app")].compactMap { $0 }
+        if config.isOn(config.peek), config.switchModifiers != nil { switching.append(Row(chord: held + "1 held", what: "Peek, back on release")) }
 
-        let profiles = config.keyedProfiles.sorted { ($0.profile.key!.lowercased(), $0.name) < ($1.profile.key!.lowercased(), $1.name) }
-            .map { name, p in
-                Row(chord: chord(p.modifier ?? keys.profile ?? [], p.key!), what: prettyName(name) + (name == profile ? " ●" : ""))
-            }
+        var tools = [row(.prompt, "Command prompt"), row(.undo, "Undo, again to redo")].compactMap { $0 }
+        if splitLine(profile) != nil { tools += pair(.split(-1), .split(1), "Move the split") }
+        tools += [row(.dive, "Deep dive"), row(.ice, "ICE"), row(.hud, "HUD"), row(.keys, "This sheet")].compactMap { $0 }
+        // Anything else bound, by the command it runs.
+        for b in config.keyBindings where !Self.sheetCovers(b.command) { tools.append(Row(chord: chord(b), what: b.command.text)) }
+        if overlay != nil, config.switchModifiers != nil { tools.append(Row(chord: held + " held", what: "Key overlay")) }
+
+        let profiles = config.keyBindings.compactMap { b -> (String, KeyBinding)? in
+            if case let .apply(name) = b.command { return (name, b) }
+            return nil
+        }.sorted { ($0.1.key.lowercased(), $0.0) < ($1.1.key.lowercased(), $1.0) }
+            .map { name, b in Row(chord: chord(b), what: prettyName(name) + (name == profile ? " ●" : "")) }
 
         var moving: [Row] = []
-        if config.isOn(config.slotMove), let mods = keys.slotMove {
-            moving = slotLabels.enumerated().map { i, slot in Row(chord: chord(mods, "\(i + 1)"), what: prettyName(slot)) }
-            if config.dragsToSlots { moving.append(Row(chord: KeyNames.glyphs(mods) + " drag", what: "Drop in a slot")) }
+        if config.isOn(config.slotMove) {
+            moving = slotLabels.enumerated().compactMap { i, slot in row(.move(i + 1), prettyName(slot)) }
+            if config.dragsToSlots, let mods = config.moveModifiers { moving.append(Row(chord: KeyNames.glyphs(mods) + " drag", what: "Drop in a slot")) }
         }
 
         return [
@@ -43,6 +42,15 @@ extension Engine {
             KeyGroup(title: "Profiles", rows: profiles),
             KeyGroup(title: "Send to slot", rows: moving),
         ].filter { !$0.rows.isEmpty }
+    }
+
+    // The commands the sheet gives a row of their own.
+    private static func sheetCovers(_ c: Command) -> Bool {
+        switch c {
+        case .show, .move, .apply, .cycle(-1), .cycle(1), .maximize, .previous, .prompt, .undo, .split(-1), .split(1),
+             .dive, .ice, .hud, .keys: true
+        default: false
+        }
     }
 
     // For `kuromado keys` in a terminal.

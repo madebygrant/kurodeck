@@ -105,7 +105,7 @@ enum LayoutSpec: Decodable {
 
 // The decoder ignores keys it doesn't know, so a typo like `cylce` would drop
 // the whole field without a word.
-private struct AnyKey: CodingKey {
+struct AnyKey: CodingKey {
     let stringValue: String
     init(stringValue: String) { self.stringValue = stringValue }
     var intValue: Int? { nil }

@@ -251,21 +251,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.representedObject = p.id
             }
             menu.addItem(.separator())
-            if state.overlayOn {
-                let hold = KeyNames.glyphs(engine.config.keys.switcher)
-                add(menu, withNote("Show Key Overlay", "or hold \(hold)"), action: #selector(showOverlay), enabled: trusted)
+            if state.overlayOn, let sw = engine.config.switchModifiers {
+                add(menu, withNote("Show Key Overlay", "or hold \(KeyNames.glyphs(sw))"), action: #selector(showOverlay), enabled: trusted)
             }
-            let sw = try? KeyNames.modifiers(engine.config.keys.switcher)
-            let chord = { (key: String?) in key.flatMap { k in sw.map { Engine.MenuState.Chord(modifiers: $0, key: k) } } }
-            add(menu, plain("Command Prompt…"), action: #selector(openPrompt), chord: chord(engine.config.keys.prompt))
-            add(menu, plain("Keys…"), action: #selector(showKeys), chord: chord(engine.config.keys.help))
-            let dive = add(menu, plain("Deep Dive"), action: #selector(toggleDive), chord: chord(engine.config.keys.dive))
+            add(menu, plain("Command Prompt…"), action: #selector(openPrompt), chord: engine.menuChord(.prompt))
+            add(menu, plain("Keys…"), action: #selector(showKeys), chord: engine.menuChord(.keys))
+            let dive = add(menu, plain("Deep Dive"), action: #selector(toggleDive), chord: engine.menuChord(.dive))
             dive.state = engine.diving ? .on : .off
             if let on = engine.iceOn {
-                add(menu, plain("ICE"), action: #selector(toggleIce), chord: chord(engine.config.keys.ice)).state = on ? .on : .off
+                add(menu, plain("ICE"), action: #selector(toggleIce), chord: engine.menuChord(.ice)).state = on ? .on : .off
             }
             if let on = engine.hudVisible {
-                add(menu, plain("HUD"), action: #selector(toggleHud), chord: chord(engine.config.keys.hud)).state = on ? .on : .off
+                add(menu, plain("HUD"), action: #selector(toggleHud), chord: engine.menuChord(.hud)).state = on ? .on : .off
             }
         } else {
             add(menu, bold("No config loaded"), enabled: false)

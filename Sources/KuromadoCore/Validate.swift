@@ -1,33 +1,18 @@
 extension Config {
     // Checked at load, or a typo surfaces on a keypress halfway through a profile switch.
     public func validate() throws {
-        _ = try nonEmptyModifiers(keys.switcher, "keys.switcher")
-        try key(keys.maximize, "keys.maximize")
-        if let k = keys.previous { try key(k, "keys.previous") }
-        if let k = keys.undo { try key(k, "keys.undo") }
-        if let k = keys.prompt { try key(k, "keys.prompt") }
-        if let k = keys.dive { try key(k, "keys.dive") }
-        if let k = keys.ice { try key(k, "keys.ice") }
-        if let k = keys.hud { try key(k, "keys.hud") }
-        if let k = keys.help { try key(k, "keys.help") }
-        if let split = keys.split {
-            guard split.count == 2, split[0].lowercased() != split[1].lowercased() else {
-                throw ConfigError("keys.split needs two different keys: left (or up), then right (or down)")
-            }
-            for k in split { try key(k, "keys.split") }
-        }
+        if let keys { try validateOldKeys(keys) }
         if let hud { try validateHud(hud) }
-        if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
-        if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
         if let after = peek?.after, after < 0 {
             throw ConfigError("peek.after can't be negative")
         }
         if let delay = overlay?.delay, delay < 0 {
             throw ConfigError("overlay.delay can't be negative")
         }
-        if isOn(slotMove) && keys.slotMove == nil {
-            throw ConfigError("slotMove is on but keys.slotMove is missing")
+        if isOn(slotMove) && moveModifiers == nil {
+            throw ConfigError(keys == nil ? "slotMove is on but no key is bound to move" : "slotMove is on but keys.slotMove is missing")
         }
+        try checkCommandNames()
 
         let managed = Set(apps.values.map(\.app))
         for (i, rule) in (rules ?? []).enumerated() {
@@ -50,7 +35,10 @@ extension Config {
 
         for (name, p) in profiles.sorted(by: { $0.key < $1.key }) {
             let at = "profile '\(name)'"
-            if let k = p.key {
+            if keys == nil, p.key != nil || p.modifier != nil {
+                throw ConfigError("\(at) has a \(p.key != nil ? "key" : "modifier"); bind it in keys instead, as \"apply \(name)\"")
+            }
+            if let k = p.key, let keys {
                 try key(k, "\(at) key")
                 guard let mods = p.modifier ?? keys.profile else {
                     throw ConfigError("\(at) has no modifier and keys.profile is missing")
@@ -88,51 +76,56 @@ extension Config {
         try checkCollisions()
     }
 
+    // The older keys block's own fields, checked before they're bound.
+    private func validateOldKeys(_ keys: Keys) throws {
+        _ = try nonEmptyModifiers(keys.switcher, "keys.switcher")
+        try key(keys.maximize, "keys.maximize")
+        for (k, field) in [(keys.previous, "previous"), (keys.undo, "undo"), (keys.prompt, "prompt"), (keys.dive, "dive"),
+                           (keys.ice, "ice"), (keys.hud, "hud"), (keys.help, "help")] {
+            if let k { try key(k, "keys.\(field)") }
+        }
+        if let split = keys.split {
+            guard split.count == 2, split[0].lowercased() != split[1].lowercased() else {
+                throw ConfigError("keys.split needs two different keys: left (or up), then right (or down)")
+            }
+            for k in split { try key(k, "keys.split") }
+        }
+        if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
+        if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
+    }
+
+    // A key whose command names a profile, app or slot that doesn't exist
+    // would do nothing when pressed, with nobody told why.
+    private func checkCommandNames() throws {
+        let appNames = Set(profiles.values.flatMap(\.switcher.apps).flatMap { ref in
+            [ref, prettyName(ref), apps[ref]?.app ?? ref].map { $0.lowercased() }
+        })
+        let slotNames = Set(profiles.values.flatMap { p in p.slotOrder.map { (p.labels?[$0] ?? $0).lowercased() } })
+        for b in keyBindings {
+            switch b.command {
+            case let .apply(name) where profiles[name] == nil:
+                throw ConfigError("\(b.purpose) applies '\(name)', which isn't a profile; there's \(profiles.keys.sorted().joined(separator: ", "))")
+            case let .showApp(name) where !appNames.contains(name.lowercased()):
+                throw ConfigError("\(b.purpose) switches to '\(name)', which no profile cycles")
+            case let .moveTo(name) where !slotNames.contains(name.lowercased()):
+                throw ConfigError("\(b.purpose) moves to '\(name)', which isn't a slot of any profile")
+            default: break
+            }
+        }
+    }
+
     // Two bindings on one combo: the second fails to register, and the key
     // silently does the first one's job.
     private func checkCollisions() throws {
         var combos: [String: String] = [:]
-        for h in hotkeys {
-            let set = (try? KeyNames.modifiers(h.modifiers)) ?? []
-            let combo = Modifier.allCases.filter(set.contains).map(\.rawValue).joined(separator: "+") + "+" + h.key.lowercased()
+        for b in keyBindings {
+            let set = (try? KeyNames.modifiers(b.modifiers)) ?? []
+            let combo = Modifier.allCases.filter(set.contains).map(\.rawValue).joined(separator: "+") + "+" + b.key.lowercased()
             if let other = combos[combo] {
-                throw ConfigError("\(combo) is bound twice: \(other) and \(h.purpose)")
+                throw ConfigError("\(combo) is bound twice: \(other) and \(b.purpose)")
             }
-            combos[combo] = h.purpose
+            combos[combo] = b.purpose
         }
-    }
-
-    // By name: the order profile keys are bound in.
-    var keyedProfiles: [(name: String, profile: Profile)] {
-        profiles.filter { $0.value.key != nil }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
-    }
-
-    // Bound only with the feature on, so `enabled: false` keeps the key in the file.
-    var iceKey: String? { isOn(ice) ? keys.ice : nil }
-    var hudKey: String? { isOn(hud) ? keys.hud : nil }
-
-    // Every hotkey the config binds, in the order the engine binds them.
-    public var hotkeys: [(modifiers: [String], key: String, purpose: String)] {
-        let sw = keys.switcher
-        var out = (0..<maxSwitcherApps).map { (sw, "\($0 + 1)", "switcher app \($0 + 1)") }
-        out += [(sw, "left", "switcher left"), (sw, "right", "switcher right"), (sw, keys.maximize, "maximize")]
-        if let k = keys.previous { out.append((sw, k, "switcher previous")) }
-        if let k = keys.undo { out.append((sw, k, "undo")) }
-        if let k = keys.prompt { out.append((sw, k, "command prompt")) }
-        if let k = keys.dive { out.append((sw, k, "deep dive")) }
-        if let k = iceKey { out.append((sw, k, "ice")) }
-        if let k = hudKey { out.append((sw, k, "hud")) }
-        if let split = keys.split {
-            out += [(sw, split[0], "split left"), (sw, split[1], "split right")]
-        }
-        if let k = keys.help { out.append((sw, k, "key sheet")) }
-        for (name, p) in keyedProfiles {
-            out.append((p.modifier ?? keys.profile ?? [], p.key!, "profile '\(name)'"))
-        }
-        if isOn(slotMove), let mods = keys.slotMove {
-            out += (0..<maxSlotMoveKeys).map { (mods, "\($0 + 1)", "slot move \($0 + 1)") }
-        }
-        return out
     }
 
     private func validateHud(_ hud: HudBlock) throws {

@@ -84,7 +84,8 @@ extension Engine {
             storeSplit(shift, for: name)
         }
         let made = newSlots.isEmpty ? "" : ", \(newSlots.count) new slot\(newSlots.count == 1 ? "" : "s")"
-        let how = existed ? "" : "; `apply \(name)` or add a key to bind it"
+        let bind = config.keys == nil ? "bind \"apply \(name)\" in keys" : "add a key to bind it"
+        let how = existed ? "" : "; `apply \(name)` or \(bind)"
         return "Saved \(name): \(place.count) window\(place.count == 1 ? "" : "s")\(made)\(how)"
     }
 
