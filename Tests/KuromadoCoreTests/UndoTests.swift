@@ -45,16 +45,16 @@ struct FlipTests {
 
     @Test func keyIsBoundOnlyWhenSet() throws {
         var s = Scene()
-        #expect(try s.start().bindings.allSatisfy { $0.purpose != "switcher previous" })
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "previous": "tab", "undo": "z""#)]
+        #expect(try s.start().bindings.allSatisfy { $0.key != "tab" })
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "tab": "previous", "z": "undo""#)]
         let bindings = try s.start().bindings
-        #expect(bindings.contains { $0.purpose == "switcher previous" && $0.key == "tab" && $0.modifiers == ["ctrl", "alt"] })
-        #expect(bindings.contains { $0.purpose == "undo" && $0.key == "z" })
+        #expect(bindings.contains { $0.purpose == "keys.ctrl+alt.tab" && $0.key == "tab" && $0.modifiers == ["ctrl", "alt"] })
+        #expect(bindings.contains { $0.purpose == "keys.ctrl+alt.z" && $0.key == "z" })
     }
 
     @Test func unknownKeyNameIsRejected() {
         var s = Scene()
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "undo": "zz""#)]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "zz": "undo""#)]
         #expect(throws: ConfigError.self) { try s.config() }
     }
 }
@@ -63,12 +63,12 @@ struct FlipTests {
 struct UndoTests {
     @Test func undoPutsASlotMoveBackAndRedoes() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let finderFrame = CGRect(x: 50, y: 60, width: 400, height: 300)
         let finder = s.platform.addWindow("Finder", frame: finderFrame)
         s.platform.bringToFront(finder)
         let engine = try s.start()
-        engine.moveFocused(toSlot: 0)
+        engine.moveFocused(toSlot: 1)
         #expect(s.platform.frame(finder) == right)
         engine.undo()
         #expect(s.platform.frame(finder) == finderFrame)
@@ -137,7 +137,7 @@ struct UndoTests {
 
     @Test func aKeyThatChangesNothingKeepsTheStepBefore() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         let finderFrame = CGRect(x: 50, y: 60, width: 400, height: 300)
@@ -166,7 +166,7 @@ struct UndoTests {
 
     @Test func aLateWindowStaysOutOfALaterKeysStep() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         let finderFrame = CGRect(x: 50, y: 60, width: 400, height: 300)
@@ -221,11 +221,11 @@ struct UndoTests {
 
     @Test func undoExpires() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let finder = s.platform.addWindow("Finder", frame: CGRect(x: 50, y: 60, width: 400, height: 300))
         s.platform.bringToFront(finder)
         let engine = try s.start()
-        engine.moveFocused(toSlot: 0)
+        engine.moveFocused(toSlot: 1)
         s.clock.advance(Engine.undoWindow + 1)
         engine.undo()
         #expect(s.platform.frame(finder) == right)
@@ -233,11 +233,11 @@ struct UndoTests {
 
     @Test func undoLeavesMinimizedWindowsDown() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let finder = s.platform.addWindow("Finder", frame: CGRect(x: 50, y: 60, width: 400, height: 300))
         s.platform.bringToFront(finder)
         let engine = try s.start()
-        engine.moveFocused(toSlot: 0)
+        engine.moveFocused(toSlot: 1)
         s.platform.minimized = [finder]
         engine.undo()
         #expect(s.platform.frame(finder) == right)
@@ -257,11 +257,11 @@ struct UndoTests {
 
     @Test func aScreenChangeClearsUndo() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let finder = s.platform.addWindow("Finder", frame: CGRect(x: 50, y: 60, width: 400, height: 300))
         s.platform.bringToFront(finder)
         let engine = try s.start()
-        engine.moveFocused(toSlot: 0)
+        engine.moveFocused(toSlot: 1)
         engine.handle(.screensChanged)
         engine.undo()
         #expect(s.platform.frame(finder) == right)

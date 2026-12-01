@@ -7,7 +7,7 @@ import Testing
 struct SplitTests {
     private func scene() throws -> (Scene, Engine, zed: WinID, dev: WinID) {
         var s = Scene()
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "split": ["-", "="], "help": "k""#)]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "-": "split left", "=": "split right", "k": "keys""#)]
         let zed = s.platform.addWindow("Zed")
         let dev = s.platform.addWindow("Helium", title: "x - Development")
         let engine = try s.start()
@@ -124,50 +124,88 @@ struct FindTests {
 
 @MainActor
 struct SaveTests {
-    private func scene() throws -> (Scene, Engine, herdr: WinID) {
+    // desk's layout owns Zed, Dev and Herdr; Work and Ghostty are the others.
+    private func scene() throws -> (Scene, Engine, work: WinID, ghostty: WinID) {
         let s = Scene()
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
-        let herdr = s.platform.addWindow("Herdr")
+        s.platform.addWindow("Herdr")
+        let work = s.platform.addWindow("Helium", title: "y - Work")
+        let ghostty = s.platform.addWindow("Ghostty")
         s.platform.configText = "// mine\n" + s.json()
         let engine = try s.start()
         s.clock.advance(2)
-        return (s, engine, herdr)
+        return (s, engine, work, ghostty)
     }
 
-    @Test func aNewProfileTakesTheSwitcherAndTheSlotsWindowsSitIn() throws {
-        let (s, engine, herdr) = try scene()
-        s.platform.setFrameDirectly(herdr, CGRect(x: 500, y: 250, width: 1000, height: 500))
+    @Test func aNewProfileTakesTheLayoutAndTheRegionsWindowsSitIn() throws {
+        let (s, engine, work, ghostty) = try scene()
+        s.platform.setFrameDirectly(work, right)
+        s.platform.setFrameDirectly(ghostty, CGRect(x: 500, y: 250, width: 1000, height: 500))
         let reply = try engine.run(.save("research"))
-        #expect(reply.contains("3 windows, 1 new slot"))
+        #expect(reply.hasPrefix("Saved research: 2 other windows, 1 new slot"))
         let text = try #require(s.platform.configText)
         #expect(text.hasPrefix("// mine\n"))
+        #expect(text.contains(#""also": { "work": "right", "ghostty": "researchGhostty" }"#))
         let saved = try Config.decode(Data(text.utf8))
         let p = try #require(saved.profiles["research"])
-        #expect(p.key == nil)
         #expect(p.switcher.anchor == "zed")
-        #expect(p.place?.map { "\($0.app)>\($0.slot)" } == ["dev>right", "herdr>researchHerdr", "zed>left"])
-        let slot = try #require(saved.slots["researchHerdr"])
+        #expect(p.switcher.apps == ["dev", "herdr"])
+        let slot = try #require(saved.slots["researchGhostty"])
         #expect((slot.screen, slot.x, slot.y, slot.w, slot.h) == ("external", 0.25, 0.25, 0.5, 0.5))
-        // Without a key it binds nothing.
-        let before = try s.config().keyBindings.count
-        #expect(saved.keyBindings.count == before)
+        // Unbound until a key says so.
+        #expect(saved.keyBindings.count == (try s.config().keyBindings.count))
     }
 
-    @Test func anExistingProfileKeepsAllButItsPlace() throws {
-        let (s, engine, _) = try scene()
+    @Test func anExistingProfileKeepsAllButItsAlso() throws {
+        let (s, engine, work, _) = try scene()
+        s.platform.setFrameDirectly(work, full)
         _ = try engine.run(.save("desk"))
         let saved = try Config.decode(Data(s.platform.configText!.utf8))
-        #expect(saved.profiles["desk"]?.key == "j")
-        #expect(saved.profiles["desk"]?.place?.count == 3)
-        // desk reuses the switcher's Herdr window; the saved place still does.
-        #expect(saved.profiles["desk"]?.place?.first { $0.app == "herdr" }?.useSwitcherWindow == true)
-        #expect(saved.profiles["desk"]?.place?.first { $0.app == "zed" }?.useSwitcherWindow == nil)
+        #expect(saved.profiles["desk"]?.switcher.apps == ["dev", "herdr"])
+        #expect(s.platform.configText!.contains(#""also": { "work": "full", "ghostty": "deskGhostty" }"#))
+    }
+
+    @Test func aSecondWindowOfAnOwnedAppIsKept() throws {
+        let (s, engine, _, _) = try scene()
+        let zed2 = s.platform.addWindow("Zed")
+        s.platform.setFrameDirectly(zed2, right)
+        _ = try engine.run(.save("research"))
+        #expect(s.platform.configText!.contains(#""zed": "right""#))
+    }
+
+    @Test func anAppWithNothingOnScreenKeepsItsEntry() throws {
+        var s = Scene()
+        s.edits = [(#""also": { "work": "full" }"#, #""also": { "work": "full", "ghostty": "left" }"#)]
+        s.platform.addWindow("Zed")
+        let ghostty = s.platform.addWindow("Ghostty")
+        s.platform.configText = s.json()
+        let engine = try s.start()
+        s.clock.advance(2)
+        s.platform.offScreen = [ghostty]
+        _ = try engine.run(.save("desk"))
+        #expect(s.platform.configText!.contains(#""also": { "ghostty": "left", "work": "full" }"#))
+    }
+
+    // External unplugged: twin's regions fall back onto the one screen, and
+    // only `main` is really there.
+    @Test func aDisconnectedScreensRegionIsntPicked() throws {
+        var s = Scene()
+        s.edits = [(#""external": "LF32""#, #""external": "Nowhere""#), (#""main": "Built-in""#, #""main": "LF32""#)]
+        let work = s.platform.addWindow("Helium", title: "y - Work")
+        s.platform.configText = s.json()
+        let engine = try s.start()
+        s.clock.advance(2)
+        engine.apply(profile: "twin")
+        s.clock.advance(2)
+        s.platform.setFrameDirectly(work, full)
+        _ = try engine.run(.save("research"))
+        #expect(s.platform.configText!.contains(#""work": "main""#))
     }
 
     @Test func aResultThatWouldntLoadIsntWritten() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         // Ten windows in ten new slots: more than slot move's nine number keys.
         for i in 0..<10 {
             s.platform.addWindow("Ghostty", frame: CGRect(x: 10 + i * 150, y: 300, width: 140, height: 140))
@@ -218,7 +256,7 @@ struct SaveTests {
 struct KeySheetTests {
     @Test func namesEveryKeyForTheActiveProfile() throws {
         var s = Scene()
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "help": "k", "prompt": "/""#)]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "k": "keys", "/": "prompt""#)]
         let engine = try s.start()
         let groups = engine.keyGroups
         #expect(groups.map(\.title) == ["Switcher", "Tools", "Profiles"])
@@ -240,12 +278,6 @@ struct KeySheetTests {
         #expect(throws: CommandError.self) { try Command(["save", "a/b"]) }
         #expect(throws: CommandError.self) { try Command(["split", "2"]) }
         #expect(throws: CommandError.self) { try Command(["find"]) }
-    }
-
-    @Test func splitNeedsTwoDifferentKeys() throws {
-        var s = Scene()
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "split": ["-"]"#)]
-        #expect(throws: ConfigError.self) { try s.config() }
     }
 }
 

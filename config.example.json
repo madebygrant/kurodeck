@@ -12,81 +12,91 @@
   // the HUD bar: windows keep clear of it on their own.
   "screenInsets": {},
 
-  // Pixels off every slot edge; neighbours end up 2*gap apart.
+  // Pixels off every region's edges; neighbours end up 2*gap apart.
   "gap": 0,
 
-  // Fractions (0..1) of a screen, top-left origin.
-  // Right halves are 0.499: Ghostty snaps a touch wider than its slot and the
-  // clamp then shoves it left, over the left half.
-  "slots": {
-    "topLeft":    { "screen": "external", "x": 0,   "y": 0,    "w": 0.5,   "h": 0.75 },
-    "topRight":   { "screen": "external", "x": 0.5, "y": 0,    "w": 0.499, "h": 0.75 },
-    "bottomWide": { "screen": "external", "x": 0,   "y": 0.75, "w": 1,     "h": 0.25 },
-    "leftHalf":   { "screen": "external", "x": 0,   "y": 0,    "w": 0.5,   "h": 1 },
-    "rightHalf":  { "screen": "external", "x": 0.5, "y": 0,    "w": 0.499, "h": 1 },
-    "mainMax":    { "screen": "main",     "x": 0,   "y": 0,    "w": 1,     "h": 1 },
-    "full":       { "screen": "external", "x": 0,   "y": 0,    "w": 1,     "h": 1 },
-  },
-
+  // Apps with something to say: one window picked by its title, or a browser
+  // profile. A plain app needs no entry; a profile can just say "Slack".
   //   app          name as macOS shows it, or a bundle id
   //   titleSuffix  pick one specific window by how its title ends
   //   profileDir   Chromium/Helium: open this profile in its own window
   //   launch       shell command to run instead (wins over profileDir)
   "apps": {
-    "zed":        { "app": "Zed" },
-    "herdr":      { "app": "Herdr" },
-    "ghostty":    { "app": "Ghostty" },
     "heliumDev":  { "app": "Helium", "titleSuffix": "Development", "profileDir": "Default" },
     "heliumWork": { "app": "Helium", "titleSuffix": "Work", "profileDir": "Profile 1" },
-    "slack":      { "app": "Slack" },
-    "obsidian":   { "app": "Obsidian" },
   },
 
+  // A profile is a screen split by a layout, an anchor app in the first
+  // region and a cycle of apps in the second, switched by number keys.
+  //   layout      "halves" (left, right), "full", { split: "columns", ratio,
+  //               bottom } (left, right, and a bottom strip if set) or
+  //               { split: "rows", ratio } (top, bottom)
+  //   anchorSide  "right" (or "bottom") puts the anchor in the second region
+  //   also        other apps, each to a region, a list of them (one window
+  //               each), a screen's name for all of it, or a custom slot
+  //   screens     screens it needs; picked at load and on dock/undock
+  "profiles": {
+    "hardline": {
+      "screen": "external", "screens": ["external"],
+      "layout": { "split": "columns", "bottom": 0.25 },
+      "anchor": "Zed", "cycle": ["heliumDev", "Herdr"],
+      "also": { "Ghostty": "bottom", "heliumWork": "main", "Slack": "main" },
+    },
+
+    "cyberdeck": {
+      "screen": "external", "screens": ["external"], "layout": "halves",
+      "anchor": "Zed", "cycle": ["Herdr", "heliumDev", "Obsidian"],
+      "also": { "heliumWork": "main", "Slack": "main" },
+    },
+
+    "netrunner": {
+      "screen": "external", "screens": ["external"], "layout": "halves",
+      "anchor": "heliumDev", "cycle": ["Herdr", "Zed", "Obsidian"],
+      "also": { "heliumWork": "main", "Slack": "main" },
+    },
+
+    // Laptop alone. No `screens`, so it's the fallback without the monitor.
+    "offgrid": {
+      "screen": "main", "layout": "full",
+      "anchor": "Zed", "cycle": ["Zed", "Herdr", "heliumDev", "Obsidian"],
+      "also": { "heliumWork": "full", "Slack": "full" },
+    },
+  },
+
+  // The profile on first run; after that, the last one used with these screens.
+  "defaultProfile": "netrunner",
+
+  // Modifiers, then each key's command: the same ones the CLI takes.
   // Steer clear of alt+cmd: its arrows switch tabs in most browsers and
-  // terminals, and a global hotkey takes them first.
-  // ctrl+alt is VoiceOver's modifier, so these go dead while VoiceOver is on.
+  // terminals, and a global hotkey takes them first. ctrl+alt is VoiceOver's
+  // modifier, so these go dead while VoiceOver is on.
   "keys": {
-    "switcher": ["ctrl", "alt"],
-    "slotMove": ["ctrl", "alt", "shift"],
-    // On keys.switcher, both optional: the command prompt, and deep dive on
-    // and off. ctrl+alt+space is macOS's input source switch, so not that.
-    "prompt": "/",
-    "dive": "d",
-    // Also on keys.switcher: ICE and the HUD on and off. Each needs its block below.
-    "ice": "i",
-    "hud": "h",
-    // Also on keys.switcher: move the line between the anchor and the other
-    // slot left and right (kept per profile), and a sheet of every key.
-    "split": ["-", "="],
-    "help": "k",
-    "profile":  ["ctrl", "alt", "cmd"],
-    "maximize": "f",
-    // On keys.switcher: back to the app shown before, and undo the last key
-    // that moved windows (press again to redo).
-    "previous": "tab",
-    "undo": "z",
+    "ctrl+alt": {
+      "1-9": "switch", "left": "cycle -1", "right": "cycle", "f": "maximize",
+      // Back to the app shown before, and undo the last key that moved
+      // windows (press again to redo).
+      "tab": "previous", "z": "undo",
+      // ctrl+alt+space is macOS's input source switch, so not that.
+      "/": "prompt", "d": "dive", "i": "ice", "h": "hud",
+      // Move the line between the anchor and the cycle (kept per profile).
+      "-": "split left", "=": "split right", "k": "keys",
+    },
+    "ctrl+alt+cmd": { "l": "apply hardline", "k": "apply cyberdeck", "j": "apply netrunner", "h": "apply offgrid" },
+    // The focused window, from any app, to the profile's regions in order.
+    "ctrl+alt+shift": { "1-9": "move" },
   },
 
-  // Hold keys.switcher or keys.slotMove alone for `delay` seconds to see what
-  // each key does. Long enough not to pop up while picking a number.
-  "overlay": { "enabled": true, "delay": 1.0 },
-
-  // keys.slotMove+1..N sends the focused window, from any app, to a slot of
-  // the active profile: its `slots` list, else the slots `place` uses, in order.
-  // Hold a switcher number past `after` seconds and letting go returns to the
-  // app and window you were on. A quicker tap switches as usual.
-  "peek": { "after": 0.4 },
-
-  // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
-  "glitch": {},
-
-  // ICE holds every window Kuromado placed in its slot: one dragged or resized
-  // away snaps back. Off until keys.ice or `kuromado ice`.
-  "ice": {},
+  // What's on. A key bound to something that's off is an error.
+  //   ice         holds placed windows where they are; off until its key or `kuromado ice`
+  //   glitch      a brief glitch over the region on each switch (not under Reduce Motion)
+  //   peek        hold a number this many seconds to look; letting go goes back
+  //   overlay     hold the switch or move modifiers this long to see what each key does
+  //   slotMove    the move keys; dragToSlot drops a window dragged with them held
+  "features": { "ice": true, "glitch": true, "peek": 0.4, "overlay": 1.0, "slotMove": true, "dragToSlot": true },
 
   // A bar across a screen, windows kept clear of it. `items` (left) and
-  // `right` take built-ins (profile, app, apps, ice, dive, time, date,
-  // uptime), `text`, and `shell` commands; see the README.
+  // `right` take built-ins (profile, app, apps, ice, dive, volume, time, date,
+  // uptime, meeting), `text`, and `shell` commands; see the README.
   "hud": {
     "position": "bottom",
     "items": ["profile", "apps", "ice", "dive"],
@@ -100,102 +110,15 @@
     ],
   },
 
-  // Hold keys.slotMove while dragging a window to drop it in a slot; `drag:
-  // false` turns that off.
-  "slotMove": { "enabled": true },
-
-  // New windows of apps the profiles don't place go to a slot, once. Matches
-  // the app's name or bundle id, and `titleSuffix` if given. Name an app the
-  // way `apps` does: a rule's bundle id won't be caught clashing with a name.
+  // New windows of apps the profiles don't place go to a slot, once: a custom
+  // slot by that name, else the active profile's region, else the first
+  // profile's that has one. Matches the app's name or bundle id, and
+  // `titleSuffix` if given.
   "rules": [
-    { "app": "zoom.us", "slot": "mainMax" },
+    { "app": "zoom.us", "slot": "main" },
   ],
 
-  // key       rides on keys.profile unless the profile names its own `modifier`;
-  //           without one, the profile is applied by name (`apply`, the menu)
-  // switcher  anchor + anchorSlot pinned; `apps` cycle through otherSlot on
-  //           switcher+1..N; maximize puts the current one in fullSlot
-  // screens   screens this profile needs; picked at load and on dock/undock
-  // place     where each app goes on the profile's key. Earlier entries claim
-  //           their window first; useSwitcherWindow reuses the switcher's.
-  "profiles": {
-    "hardline": {
-      "key": "l",
-      "screens": ["external"],
-      "switcher": {
-        "anchor": "zed", "anchorSlot": "topLeft",
-        "otherSlot": "topRight", "fullSlot": "full",
-        "apps": ["heliumDev", "herdr"],
-      },
-      "slots": ["topLeft", "topRight", "bottomWide", "mainMax"],
-      "place": [
-        { "app": "heliumDev",  "slot": "topRight" },
-        { "app": "heliumWork", "slot": "mainMax" },
-        { "app": "herdr",      "slot": "topRight", "useSwitcherWindow": true },
-        { "app": "ghostty",    "slot": "bottomWide" },
-        { "app": "zed",        "slot": "topLeft" },
-        { "app": "slack",      "slot": "mainMax" },
-      ],
-    },
-
-    "cyberdeck": {
-      "key": "k",
-      "screens": ["external"],
-      "switcher": {
-        "anchor": "zed", "anchorSlot": "leftHalf",
-        "otherSlot": "rightHalf", "fullSlot": "full",
-        "apps": ["herdr", "heliumDev", "obsidian"],
-      },
-      "slots": ["leftHalf", "rightHalf", "mainMax"],
-      "place": [
-        { "app": "herdr",      "slot": "rightHalf" },
-        { "app": "heliumWork", "slot": "mainMax" },
-        { "app": "heliumDev",  "slot": "rightHalf", "useSwitcherWindow": true },
-        { "app": "obsidian",   "slot": "rightHalf", "useSwitcherWindow": true },
-        { "app": "zed",        "slot": "leftHalf" },
-        { "app": "slack",      "slot": "mainMax" },
-      ],
-    },
-
-    "netrunner": {
-      "key": "j",
-      "screens": ["external"],
-      "switcher": {
-        "anchor": "heliumDev", "anchorSlot": "leftHalf",
-        "otherSlot": "rightHalf", "fullSlot": "full",
-        "apps": ["herdr", "zed", "obsidian"],
-      },
-      "slots": ["leftHalf", "rightHalf", "mainMax"],
-      "place": [
-        { "app": "herdr",      "slot": "rightHalf" },
-        { "app": "heliumWork", "slot": "mainMax" },
-        { "app": "zed",        "slot": "rightHalf", "useSwitcherWindow": true },
-        { "app": "obsidian",   "slot": "rightHalf", "useSwitcherWindow": true },
-        { "app": "heliumDev",  "slot": "leftHalf" },
-        { "app": "slack",      "slot": "mainMax" },
-      ],
-    },
-
-    // Laptop alone. No `screens`, so it's the fallback without the monitor.
-    "offgrid": {
-      "key": "h",
-      "switcher": {
-        "anchor": "zed", "anchorSlot": "mainMax",
-        "otherSlot": "mainMax", "fullSlot": "mainMax",
-        "apps": ["zed", "herdr", "heliumDev", "obsidian"],
-      },
-      "slots": ["mainMax"],
-      "place": [
-        { "app": "zed",        "slot": "mainMax" },
-        { "app": "herdr",      "slot": "mainMax", "useSwitcherWindow": true },
-        { "app": "heliumDev",  "slot": "mainMax" },
-        { "app": "obsidian",   "slot": "mainMax", "useSwitcherWindow": true },
-        { "app": "heliumWork", "slot": "mainMax" },
-        { "app": "slack",      "slot": "mainMax" },
-      ],
-    },
-  },
-
-  // The profile on first run; after that, the last one used with these screens.
-  "defaultProfile": "netrunner",
+  // Custom regions, for what a layout doesn't cover: fractions (0..1) of a
+  // screen, top-left origin. `save` adds them here. Name one in `also` or a rule.
+  "slots": {},
 }

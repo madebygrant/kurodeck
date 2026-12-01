@@ -51,28 +51,7 @@ public struct AppEntry: Codable, Sendable, Equatable {
     public var key: String { app + "\0" + (titleSuffix ?? "") }
 }
 
-public struct Keys: Codable, Sendable {
-    public var switcher: [String]
-    public var slotMove: [String]?
-    public var profile: [String]?
-    public var maximize: String
-    // Both ride on `switcher`; unset means unbound.
-    public var previous: String?
-    public var undo: String?
-    // Also on `switcher`: the command prompt, and deep dive on and off.
-    public var prompt: String?
-    public var dive: String?
-    // Also on `switcher`: ICE and the HUD, on and off.
-    public var ice: String?
-    public var hud: String?
-    // Also on `switcher`: two keys that move the line between the anchor and
-    // the other slot, left (or up) and right (or down).
-    public var split: [String]?
-    // Also on `switcher`: a sheet of every key.
-    public var help: String?
-}
-
-public struct SwitcherBlock: Codable, Sendable {
+public struct SwitcherBlock: Sendable {
     public var anchor: String
     public var anchorSlot: String
     public var otherSlot: String
@@ -86,34 +65,22 @@ public struct SwitcherBlock: Codable, Sendable {
     }
 }
 
-public struct Placement: Codable, Sendable {
+public struct Placement: Sendable {
     public var app: String
     public var slot: String
     public var useSwitcherWindow: Bool?
 }
 
-public struct Profile: Codable, Sendable {
-    // Unset for a profile applied only by name, as `save` writes them.
-    public var key: String?
-    public var modifier: [String]?
+public struct Profile: Sendable {
     public var screens: [String]?
     public var switcher: SwitcherBlock
     public var slots: [String]?
     public var place: [Placement]?
-    // Slot to region name, set only by lowering a layout profile; the overlay
-    // and prompt show `left`, not `netrunner.left`. Never read from the file.
-    public var labels: [String: String]?
-
-    private enum CodingKeys: String, CodingKey { case key, modifier, screens, switcher, slots, place }
-
-    init(key: String?, modifier: [String]?, screens: [String]?, switcher: SwitcherBlock, slots: [String]?, place: [Placement]?) {
-        self.key = key
-        self.modifier = modifier
-        self.screens = screens
-        self.switcher = switcher
-        self.slots = slots
-        self.place = place
-    }
+    // Slot to region name; the overlay and prompt show `left`, not
+    // `netrunner.left`. Top-level slots have no entry.
+    public var labels: [String: String] = [:]
+    // As written, for `save` to copy.
+    var spec: ProfileSpec
 
     // Slot-move key order: `slots` if given, else the slots `place` uses in
     // order of first appearance, which is how someone reads the profile.
@@ -130,13 +97,13 @@ public protocol FeatureBlock {
     var enabled: Bool? { get }
 }
 
-public struct Feature: Codable, Sendable, FeatureBlock {
+public struct Feature: Sendable, FeatureBlock {
     public var enabled: Bool?
 }
 
-public struct SlotMoveBlock: Codable, Sendable, FeatureBlock {
+public struct SlotMoveBlock: Sendable, FeatureBlock {
     public var enabled: Bool?
-    // Hold keys.slotMove while dragging a window to drop it in a slot. On unless false.
+    // Dragging a window with the move keys' modifiers held drops it in a slot.
     public var drag: Bool?
 }
 
@@ -147,7 +114,7 @@ public struct Rule: Codable, Sendable {
     public var slot: String
 }
 
-public struct PeekBlock: Codable, Sendable, FeatureBlock {
+public struct PeekBlock: Sendable, FeatureBlock {
     public var enabled: Bool?
     // Seconds a switcher number must be held to count as a peek; a quicker
     // tap switches as usual.
@@ -257,7 +224,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     }
 }
 
-public struct OverlayBlock: Codable, Sendable, FeatureBlock {
+public struct OverlayBlock: Sendable, FeatureBlock {
     public var enabled: Bool?
     // Long enough not to pop up while picking a number.
     public var delay: Double?
@@ -267,25 +234,21 @@ public struct Config: Decodable, Sendable {
     public var screens: [String: String]
     public var screenInsets: [String: Insets]?
     public var gap: Double?
+    // Custom slots, beside the ones each profile's layout makes.
     public var slots: [String: Slot]
     public var apps: [String: AppEntry]
-    // The older keys block, kept only to validate it; `keyBindings` is what binds.
-    public var keys: Keys?
     public var keyBindings: [KeyBinding] = []
     public var profiles: [String: Profile]
     public var defaultProfile: String
     public var launchAtLoad: Bool?
-    public var slotMove: SlotMoveBlock?
     public var rules: [Rule]?
-    public var peek: PeekBlock?
-    // A brief glitch over the slot on each switch. Skipped under Reduce Motion.
-    public var glitch: Feature?
-    // Holds placed windows in their slots; toggled by keys.ice or `kuromado ice`.
-    public var ice: Feature?
     public var hud: HudBlock?
+    // From `features`: off is no block.
+    public var slotMove: SlotMoveBlock?
+    public var peek: PeekBlock?
+    public var glitch: Feature?
+    public var ice: Feature?
     public var overlay: OverlayBlock?
-    // The features block turned these on, so messages name it.
-    var usesFeatures = false
 
     public func isOn(_ feature: (some FeatureBlock)?) -> Bool {
         feature.map { $0.enabled != false } ?? false
@@ -293,56 +256,47 @@ public struct Config: Decodable, Sendable {
 
     public var dragsToSlots: Bool { isOn(slotMove) && moveModifiers != nil && slotMove?.drag != false }
 
-    // Layout profiles lower into slots and apps of their own, so a config of
-    // only those needs neither block.
+    static let oldShapeError = ConfigError("this config is in the old shape (switcher blocks, keys.switcher or top-level feature blocks); see the README's Configure section for the new one")
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        try Self.rejectOldShape(decoder)
         screens = try c.decode([String: String].self, forKey: .screens)
         screenInsets = try c.decodeIfPresent([String: Insets].self, forKey: .screenInsets)
         gap = try c.decodeIfPresent(Double.self, forKey: .gap)
         slots = try c.decodeIfPresent([String: Slot].self, forKey: .slots) ?? [:]
         apps = try c.decodeIfPresent([String: AppEntry].self, forKey: .apps) ?? [:]
-        let keySource = try c.decode(KeysSource.self, forKey: .keys)
+        let keyMap = try c.decodeIfPresent([String: [String: String]].self, forKey: .keys) ?? [:]
         defaultProfile = try c.decode(String.self, forKey: .defaultProfile)
         launchAtLoad = try c.decodeIfPresent(Bool.self, forKey: .launchAtLoad)
-        slotMove = try c.decodeIfPresent(SlotMoveBlock.self, forKey: .slotMove)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules)
-        peek = try c.decodeIfPresent(PeekBlock.self, forKey: .peek)
-        glitch = try c.decodeIfPresent(Feature.self, forKey: .glitch)
-        ice = try c.decodeIfPresent(Feature.self, forKey: .ice)
         hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
-        overlay = try c.decodeIfPresent(OverlayBlock.self, forKey: .overlay)
         profiles = [:]
-        if let f = try c.decodeIfPresent(FeaturesSpec.self, forKey: .features) {
-            let both = ["slotMove": slotMove != nil, "peek": peek != nil, "glitch": glitch != nil,
-                        "ice": ice != nil, "overlay": overlay != nil].filter(\.value).keys.sorted()
-            if let block = both.first {
-                throw ConfigError(f.given.contains(block)
-                    ? "\(block) is set both in features and as its own block; keep the one in features"
-                    : "\(block) is its own block, but features is present; move it into features")
+        if let f = try c.decodeIfPresent(FeaturesSpec.self, forKey: .features) { try lower(f) }
+        for (name, spec) in try c.decode([String: ProfileSpec].self, forKey: .profiles).sorted(by: { $0.key < $1.key }) {
+            try lower(name, spec)
+        }
+        keyBindings = try boundOnlyIfOn(Self.bindings(from: keyMap))
+    }
+
+    // Told apart by what only the old shape had, before anything else can
+    // fail on it with a less useful message.
+    private static func rejectOldShape(_ decoder: Decoder) throws {
+        let top = try decoder.container(keyedBy: AnyKey.self)
+        let names = Set(top.allKeys.map(\.stringValue))
+        if !names.isDisjoint(with: ["slotMove", "peek", "glitch", "ice", "overlay"]) { throw oldShapeError }
+        func has(_ block: String, _ inner: String) throws -> Bool {
+            guard names.contains(block), let c = try? top.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey(stringValue: block)) else { return false }
+            if block == "keys" { return c.allKeys.contains { $0.stringValue == inner } }
+            return c.allKeys.contains { p in
+                ((try? c.nestedContainer(keyedBy: AnyKey.self, forKey: p))?.allKeys ?? []).contains { $0.stringValue == inner }
             }
-            usesFeatures = true
-            try lower(f)
         }
-        for (name, source) in try c.decode([String: ProfileSource].self, forKey: .profiles).sorted(by: { $0.key < $1.key }) {
-            switch source {
-            case let .old(p): profiles[name] = p
-            case let .new(spec): try lower(name, spec)
-            }
-        }
-        switch keySource {
-        case let .old(k):
-            keys = k
-            keyBindings = bindings(from: k)
-        case let .map(m):
-            keys = nil
-            keyBindings = try boundOnlyIfOn(Self.bindings(from: m))
-        }
+        if try has("keys", "switcher") || has("profiles", "switcher") { throw oldShapeError }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad
-        case slotMove, rules, peek, glitch, ice, hud, overlay, features
+        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad, rules, hud, features
     }
 
     public static func decode(_ data: Data) throws -> Config {
@@ -385,15 +339,6 @@ public struct Config: Decodable, Sendable {
         if let current, fitting.contains(current) { return current }
         if fitting.contains(defaultProfile) { return defaultProfile }
         return fitting.sorted().first ?? defaultProfile
-    }
-
-    // Widest switcher list across profiles: that many number keys get bound.
-    public var maxSwitcherApps: Int {
-        profiles.values.map(\.switcher.apps.count).max() ?? 0
-    }
-
-    public var maxSlotMoveKeys: Int {
-        profiles.values.map(\.slotOrder.count).max() ?? 0
     }
 }
 

@@ -3,16 +3,15 @@ import Foundation
 
 // `save`: where the windows are now, written to the config as a profile.
 extension Engine {
-    // The config apps' on-screen windows, each in the slot it sits in or a new
-    // one made to fit. A new profile takes the active one's switcher and has no
-    // key; an existing one keeps everything but its `place`.
+    // A new profile takes the active one's layout, anchor and cycle; an
+    // existing one keeps its own. Either way `also` becomes the other apps'
+    // windows, each in the region or custom slot it sits in, or a new slot.
     func save(_ name: String) throws -> String {
         guard let text = platform.readConfig() else { throw CommandError("couldn't read the config file") }
-        let active = profile.flatMap { config.profiles[$0] }
-        guard let base = config.profiles[name] ?? active else { throw CommandError("no profile to take a switcher from") }
-        // A layout profile has no `place` to replace, and writing one into it
-        // is an unknown key.
-        if config.profiles[name]?.labels != nil { throw CommandError("save can't write over a layout profile yet") }
+        let existed = config.profiles[name] != nil
+        guard let baseName = existed ? name : profile, let base = config.profiles[baseName] else {
+            throw CommandError("no profile to take a layout from")
+        }
 
         var used: Set<WinID> = []
         var candidates: [(ref: String, win: WindowInfo)] = []
@@ -28,20 +27,48 @@ extension Engine {
             }
         }
         let onScreen = platform.onScreenFrames(Set(candidates.map(\.win.ref)))
-        // The active profile's slots win a tie with lookalikes.
-        let preferred = Set((active?.slotOrder ?? []) + [active?.switcher.anchorSlot, active?.switcher.otherSlot].compactMap { $0 })
-        let slotNames = config.slots.keys.sorted { (preferred.contains($0) ? 0 : 1, $0) < (preferred.contains($1) ? 0 : 1, $1) }
-        let slotFrames = slotNames.map { ($0, frame(ofSlot: $0)) }
+        guard candidates.contains(where: { onScreen[$0.win.ref] != nil }) else {
+            throw CommandError("none of the config's apps has a window on screen")
+        }
+        // The layout places one window each of these itself, in its own
+        // regions; their other windows go in `also` like anyone's.
+        let owned = Set([base.switcher.anchor] + base.switcher.apps)
+        let layoutFrames = [base.switcher.anchorSlot, base.switcher.otherSlot, base.switcher.fullSlot].map(frame(ofSlot:))
+        // Per owned app, the window in the layout's regions, else its first.
+        func inLayout(_ win: WinID) -> Bool { onScreen[win].map { f in layoutFrames.contains { inSlot(f, $0) } } ?? false }
+        var layoutsOwn: [String: WinID] = [:]
+        for (ref, w) in candidates where owned.contains(ref) {
+            if let kept = layoutsOwn[ref], inLayout(kept) || !inLayout(w.ref) { continue }
+            layoutsOwn[ref] = w.ref
+        }
+        // A region on a screen that isn't connected sits on the first screen
+        // instead, where it would tie with that screen's real regions.
+        func connected(_ slot: String) -> Bool {
+            guard let s = config.slots[slot], let spec = config.screens[s.screen] else { return true }
+            return platform.screens.contains { $0.name.contains(spec) }
+        }
 
-        var place: [(app: String, slot: String)] = []
+        // On a tie (full and the screen's own region share a frame), the
+        // regions the profile already uses win, then the base's over custom slots.
+        let lowered = Set(config.profiles.values.flatMap(\.labels.keys))
+        let rank = { (slot: String) in (base.slotOrder.firstIndex(of: slot) ?? .max, slot) }
+        let targets = base.labels.filter { connected($0.key) }.sorted { rank($0.key) < rank($1.key) }
+            .map { (name: $0.value, frame: frame(ofSlot: $0.key)) }
+            + config.slots.keys.filter { !lowered.contains($0) && connected($0) }.sorted().map { (name: $0, frame: frame(ofSlot: $0)) }
+
+        var also: [(app: String, regions: [String])] = []
         var newSlots: [(name: String, slot: Slot)] = []
+        func add(_ ref: String, _ region: String) {
+            if let i = also.firstIndex(where: { $0.app == ref }) { also[i].regions.append(region) } else { also.append((ref, [region])) }
+        }
         for (ref, w) in candidates {
             guard let f = onScreen[w.ref] else { continue }
+            if layoutsOwn[ref] == w.ref { continue }
             let score = { (s: CGRect) in abs(f.minX - s.minX) + abs(f.minY - s.minY) + abs(f.width - s.width) + abs(f.height - s.height) }
-            if let hit = slotFrames.filter({ inSlot(f, $0.1) }).min(by: { score($0.1) < score($1.1) }) {
-                place.append((ref, hit.0))
+            if let hit = targets.filter({ inSlot(f, $0.frame) }).min(by: { score($0.frame) < score($1.frame) }) {
+                add(ref, hit.name)
             } else if let made = newSlots.first(where: { inSlot(f, config.frame(of: $0.slot, screens: platform.screens)) }) {
-                place.append((ref, made.name))
+                add(ref, made.name)
             } else if let slot = slot(fitting: f) {
                 let stem = name + ref.prefix(1).uppercased() + String(ref.dropFirst())
                 var slotName = stem
@@ -51,27 +78,36 @@ extension Engine {
                     n += 1
                 }
                 newSlots.append((slotName, slot))
-                place.append((ref, slotName))
+                add(ref, slotName)
             }
         }
-        guard !place.isEmpty else { throw CommandError("none of the config's apps has a window on screen") }
+
+        // Over an existing profile, apps with nothing on screen (hidden, on
+        // another Space, quit) keep their entries rather than drop out.
+        if existed {
+            let seen = Set(candidates.filter { onScreen[$0.win.ref] != nil }.map { $0.ref.lowercased() })
+            for (ref, regions) in (base.spec.also ?? [:]).sorted(by: { $0.key < $1.key })
+            where !seen.contains(ref.lowercased()) && !also.contains(where: { $0.app.lowercased() == ref.lowercased() }) {
+                also.append((ref, regions.list))
+            }
+        }
 
         var out = text
+        if !newSlots.isEmpty, (try? ConfigText.set(out, ["slots", "_"], to: "{}")) == nil {
+            out = try ConfigText.set(out, ["slots"], to: "{}")
+        }
         for (slotName, slot) in newSlots {
             out = try ConfigText.set(out, ["slots", slotName], to: Self.json(slot))
         }
-        // Switcher apps keep reusing the switcher's window, as the profile had them.
-        let reuse = Set((base.place ?? []).filter { $0.useSwitcherWindow == true }.map(\.app))
-        let placeJSON = "[\n" + place.map {
-            let flag = reuse.contains($0.app) ? ", \"useSwitcherWindow\": true" : ""
-            return "  { \"app\": \(ConfigText.quoted($0.app)), \"slot\": \(ConfigText.quoted($0.slot))\(flag) },\n"
-        }
-            .joined() + "]"
-        let existed = config.profiles[name] != nil
+        let alsoJSON = "{ " + also.map { a in
+            let regions = a.regions.count == 1 ? ConfigText.quoted(a.regions[0])
+                : "[" + a.regions.map(ConfigText.quoted).joined(separator: ", ") + "]"
+            return "\(ConfigText.quoted(a.app)): \(regions)"
+        }.joined(separator: ", ") + " }"
         if existed {
-            out = try ConfigText.set(out, ["profiles", name, "place"], to: placeJSON)
+            out = try ConfigText.set(out, ["profiles", name, "also"], to: alsoJSON)
         } else {
-            out = try ConfigText.set(out, ["profiles", name], to: Self.json(newProfile: base, place: placeJSON))
+            out = try ConfigText.set(out, ["profiles", name], to: Self.json(newProfile: base.spec, also: alsoJSON))
         }
         do {
             _ = try Config.decode(Data(out.utf8))
@@ -83,10 +119,10 @@ extension Engine {
         if !existed, let from = profile, case let shift = splitShift(from), shift != 0 {
             storeSplit(shift, for: name)
         }
+        let count = also.reduce(0) { $0 + $1.regions.count }
         let made = newSlots.isEmpty ? "" : ", \(newSlots.count) new slot\(newSlots.count == 1 ? "" : "s")"
-        let bind = config.keys == nil ? "bind \"apply \(name)\" in keys" : "add a key to bind it"
-        let how = existed ? "" : "; `apply \(name)` or \(bind)"
-        return "Saved \(name): \(place.count) window\(place.count == 1 ? "" : "s")\(made)\(how)"
+        let how = existed ? "" : "; `apply \(name)` or bind \"apply \(name)\" in keys"
+        return "Saved \(name): \(count) other window\(count == 1 ? "" : "s")\(made)\(how)"
     }
 
     // The slot whose frame is `f`, on the screen holding most of it.
@@ -120,21 +156,22 @@ extension Engine {
         return "{ " + parts.joined(separator: ", ") + " }"
     }
 
-    private static func json(newProfile p: Profile, place: String) -> String {
-        let sw = p.switcher
-        var lines: [String] = []
-        if let screens = p.screens, !screens.isEmpty {
-            lines.append("\"screens\": [" + screens.map(ConfigText.quoted).joined(separator: ", ") + "],")
+    private static func json(newProfile p: ProfileSpec, also: String) -> String {
+        func list(_ l: [String]) -> String { "[" + l.map(ConfigText.quoted).joined(separator: ", ") + "]" }
+        let layout: String
+        switch p.layout {
+        case let .preset(name): layout = ConfigText.quoted(name)
+        case let .split(kind, ratio, bottom):
+            layout = "{ \"split\": \(ConfigText.quoted(kind))" + (ratio.map { ", \"ratio\": \(number($0))" } ?? "")
+                + (bottom.map { ", \"bottom\": \(number($0))" } ?? "") + " }"
         }
-        var switcher = [
-            "\"anchor\": \(ConfigText.quoted(sw.anchor)), \"anchorSlot\": \(ConfigText.quoted(sw.anchorSlot)),",
-            "\"otherSlot\": \(ConfigText.quoted(sw.otherSlot)), \"fullSlot\": \(ConfigText.quoted(sw.fullSlot)),",
-            "\"apps\": [" + sw.apps.map(ConfigText.quoted).joined(separator: ", ") + "],",
-        ]
-        if let start = sw.start { switcher.append("\"start\": \(ConfigText.quoted(start)),") }
-        lines.append("\"switcher\": {\n" + switcher.map { "  " + $0 }.joined(separator: "\n") + "\n},")
-        lines.append("\"place\": " + place + ",")
-        let body = lines.joined(separator: "\n").split(separator: "\n", omittingEmptySubsequences: false).map { "  " + $0 }
-        return "{\n" + body.joined(separator: "\n") + "\n}"
+        var lines = ["\"screen\": \(ConfigText.quoted(p.screen)), \"layout\": \(layout),",
+                     "\"anchor\": \(ConfigText.quoted(p.anchor)),"]
+        if let side = p.anchorSide { lines.append("\"anchorSide\": \(ConfigText.quoted(side)),") }
+        if let cycle = p.cycle, !cycle.isEmpty { lines.append("\"cycle\": \(list(cycle)),") }
+        if let start = p.start { lines.append("\"start\": \(ConfigText.quoted(start)),") }
+        if let screens = p.screens, !screens.isEmpty { lines.append("\"screens\": \(list(screens)),") }
+        lines.append("\"also\": \(also),")
+        return "{\n" + lines.map { "  " + $0 }.joined(separator: "\n") + "\n}"
     }
 }

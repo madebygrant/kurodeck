@@ -55,7 +55,7 @@ final class Rules {
     // Again shortly after: many apps restore their last frame just after the
     // window appears, over the top of ours.
     private func place(_ ref: WinID, _ slot: String) {
-        let frame = engine.frame(ofSlot: slot)
+        let frame = engine.frame(ofSlot: engine.slot(forRegion: slot))
         engine.place(ref, in: frame)
         engine.scheduler.after(0.4) { [weak self] in
             guard let self, let now = engine.platform.window(ref)?.frame, now != frame else { return }

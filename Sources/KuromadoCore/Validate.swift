@@ -1,18 +1,16 @@
 extension Config {
     // Checked at load, or a typo surfaces on a keypress halfway through a profile switch.
     public func validate() throws {
-        if let keys { try validateOldKeys(keys) }
         if let hud { try validateHud(hud) }
         // A peek of 0 counts every release as a peek, undoing every switch.
         if let after = peek?.after, !(after > 0 && after.isFinite) {
-            throw ConfigError("\(usesFeatures ? "features.peek" : "peek.after") should be more than 0 seconds\(usesFeatures ? ", or false" : "")")
+            throw ConfigError("features.peek should be more than 0 seconds, or false")
         }
         if let delay = overlay?.delay, !(delay >= 0 && delay.isFinite) {
-            throw ConfigError("\(usesFeatures ? "features.overlay" : "overlay.delay") can't be negative")
+            throw ConfigError("features.overlay can't be negative")
         }
         if isOn(slotMove) && moveModifiers == nil {
-            let on = usesFeatures ? "features.slotMove" : "slotMove"
-            throw ConfigError(keys == nil ? "\(on) is on but no key is bound to move" : "\(on) is on but keys.slotMove is missing")
+            throw ConfigError("features.slotMove is on but no key is bound to move")
         }
         try checkCommandNames()
 
@@ -35,65 +33,20 @@ extension Config {
             }
         }
 
+        // Lowering already checked names and slots; these limits are the keys'.
         for (name, p) in profiles.sorted(by: { $0.key < $1.key }) {
-            let at = "profile '\(name)'"
-            if keys == nil, p.key != nil || p.modifier != nil {
-                throw ConfigError("\(at) has a \(p.key != nil ? "key" : "modifier"); bind it in keys instead, as \"apply \(name)\"")
-            }
-            if let k = p.key, let keys {
-                try key(k, "\(at) key")
-                guard let mods = p.modifier ?? keys.profile else {
-                    throw ConfigError("\(at) has no modifier and keys.profile is missing")
-                }
-                _ = try nonEmptyModifiers(mods, "\(at) modifier")
-            }
-
-            let sw = p.switcher
-            try app(sw.anchor, "\(at) switcher.anchor")
-            try slot(sw.anchorSlot, "\(at) switcher.anchorSlot")
-            try slot(sw.otherSlot, "\(at) switcher.otherSlot")
-            try slot(sw.fullSlot, "\(at) switcher.fullSlot")
-            for ref in sw.apps { try app(ref, "\(at) switcher.apps") }
-            if sw.apps.count > 9 {
-                throw ConfigError("\(at) switcher.apps has \(sw.apps.count) apps; number keys stop at 9")
-            }
-            if let start = sw.start, !sw.apps.contains(start) {
-                throw ConfigError("\(at) starts on '\(start)', which is not in its switcher apps")
-            }
-            for item in p.place ?? [] {
-                try app(item.app, "\(at) place")
-                try slot(item.slot, "\(at) place")
-            }
-            for s in p.slots ?? [] { try slot(s, "\(at) slots") }
-            if let list = p.slots, let dup = list.first(where: { s in list.filter { $0 == s }.count > 1 }) {
-                throw ConfigError("\(at) slots lists '\(dup)' twice")
+            let at = "profiles.\(name)"
+            if p.switcher.apps.count > 9 {
+                throw ConfigError("\(at).cycle has \(p.switcher.apps.count) apps; number keys stop at 9")
             }
             if isOn(slotMove) && p.slotOrder.count > 9 {
-                throw ConfigError("\(at) has \(p.slotOrder.count) slots for slot move; number keys stop at 9")
+                throw ConfigError("\(at) has \(p.slotOrder.count) regions for slot move; number keys stop at 9")
             }
             for ref in p.screens ?? [] where screens[ref] == nil {
-                throw ConfigError("\(at) screens names unknown screen '\(ref)'")
+                throw ConfigError("\(at).screens names unknown screen '\(ref)'")
             }
         }
         try checkCollisions()
-    }
-
-    // The older keys block's own fields, checked before they're bound.
-    private func validateOldKeys(_ keys: Keys) throws {
-        _ = try nonEmptyModifiers(keys.switcher, "keys.switcher")
-        try key(keys.maximize, "keys.maximize")
-        for (k, field) in [(keys.previous, "previous"), (keys.undo, "undo"), (keys.prompt, "prompt"), (keys.dive, "dive"),
-                           (keys.ice, "ice"), (keys.hud, "hud"), (keys.help, "help")] {
-            if let k { try key(k, "keys.\(field)") }
-        }
-        if let split = keys.split {
-            guard split.count == 2, split[0].lowercased() != split[1].lowercased() else {
-                throw ConfigError("keys.split needs two different keys: left (or up), then right (or down)")
-            }
-            for k in split { try key(k, "keys.split") }
-        }
-        if let mods = keys.profile { _ = try nonEmptyModifiers(mods, "keys.profile") }
-        if let mods = keys.slotMove { _ = try nonEmptyModifiers(mods, "keys.slotMove") }
     }
 
     // A key whose command names a profile, app or slot that doesn't exist
@@ -102,7 +55,7 @@ extension Config {
         let appNames = Set(profiles.values.flatMap(\.switcher.apps).flatMap { ref in
             [ref, prettyName(ref), apps[ref]?.app ?? ref].map { $0.lowercased() }
         })
-        let slotNames = Set(profiles.values.flatMap { p in p.slotOrder.map { (p.labels?[$0] ?? $0).lowercased() } })
+        let slotNames = Set(profiles.values.flatMap { p in p.slotOrder.map { (p.labels[$0] ?? $0).lowercased() } })
         for b in keyBindings {
             switch b.command {
             case let .apply(name) where profiles[name] == nil:
@@ -168,25 +121,9 @@ extension Config {
         }
     }
 
-    private func app(_ ref: String, _ field: String) throws {
-        guard apps[ref] != nil else { throw ConfigError("\(field) names unknown app '\(ref)'") }
-    }
-
+    // A rule's slot is a region, taken from whichever profile is on, or a custom slot.
     private func slot(_ ref: String, _ field: String) throws {
-        guard slots[ref] != nil else { throw ConfigError("\(field) names unknown slot '\(ref)'") }
-    }
-
-    private func key(_ name: String, _ field: String) throws {
-        guard KeyNames.code(name) != nil else { throw ConfigError("\(field) '\(name)' is not a key Kuromado knows") }
-    }
-
-    // An empty list would bind the bare key and take over typing.
-    private func nonEmptyModifiers(_ names: [String], _ field: String) throws -> Set<Modifier> {
-        let set: Set<Modifier>
-        do { set = try KeyNames.modifiers(names) } catch let e as ConfigError {
-            throw ConfigError("\(field): \(e.description)")
-        }
-        guard !set.isEmpty else { throw ConfigError("\(field) needs at least one modifier") }
-        return set
+        let regions = Set(profiles.values.flatMap(\.labels.values))
+        guard slots[ref] != nil || regions.contains(ref) else { throw ConfigError("\(field) names unknown slot '\(ref)'") }
     }
 }

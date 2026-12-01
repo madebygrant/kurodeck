@@ -3,29 +3,16 @@ import Foundation
 import Testing
 @testable import KuromadoCore
 
-// The scene's profiles in the layout shape. desk and offgrid say what the old
-// ones do; twin places the anchor too, which the old one didn't.
-let layoutProfiles = #"""
-  "profiles": {
-    "desk": {
-      "key": "j", "screens": ["external"], "screen": "external", "layout": "halves",
-      "anchor": "zed", "cycle": ["dev", "herdr"], "also": { "work": "full" },
-    },
-    "twin": {
-      "key": "t", "screens": ["external"], "screen": "external", "layout": "halves",
-      "anchor": "zed", "also": { "ghostty": ["left", "right"] },
-    },
-    "offgrid": { "key": "h", "screen": "main", "layout": "full", "anchor": "zed", "cycle": ["zed"] },
-  },
-"""#
-
 @MainActor
 struct LayoutProfileTests {
-    private func layoutScene(_ profiles: String = layoutProfiles) -> Scene {
+    private func layoutScene(_ profiles: String? = nil) -> Scene {
         var s = Scene()
+        guard let profiles else { return s }
         let start = sceneJSON.range(of: "  \"profiles\": {")!.lowerBound
         let end = sceneJSON.range(of: "  \"defaultProfile\"")!.lowerBound
         s.edits = [(String(sceneJSON[start..<end]), profiles + "\n")]
+        // Keys for profiles a test replaces would name ones that aren't there.
+        s.edits.append((#""ctrl+alt+cmd": { "j": "apply desk", "t": "apply twin", "h": "apply offgrid" },"#, ""))
         return s
     }
 
@@ -34,17 +21,13 @@ struct LayoutProfileTests {
          s.platform.addWindow("Helium", title: "y - Work"), s.platform.addWindow("Herdr")]
     }
 
-    @Test func aLayoutProfilePlacesWhatTheOldOneDid() throws {
-        var frames: [[CGRect]] = []
-        for s in [Scene(), layoutScene()] {
-            let wins = addWindows(s)
-            let engine = try s.start()
-            _ = try engine.run(.apply("desk"))
-            s.clock.advance(2)
-            frames.append(wins.map(s.platform.frame))
-        }
-        #expect(frames[0] == frames[1])
-        #expect(frames[1] == [left, right, full, right])
+    @Test func aLayoutProfilePlacesAnchorCycleAndAlso() throws {
+        let s = layoutScene()
+        let wins = addWindows(s)
+        let engine = try s.start()
+        _ = try engine.run(.apply("desk"))
+        s.clock.advance(2)
+        #expect(wins.map(s.platform.frame) == [left, right, full, right])
     }
 
     @Test func theSwitcherAndMaximizeUseTheLayoutsRegions() throws {
@@ -78,7 +61,7 @@ struct LayoutProfileTests {
 
     @Test func columnsWithABottomStrip() throws {
         let s = layoutScene(#"""
-          "profiles": { "desk": { "key": "j", "screen": "external", "layout": { "split": "columns", "ratio": 0.6, "bottom": 0.25 },
+          "profiles": { "desk": { "screen": "external", "layout": { "split": "columns", "ratio": 0.6, "bottom": 0.25 },
                                   "anchor": "zed", "cycle": ["Obsidian"], "also": { "Ghostty": "bottom" } } },
         """#)
         let c = try s.config()
@@ -93,30 +76,17 @@ struct LayoutProfileTests {
 
     @Test func anchorSideRightSwapsTheRegions() throws {
         let s = layoutScene(#"""
-          "profiles": { "desk": { "key": "j", "screen": "external", "layout": "halves", "anchorSide": "right", "anchor": "zed" } },
+          "profiles": { "desk": { "screen": "external", "layout": "halves", "anchorSide": "right", "anchor": "zed" } },
         """#)
         #expect(try s.config().profiles["desk"]?.switcher.anchorSlot == "desk.right")
-    }
-
-    @Test func oldAndLayoutProfilesLoadTogether() throws {
-        var s = layoutScene(#"""
-          "profiles": {
-            "desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "zed" },
-            "offgrid": { "key": "h", "switcher": { "anchor": "zed", "anchorSlot": "max", "otherSlot": "max", "fullSlot": "max", "apps": [] } },
-          },
-        """#)
-        s.edits.append(("\"defaultProfile\": \"desk\"", "\"defaultProfile\": \"offgrid\""))
-        let c = try s.config()
-        #expect(c.profiles["offgrid"]?.labels == nil)
-        #expect(c.profiles["desk"]?.labels?["desk.left"] == "left")
     }
 
     @Test func reviewEdgeCases() throws {
         // bottom: 0 is no strip, and rows anchor top or bottom.
         let a = layoutScene(#"""
           "profiles": {
-            "desk": { "key": "j", "screen": "external", "layout": { "split": "columns", "bottom": 0 }, "anchor": "zed" },
-            "stack": { "key": "t", "screen": "external", "layout": { "split": "rows" }, "anchorSide": "bottom", "anchor": "zed" },
+            "desk": { "screen": "external", "layout": { "split": "columns", "bottom": 0 }, "anchor": "zed" },
+            "stack": { "screen": "external", "layout": { "split": "rows" }, "anchorSide": "bottom", "anchor": "zed" },
           },
         """#)
         let c = try a.config()
@@ -124,7 +94,7 @@ struct LayoutProfileTests {
         #expect(c.profiles["stack"]?.switcher.anchorSlot == "stack.bottom")
         // An app named in a different case is the entry; a far-off name is a new app.
         let b = layoutScene(#"""
-          "profiles": { "desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "Zed", "cycle": ["HERDR", "Obsidian"] } },
+          "profiles": { "desk": { "screen": "external", "layout": "halves", "anchor": "Zed", "cycle": ["HERDR", "Obsidian"] } },
         """#)
         let d = try b.config()
         #expect(d.profiles["desk"]?.switcher.anchor == "zed")
@@ -132,45 +102,54 @@ struct LayoutProfileTests {
     }
 
     @Test func aCustomSlotCantBeShadowed() throws {
-        var s = layoutScene()
-        s.edits.append((#""full":  { "screen": "external" },"#, #""full":  { "screen": "external" }, "desk.left": { "screen": "external", "w": 0.6 },"#))
-        #expect(throws: ConfigError("slots.desk.left clashes with profiles.desk's 'left' region; rename the slot")) { try s.config() }
+        for name in ["desk.left", "left"] {
+            var s = layoutScene()
+            s.extra = "\"slots\": { \"\(name)\": { \"screen\": \"external\", \"w\": 0.6 } },"
+            #expect(throws: ConfigError("slots.\(name) clashes with profiles.desk's 'left' region; rename the slot")) { try s.config() }
+        }
     }
 
-    @Test func saveWorksBesideALayoutProfile() throws {
+    @Test func alsoTakesACustomSlot() throws {
+        var s = layoutScene()
+        s.extra = #""slots": { "corner": { "screen": "external", "x": 0.75, "w": 0.25, "h": 0.25 } },"#
+        s.edits.append((#""also": { "work": "full" }"#, #""also": { "work": "corner" }"#))
+        let c = try s.config()
+        #expect(c.profiles["desk"]?.slotOrder == ["desk.left", "desk.right", "corner"])
+        #expect(c.frame(ofSlot: "corner", screens: s.platform.screens) == CGRect(x: 1500, y: 0, width: 500, height: 250))
+    }
+
+    @Test func saveWritesTheNewShape() throws {
         let s = layoutScene()
-        _ = addWindows(s)
+        let wins = addWindows(s)
         s.platform.configText = s.json()
         let engine = try s.start()
         s.clock.advance(2)
-        #expect(try engine.run(.save("research")).hasPrefix("Saved research"))
-        #expect(throws: CommandError.self) { try engine.run(.save("desk")) }
-    }
-
-    @Test func labelsComeOnlyFromLayouts() throws {
-        var s = Scene()
-        s.edits = [(#""key": "h","#, #""key": "h", "labels": { "max": "sneaky" },"#)]
-        #expect(try s.config().profiles["offgrid"]?.labels == nil)
+        s.platform.setFrameDirectly(wins[2], left)
+        #expect(try engine.run(.save("research")) == "Saved research: 1 other window; `apply research` or bind \"apply research\" in keys")
+        let saved = try Config.decode(Data(s.platform.configText!.utf8)).profiles["research"]
+        #expect(saved?.switcher.anchorSlot == "research.left")
+        #expect(saved?.place?.last?.slot == "research.left")
+        // Over an existing profile, only `also` changes.
+        #expect(try engine.run(.save("desk")) == "Saved desk: 1 other window")
+        #expect(s.platform.configText!.contains(#""also": { "work": "left" }"#))
     }
 
     @Test(arguments: [
-        (#""desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "zed", "cycle": ["hedr"] }"#,
+        (#""desk": { "screen": "external", "layout": "halves", "anchor": "zed", "cycle": ["hedr"] }"#,
          "profiles.desk.cycle[0]: 'hedr' isn't in apps; did you mean 'herdr'? Add it to apps to use it as is"),
-        (#""desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "zed", "switcher": {} }"#,
-         "profiles.desk has a switcher block and layout keys (anchor, layout, screen); use one or the other"),
-        (#""desk": { "key": "j", "screen": "external", "layout": { "split": "rows" }, "anchorSide": "left", "anchor": "zed" }"#,
+        (#""desk": { "screen": "external", "layout": { "split": "rows" }, "anchorSide": "left", "anchor": "zed" }"#,
          "profiles.desk.anchorSide 'left' should be top or bottom"),
-        (#""desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "zed", "also": { "work": "middle" } }"#,
+        (#""desk": { "screen": "external", "layout": "halves", "anchor": "zed", "also": { "work": "middle" } }"#,
          "profiles.desk.also.work: no region 'middle'; there's left, right, full, external, main"),
-        (#""desk": { "key": "j", "screen": "nope", "layout": "halves", "anchor": "zed" }"#,
+        (#""desk": { "screen": "nope", "layout": "halves", "anchor": "zed" }"#,
          "profiles.desk.screen names unknown screen 'nope'; there's external, main"),
-        (#""desk": { "key": "j", "screen": "external", "layout": "thirds", "anchor": "zed" }"#,
+        (#""desk": { "screen": "external", "layout": "thirds", "anchor": "zed" }"#,
          "profiles.desk.layout 'thirds' isn't a layout; there's halves, full, or { split: \"columns\" }"),
-        (#""desk": { "key": "j", "screen": "external", "layout": { "split": "columns", "ratio": 1.5 }, "anchor": "zed" }"#,
+        (#""desk": { "screen": "external", "layout": { "split": "columns", "ratio": 1.5 }, "anchor": "zed" }"#,
          "profiles.desk.layout.ratio = 1.5 should be between 0 and 1"),
-        (#""desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "zed", "cylce": [] }"#,
+        (#""desk": { "screen": "external", "layout": "halves", "anchor": "zed", "cylce": [] }"#,
          "profiles.desk has an unknown key `cylce`"),
-        (#""desk": { "key": "j", "screen": "external", "layout": "halves", "anchor": "zed", "cycle": ["dev"], "start": "herdr" }"#,
+        (#""desk": { "screen": "external", "layout": "halves", "anchor": "zed", "cycle": ["dev"], "start": "herdr" }"#,
          "profiles.desk starts on 'herdr', which is not in its cycle"),
     ])
     func mistakesNameTheirPlace(profile: String, message: String) {

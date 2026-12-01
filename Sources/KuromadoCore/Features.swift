@@ -22,12 +22,10 @@ struct FeaturesSpec: Decodable {
     }
 
     static let names = ["ice", "glitch", "peek", "overlay", "slotMove", "dragToSlot"]
-    private(set) var given: Set<String> = []
 
     init(from decoder: Decoder) throws {
         try rejectUnknownKeys(decoder, Set(Self.names))
         let c = try decoder.container(keyedBy: AnyKey.self)
-        given = Set(c.allKeys.map(\.stringValue))
         func bool(_ k: String) throws -> Bool? { try c.decodeIfPresent(Bool.self, forKey: AnyKey(stringValue: k)) }
         ice = try bool("ice")
         glitch = try bool("glitch")
@@ -46,7 +44,7 @@ extension Config {
         }
         ice = f.ice == true ? Feature() : nil
         glitch = f.glitch == true ? Feature() : nil
-        // Drag is on unless false, as in the slotMove block.
+        // Drag comes with slot move unless false.
         slotMove = f.slotMove == true ? SlotMoveBlock(drag: f.dragToSlot) : nil
         peek = f.peek?.isOn == true ? PeekBlock(after: f.peek?.seconds) : nil
         overlay = f.overlay?.isOn == true ? OverlayBlock(delay: f.overlay?.seconds) : nil

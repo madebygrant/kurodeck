@@ -6,9 +6,9 @@ import Testing
 struct PeekTests {
     private let herdrStart = CGRect(x: 5, y: 5, width: 300, height: 200)
 
-    private func scene(peek: String = #""peek": {},"#) throws -> (Scene, Engine, WinID) {
+    private func scene(peek: String? = "true") throws -> (Scene, Engine, WinID) {
         var s = Scene()
-        s.extra = peek
+        if let peek { s.features = ["peek": peek] }
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         let herdr = s.platform.addWindow("Herdr", frame: herdrStart)
@@ -42,7 +42,7 @@ struct PeekTests {
     }
 
     @Test func theDelayIsConfigurable() throws {
-        let (s, engine, _) = try scene(peek: #""peek": { "after": 1.5 },"#)
+        let (s, engine, _) = try scene(peek: "1.5")
         key(engine, "2").action()
         s.clock.advance(1)
         key(engine, "2").release?()
@@ -75,7 +75,7 @@ struct PeekTests {
 
     @Test func anAppStillLaunchingIsNotPeeked() throws {
         var s = Scene()
-        s.extra = #""peek": {},"#
+        s.features = ["peek": "true"]
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         let engine = try s.start()
@@ -87,7 +87,7 @@ struct PeekTests {
     }
 
     @Test func offWithoutItsBlock() throws {
-        let (_, engine, _) = try scene(peek: "")
+        let (_, engine, _) = try scene(peek: nil)
         #expect(key(engine, "2").release == nil)
     }
 
@@ -115,7 +115,7 @@ struct PeekTests {
 
     // Without peek nothing sees the release, so nothing may wait for one.
     @Test func withPeekOffEveryPressCounts() throws {
-        let (s, engine, _) = try scene(peek: "")
+        let (s, engine, _) = try scene(peek: nil)
         key(engine, "2").action()
         engine.switcher.press(0)
         s.clock.advance(1)
@@ -125,7 +125,7 @@ struct PeekTests {
 
     @Test func negativeDelayIsAConfigError() {
         var s = Scene()
-        s.extra = #""peek": { "after": -1 },"#
-        #expect(throws: ConfigError("peek.after should be more than 0 seconds")) { try s.config() }
+        s.features = ["peek": "-1"]
+        #expect(throws: ConfigError("features.peek should be more than 0 seconds, or false")) { try s.config() }
     }
 }

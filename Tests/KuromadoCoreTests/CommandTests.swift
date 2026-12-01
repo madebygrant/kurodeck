@@ -60,7 +60,7 @@ struct CommandRunTests {
         let finder = s.platform.addWindow("Finder")
         s.platform.bringToFront(finder)
         let engine = try s.start()
-        _ = try engine.run(.move(1))
+        _ = try engine.run(.move(2))
         #expect(s.platform.frame(finder) == right)
     }
 }
@@ -173,7 +173,7 @@ struct DragTests {
 
     private func scene() throws -> (Scene, Engine, WinID) {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let finder = s.platform.addWindow("Finder", frame: CGRect(x: 1200, y: 100, width: 300, height: 200))
         s.platform.bringToFront(finder)
         return (s, try s.start(), finder)
@@ -229,8 +229,8 @@ struct DragTests {
 
     @Test func aDropIsUndoable() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "undo": "z""#)]
+        s.features = ["slotMove": "true"]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "z": "undo""#)]
         let finder = s.platform.addWindow("Finder", frame: CGRect(x: 1200, y: 100, width: 300, height: 200))
         s.platform.bringToFront(finder)
         let engine = try s.start()
@@ -244,7 +244,7 @@ struct DragTests {
 
     @Test func offWhenDragIsFalse() throws {
         var s = Scene()
-        s.extra = #""slotMove": { "drag": false },"#
+        s.features = ["slotMove": "true", "dragToSlot": "false"]
         _ = try s.start()
         #expect(!s.platform.watchingDrags)
     }
@@ -281,7 +281,7 @@ struct DragRecoveryTests {
     // The tap was off when the first drag's button came up.
     @Test func aLostReleaseDoesNotDropTheOldWindow() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let first = s.platform.addWindow("Finder", frame: CGRect(x: 1200, y: 100, width: 300, height: 200))
         let second = s.platform.addWindow("Notes", frame: CGRect(x: 1200, y: 500, width: 300, height: 200))
         s.platform.bringToFront(first)
@@ -301,7 +301,7 @@ struct DragRecoveryTests {
 
     @Test func aPauseOverASlotStillDrops() throws {
         var s = Scene()
-        s.extra = #""slotMove": {},"#
+        s.features = ["slotMove": "true"]
         let win = s.platform.addWindow("Finder", frame: CGRect(x: 1200, y: 100, width: 300, height: 200))
         s.platform.bringToFront(win)
         let engine = try s.start()

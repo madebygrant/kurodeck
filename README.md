@@ -6,38 +6,38 @@
 
 <p align="center">Profile-based window layouts and an app switcher for macOS, driven by hotkeys.</p>
 
-Kuromado (黒窓, "black window") is a menu bar app, formerly Tessera. You define slots (fractions of a named screen) and
-profiles that place your apps into them. One key applies a profile. Within a
-profile, an anchor app stays pinned while the switcher cycles the others
-through a second slot.
+Kuromado (黒窓, "black window") is a menu bar app, formerly Tessera. Each profile splits a screen with a layout and
+places your apps in its regions. One key applies a profile. Within a profile,
+an anchor app stays pinned while the switcher cycles the others through a
+second region.
 
 ## Features
 
-- Profiles that place each app's window in a slot, picked by the connected screens.
-- A switcher: `keys.switcher` + 1..N shows an app in the other slot, `F` maximizes it.
-- Slot move: `keys.slotMove` + 1..N sends the focused window of any app to a
-  slot, and holding `keys.slotMove` while dragging a window drops it in the slot
-  under the pointer.
-- Rules that send new windows of other apps to a slot as they open.
-- A command prompt (`keys.prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
+- Profiles that split a screen by a layout and place each app's window in a region, picked by the connected screens.
+- A switcher: the `switch` keys show an app in the second region, `maximize` fills the screen with it.
+- Slot move: the `move` keys send the focused window of any app to a
+  region, and holding their modifiers while dragging a window drops it in the
+  region under the pointer.
+- Rules that send new windows of other apps to a region as they open.
+- A command prompt (`prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
 - Find (`find slack`): every open window by its app and title, from the prompt; Return brings it up, minimized or not.
-- Split keys (`keys.split`): move the line between the anchor and the other
-  slot left and right, kept per profile. The windows in both slots follow.
+- Split keys (`split left`, `split right`): move the line between the anchor
+  and the cycle left and right, kept per profile. The windows on both sides follow.
 - Save (`save research`): writes where your windows are now into the config as
-  a profile, making slots for windows that sit in none. Comments and order in
+  a profile, with custom slots for windows that sit in no region. Comments and order in
   the file stay as they were.
-- A key sheet (`keys.help`, or Keys… in the menu): every key the config binds, on one card.
-- Deep dive (`keys.dive`): dims everything but the focused window, following focus until you turn it off.
-- An optional glitch flash over the slot on each switch (`glitch`), skipped under Reduce Motion.
-- ICE (`ice`, `keys.ice`): holds every window Kuromado placed where it is. Drag
+- A key sheet (`keys`, or Keys… in the menu): every key the config binds, on one card.
+- Deep dive (`dive`): dims everything but the focused window, following focus until you turn it off.
+- An optional glitch flash over the region on each switch (`features.glitch`), skipped under Reduce Motion.
+- ICE (`ice`): holds every window Kuromado placed where it is. Drag
   or resize one away and it snaps back with a red pulse; Kuromado's own moves
   still work.
-- A HUD (`hud`, `keys.hud`): a bar across a screen, showing
+- A HUD (`hud`): a bar across a screen, showing
   whatever you list, including your own shell commands. Windows keep clear of
   it. See [HUD](#hud).
 - Peek: hold a switcher number to look at that app; letting go returns to where you were.
-- Flip back to the previous app (`keys.previous`) and undo the last move (`keys.undo`, again to redo).
-- An overlay of the slots and their keys while you hold a modifier.
+- Flip back to the previous app (`previous`) and undo the last move (`undo`, again to redo).
+- An overlay of the regions and their keys while you hold a modifier.
 - Config reload on save, hotkey collision checks and keyboard-layout-aware keys.
 - A `kuromado` CLI and `kuromado://` URLs, for Shortcuts, Raycast and the like.
 - Open at login.
@@ -87,8 +87,57 @@ signing identity, so use a stable one rather than an ad-hoc signature.
 
 Copy `config.example.json` to
 `~/Library/Application Support/kuromado/config.json` and edit it. The file is
-JSON5, so comments and trailing commas are fine. `make check` validates it and
-lists the connected screens.
+JSON5, so comments and trailing commas are fine. `make check` validates it,
+lists the connected screens, and prints every region's frame and every key.
+
+A profile is one screen split by a layout. The anchor app takes the first
+region; the apps in `cycle` share the second, switched with number keys.
+`also` puts other apps anywhere else:
+
+```json5
+"profiles": {
+  "hardline": {
+    "screen": "external", "screens": ["external"],
+    "layout": { "split": "columns", "bottom": 0.25 },
+    "anchor": "Zed", "cycle": ["heliumDev", "Herdr"],
+    "also": { "Ghostty": "bottom", "Slack": "main" },
+  },
+},
+```
+
+| Layout | Regions |
+| --- | --- |
+| `"halves"` | `left`, `right` |
+| `"full"` | `full` |
+| `{ split: "columns", ratio, bottom }` | `left`, `right`, and `bottom` when set |
+| `{ split: "rows", ratio }` | `top`, `bottom` |
+
+Every profile also has `full` (its screen, for maximize) and a region named
+after each screen in the top-level `screens` (`main`, `external`). `anchorSide: "right"`
+swaps the anchor to the second region. For anything a layout doesn't cover,
+add a custom slot to the top-level `slots` (fractions of a screen) and name it
+in `also` or a rule; `save` writes new ones there.
+
+An app is a name as macOS shows it (`"Slack"`), or a key in `apps` for one
+that needs more: a window picked by its title, or a browser profile.
+
+`keys` maps modifiers to keys to commands, the same commands the CLI takes.
+`"1-9": "switch"` binds switch 1 to switch 9:
+
+```json5
+"keys": {
+  "ctrl+alt": { "1-9": "switch", "left": "cycle -1", "right": "cycle", "f": "maximize", "/": "prompt" },
+  "ctrl+alt+cmd": { "j": "apply netrunner", "h": "apply offgrid" },
+  "ctrl+alt+shift": { "1-9": "move" },
+},
+```
+
+`features` turns things on: `ice`, `glitch`, `slotMove` and `dragToSlot` take
+true or false, and `peek` and `overlay` take seconds. A key bound to a feature
+that's off is an error.
+
+A config from before 0.3 fails to load with a message pointing here. Move it
+to this shape by hand; `config.example.json` is the old example rewritten.
 
 Coming from Tessera, move `~/Library/Application Support/tessera` to
 `kuromado`. Kuromado still answers `tessera://` links and copies the old app's
@@ -102,7 +151,7 @@ The CLI and `kuromado://` URLs take the same commands:
 | --- | --- |
 | `kuromado apply netrunner` | `kuromado://apply/netrunner` |
 | `kuromado switch 2` or `switch zed` | `kuromado://switch/2` |
-| `kuromado move 1` or `move leftHalf` | `kuromado://move/1` |
+| `kuromado move 1` or `move left` | `kuromado://move/1` |
 | `kuromado dive`, `ice`, `hud` | `kuromado://dive` and so on |
 | `kuromado find slack general` | `kuromado://find/slack` |
 | `kuromado split left`, `right`, `reset` | `kuromado://split/left` |
@@ -113,7 +162,7 @@ The CLI and `kuromado://` URLs take the same commands:
 | `kuromado status` | |
 
 The command prompt takes the same commands, with tab completion for profile,
-app and slot names, and window names after `find`. `status` prints in the prompt itself.
+app and region names, and window names after `find`. `status` prints in the prompt itself.
 
 `move` sends the focused window, so from a terminal it moves the terminal. To
 apply a profile when a Focus turns on, add a Shortcuts automation for that Focus
@@ -135,7 +184,7 @@ label, format or colour:
   "position": "bottom",      // top, or a corner (topLeft...) for a small panel
   "screen": "external",      // a `screens` ref; the first screen if unset
   "reserve": true,           // windows keep clear of the bar; false lets them under
-  "hidden": false,           // true starts it hidden until keys.hud
+  "hidden": false,           // true starts it hidden until its key or `kuromado hud`
   "items": [
     "profile", "apps", "ice", "dive",
     { "text": "WAKE UP, NEO", "tone": "muted" },
@@ -195,13 +244,13 @@ make icon   # regenerate Resources/AppIcon.icns
 The tests cover KuromadoCore. The macOS side (`Sources/Kuromado`) has none, so
 after changing it, check these by hand on the installed app:
 
-- Peek: hold a switcher number past `peek.after`, let go of the modifiers
+- Peek: hold a switcher number past `features.peek`, let go of the modifiers
   before the number, and the previous app comes back.
 - Launch guard: with an app's window on another Space, a key that would open a
   second one shows an alert instead, and a sibling's window (Helium Work)
   doesn't block another (Helium Development).
-- Drag: hold `keys.slotMove` mid-drag and the slots show; let go over one.
-- Prompt: `keys.prompt`, type, Tab, Return; the app you were in keeps focus.
+- Drag: hold the move keys' modifiers mid-drag and the regions show; let go over one.
+- Prompt: the `prompt` key, type, Tab, Return; the app you were in keeps focus.
 - Font: the prompt and overlay draw in Nordwand Mono.
 - ICE: `kuromado ice`, drag a placed window away and let go; it snaps back
   with a red pulse. A switch still moves windows.
@@ -222,9 +271,9 @@ after changing it, check these by hand on the installed app:
   shows, and a click opens the call.
 - Find: `find` + a few letters lists windows from every app; Return focuses one,
   and a minimized one comes back up.
-- Split: the split keys move both slots' windows, Ghostty included, and a
+- Split: the split keys move the windows on both sides, Ghostty included, and a
   config reload keeps the line.
-- Key sheet: `keys.help` shows it centred on the pointer's screen; any key or
+- Key sheet: the `keys` key shows it centred on the pointer's screen; any key or
   click closes it.
 
 Publishing a GitHub release runs `.github/workflows/release-dmg.yml`, which

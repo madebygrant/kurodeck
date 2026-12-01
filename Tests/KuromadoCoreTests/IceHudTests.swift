@@ -7,8 +7,8 @@ import Testing
 struct IceTests {
     private func scene() throws -> (Scene, Engine, WinID) {
         var s = Scene()
-        s.extra = #""ice": {},"#
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "ice": "i""#)]
+        s.features = ["ice": "true"]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "i": "ice""#)]
         s.platform.addWindow("Zed")
         let dev = s.platform.addWindow("Helium", title: "x - Development")
         s.platform.addWindow("Herdr")
@@ -120,12 +120,11 @@ struct IceTests {
         #expect(s.platform.frame(dev) == right)
     }
 
-    @Test func aKeyWithIceOffBindsNothing() throws {
+    @Test func aKeyWithIceOffIsAMistake() throws {
         var s = Scene()
-        s.extra = #""ice": { "enabled": false },"#
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "ice": "i""#)]
-        let engine = try s.start()
-        #expect(!engine.bindings.contains { $0.key == "i" })
+        s.features = ["ice": "false"]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "i": "ice""#)]
+        #expect(throws: ConfigError("keys.ctrl+alt.i binds ice, but ICE is off; add ice: true to features")) { try s.start() }
     }
 
     // A slot-moved window, which the profile re-apply after a display change won't place.
@@ -183,7 +182,8 @@ struct IceTests {
 struct HudTests {
     private func scene(_ hud: String) throws -> (Scene, Engine) {
         var s = Scene()
-        s.extra = #""ice": {}, "hud": \#(hud),"#
+        s.features = ["ice": "true"]
+        s.extra = #""hud": \#(hud),"#
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         s.platform.addWindow("Herdr")

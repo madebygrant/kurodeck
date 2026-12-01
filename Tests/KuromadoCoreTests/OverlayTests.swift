@@ -9,7 +9,8 @@ struct OverlayTests {
 
     private func scene(slotMove: Bool = true) throws -> (Scene, Engine) {
         var s = Scene()
-        s.extra = #""overlay": { "delay": 1.0 },"# + (slotMove ? #""slotMove": {},"# : "")
+        s.features = ["overlay": "1.0"]
+        if slotMove { s.features["slotMove"] = "true" }
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         return (s, try s.start())
@@ -117,9 +118,9 @@ struct OverlayTests {
         hold(s, engine, slotMods)
         s.clock.advance(1)
         #expect(try shown(s) == [
-            .slot(right, key: "1", name: "Right"),
-            .slot(full, key: "2", name: "Full"),
-            .slot(left, key: "3", name: "Left"),
+            .slot(left, key: "1", name: "Left"),
+            .slot(right, key: "2", name: "Right"),
+            .slot(full, key: "3", name: "Full"),
             .focused(CGRect(x: 100, y: 100, width: 400, height: 300), app: "Finder"),
             .slotHint(full, modifiers: "⌃⌥⇧", app: "Finder"),
         ])
@@ -230,7 +231,7 @@ struct OverlayTests {
 
     @Test func negativeDelayIsAConfigError() {
         var s = Scene()
-        s.extra = #""overlay": { "delay": -1 },"#
-        #expect(throws: ConfigError("overlay.delay can't be negative")) { try s.config() }
+        s.features = ["overlay": "-1"]
+        #expect(throws: ConfigError("features.overlay can't be negative")) { try s.config() }
     }
 }

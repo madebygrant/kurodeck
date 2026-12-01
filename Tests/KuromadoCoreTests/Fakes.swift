@@ -245,12 +245,6 @@ final class FakePlatform: Platform {
 let sceneJSON = """
 {
   "screens": { "external": "LF32", "main": "Built-in" },
-  "slots": {
-    "left":  { "screen": "external", "x": 0,   "w": 0.5 },
-    "right": { "screen": "external", "x": 0.5, "w": 0.5 },
-    "full":  { "screen": "external" },
-    "max":   { "screen": "main" },
-  },
   "apps": {
     "zed":     { "app": "Zed" },
     "herdr":   { "app": "Herdr" },
@@ -258,32 +252,20 @@ let sceneJSON = """
     "dev":     { "app": "Helium", "titleSuffix": "Development", "profileDir": "Default" },
     "work":    { "app": "Helium", "titleSuffix": "Work", "profileDir": "Profile 1" },
   },
-  "keys": { "switcher": ["ctrl", "alt"], "profile": ["ctrl", "alt", "cmd"], "slotMove": ["ctrl", "alt", "shift"], "maximize": "f" },
+  "keys": {
+    "ctrl+alt": { "1-9": "switch", "left": "cycle -1", "right": "cycle", "f": "maximize" },
+    "ctrl+alt+cmd": { "j": "apply desk", "t": "apply twin", "h": "apply offgrid" },
+  },
   "profiles": {
     "desk": {
-      "key": "j", "screens": ["external"],
-      "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "right", "fullSlot": "full", "apps": ["dev", "herdr"] },
-      "place": [
-        { "app": "dev",   "slot": "right" },
-        { "app": "work",  "slot": "full" },
-        { "app": "herdr", "slot": "right", "useSwitcherWindow": true },
-        { "app": "zed",   "slot": "left" },
-      ],
+      "screens": ["external"], "screen": "external", "layout": "halves",
+      "anchor": "zed", "cycle": ["dev", "herdr"], "also": { "work": "full" },
     },
     "twin": {
-      "key": "t", "screens": ["external"],
-      "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "right", "fullSlot": "full", "apps": [] },
-      "slots": ["right", "left", "full"],
-      "place": [
-        { "app": "ghostty", "slot": "left" },
-        { "app": "ghostty", "slot": "right" },
-      ],
+      "screens": ["external"], "screen": "external", "layout": "halves",
+      "anchor": "zed", "also": { "ghostty": ["left", "right"] },
     },
-    "offgrid": {
-      "key": "h",
-      "switcher": { "anchor": "zed", "anchorSlot": "max", "otherSlot": "max", "fullSlot": "max", "apps": ["zed"] },
-      "place": [{ "app": "zed", "slot": "max" }],
-    },
+    "offgrid": { "screen": "main", "layout": "full", "anchor": "zed", "cycle": ["zed"] },
   },
   "defaultProfile": "desk",
   EXTRA
@@ -299,14 +281,23 @@ struct Scene {
     let platform = FakePlatform()
     let clock = FakeClock()
     var launchAtLoad = true
-    // Extra top-level JSON5 members, such as feature blocks.
+    // Extra top-level JSON5 members, such as the HUD.
     var extra = ""
+    // The features block, name to JSON value. slotMove also binds the move keys.
+    var features: [String: String] = [:]
     // Text swaps on the scene JSON, for one-off variations.
     var edits: [(String, String)] = []
 
     func json() -> String {
-        var json = sceneJSON.replacingOccurrences(of: "EXTRA", with: (launchAtLoad ? "" : "\"launchAtLoad\": false,") + extra)
+        var top = (launchAtLoad ? "" : "\"launchAtLoad\": false,") + extra
+        if !features.isEmpty {
+            top += "\"features\": { " + features.sorted { $0.key < $1.key }.map { "\"\($0.key)\": \($0.value)" }.joined(separator: ", ") + " },"
+        }
+        var json = sceneJSON.replacingOccurrences(of: "EXTRA", with: top)
         for (from, to) in edits { json = json.replacingOccurrences(of: from, with: to) }
+        if features["slotMove"] == "true", let keys = json.range(of: #""keys": {"#) {
+            json.replaceSubrange(keys, with: #""keys": { "ctrl+alt+shift": { "1-9": "move" },"#)
+        }
         return json
     }
 

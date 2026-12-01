@@ -14,22 +14,18 @@ let keyMap = #"""
 
 @MainActor
 struct KeyMapTests {
-    private func mapScene(_ keys: String = keyMap, extra: String = "") -> Scene {
+    private func mapScene(_ keys: String = keyMap, features: [String: String] = [:], extra: String = "") -> Scene {
         var s = Scene()
         let start = sceneJSON.range(of: "  \"keys\": {")!.lowerBound
         let end = sceneJSON.range(of: "  \"profiles\": {")!.lowerBound
-        s.edits = [(String(sceneJSON[start..<end]), keys + "\n"),
-                   (#""key": "j", "#, ""), (#""key": "t", "#, ""), (#""key": "h","#, "")]
+        s.edits = [(String(sceneJSON[start..<end]), keys + "\n")]
+        s.features = features
         s.extra = extra
         return s
     }
 
     private func listed(_ c: Config) -> Set<String> {
         Set(c.keyBindings.map { KeyNames.glyphs($0.modifiers) + $0.key + "=" + $0.command.text })
-    }
-
-    @Test func theMapBindsWhatTheOldBlockDid() throws {
-        #expect(listed(try mapScene().config()) == listed(try Scene().config()))
     }
 
     @Test func rangesExpandAndKeysOrderDigitsLast() throws {
@@ -53,7 +49,7 @@ struct KeyMapTests {
     }
 
     @Test func switchKeysStillPeek() throws {
-        let s = mapScene(extra: #""peek": {},"#)
+        let s = mapScene(features: ["peek": "true"])
         let engine = try s.start()
         #expect(engine.bindings.first { $0.purpose == "keys.ctrl+alt.1-2" }?.release != nil)
         #expect(engine.bindings.first { $0.purpose == "keys.ctrl+alt.f" }?.release == nil)
@@ -73,7 +69,7 @@ struct KeyMapTests {
     @Test func theOverlayFollowsWhereSwitchIsBound() throws {
         let s = mapScene(#"""
           "keys": { "cmd+alt": { "1-2": "switch", "m": "maximize" } },
-        """#, extra: #""overlay": { "delay": 0.5 },"#)
+        """#, features: ["overlay": "0.5"])
         s.platform.addWindow("Zed")
         let engine = try s.start()
         s.platform.heldModifiers = [.cmd, .alt]
@@ -89,7 +85,7 @@ struct KeyMapTests {
     @Test func theOverlayShowsOnlyBoundKeys() throws {
         let s = mapScene(#"""
           "keys": { "ctrl+alt": { "1": "switch 1", "left": "cycle -1" }, "ctrl+cmd": { "right": "cycle" } },
-        """#, extra: #""overlay": { "delay": 0.5 },"#)
+        """#, features: ["overlay": "0.5"])
         s.platform.addWindow("Zed")
         let engine = try s.start()
         s.platform.heldModifiers = [.ctrl, .alt]
@@ -119,8 +115,8 @@ struct KeyMapTests {
         (#""keys": { "ctrl+alt": { "ü": "maximize" } },"#, "keys.ctrl+alt.ü: 'ü' is not a key Kuromado knows"),
         (#""keys": { "ctrl+alt": { "f": "maximise" } },"#,
          "keys.ctrl+alt.f: unknown command `maximise`; try \(Command.usage)"),
-        (#""keys": { "ctrl+alt": { "i": "ice" } },"#, "keys.ctrl+alt.i binds ice, but ICE is off; add \"ice\": {}"),
-        (#""keys": { "ctrl+alt": { "1-2": "move" } },"#, "keys.ctrl+alt.1-2 binds move 1, but slot move is off; add \"slotMove\": {}"),
+        (#""keys": { "ctrl+alt": { "i": "ice" } },"#, "keys.ctrl+alt.i binds ice, but ICE is off; add ice: true to features"),
+        (#""keys": { "ctrl+alt": { "1-2": "move" } },"#, "keys.ctrl+alt.1-2 binds move 1, but slot move is off; add slotMove: true to features"),
         (#""keys": { "ctrl+alt": { "j": "apply dsk" } },"#,
          "keys.ctrl+alt.j applies 'dsk', which isn't a profile; there's desk, offgrid, twin"),
         (#""keys": { "ctrl+alt": { "z": "switch zde" } },"#, "keys.ctrl+alt.z switches to 'zde', which no profile cycles"),
@@ -133,37 +129,26 @@ struct KeyMapTests {
         #expect(throws: ConfigError(message)) { try mapScene("  " + keys).config() }
     }
 
-    @Test func aDisabledFeatureKeepsItsKeysUnbound() throws {
+    @Test func aDisabledHudKeepsItsKeyUnbound() throws {
         let c = try mapScene(#"""
-          "keys": { "ctrl+alt": { "1-2": "switch", "i": "ice" }, "ctrl+shift": { "2-3": "move" } },
-        """#, extra: #""ice": { "enabled": false }, "slotMove": { "enabled": false },"#).config()
+          "keys": { "ctrl+alt": { "1-2": "switch", "h": "hud" } },
+        """#, extra: #""hud": { "enabled": false },"#).config()
         #expect(c.keyBindings.map(\.command) == [.show(1), .show(2)])
     }
 
     @Test func modifiersComeFromAnyNumber() throws {
         let c = try mapScene(#"""
           "keys": { "ctrl+alt": { "2-3": "switch" }, "ctrl+shift": { "2-4": "move" } },
-        """#, extra: #""slotMove": {},"#).config()
+        """#, extra: #""features": { "slotMove": true },"#).config()
         #expect(c.switchModifiers == ["ctrl", "alt"])
         #expect(c.moveModifiers == ["ctrl", "shift"])
         #expect(c.dragsToSlots)
     }
 
-    @Test func anOldBlocksOwnMistakeReportsItself() {
-        var s = Scene()
-        s.edits = [(#""maximize": "f""#, #""maximize": 3"#)]
-        #expect(throws: ConfigError("keys.maximize should be String")) { try s.config() }
-    }
-
-    @Test func aLeftoverModifierIsAMistakeToo() {
+    @Test(arguments: ["key", "modifier"])
+    func aProfileKeyBelongsInKeys(field: String) {
         var s = mapScene()
-        s.edits.append((#""screens": ["external"],"#, #""screens": ["external"], "modifier": ["ctrl"],"#))
-        #expect(throws: ConfigError("profile 'desk' has a modifier; bind it in keys instead, as \"apply desk\"")) { try s.config() }
-    }
-
-    @Test func aProfileKeyNeedsTheOldBlock() throws {
-        var s = mapScene()
-        s.edits.removeLast(3)
-        #expect(throws: ConfigError("profile 'desk' has a key; bind it in keys instead, as \"apply desk\"")) { try s.config() }
+        s.edits.append((#""cycle": ["dev", "herdr"]"#, "\"cycle\": [\"dev\", \"herdr\"], \"\(field)\": \"j\""))
+        #expect(throws: ConfigError("profiles.desk has a \(field); bind it in keys instead, as \"apply desk\"")) { try s.config() }
     }
 }

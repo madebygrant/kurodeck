@@ -5,14 +5,17 @@ import Testing
 
 @MainActor
 struct FeaturesTests {
-    private func config(_ extra: String) throws -> Config {
+    private func config(_ features: String) throws -> Config {
         var s = Scene()
-        s.extra = extra
+        s.extra = "\"features\": \(features),"
+        if features.contains(#""slotMove": true"#) {
+            s.edits = [(#""ctrl+alt+cmd""#, #""ctrl+alt+shift": { "1": "move 1" }, "ctrl+alt+cmd""#)]
+        }
         return try s.config()
     }
 
     @Test func featuresTurnTheBlocksOn() throws {
-        let c = try config(#""features": { "ice": true, "glitch": true, "peek": 0.3, "overlay": false, "slotMove": true, "dragToSlot": true },"#)
+        let c = try config(#"{ "ice": true, "glitch": true, "peek": 0.3, "overlay": false, "slotMove": true, "dragToSlot": true }"#)
         #expect(c.isOn(c.ice) && c.isOn(c.glitch) && c.isOn(c.slotMove))
         #expect(c.peek?.after == 0.3)
         #expect(c.overlay == nil)
@@ -20,24 +23,23 @@ struct FeaturesTests {
     }
 
     @Test func trueTakesTheDefaultTimingAndLeftOutIsOff() throws {
-        let c = try config(#""features": { "peek": true, "overlay": 2, "slotMove": true },"#)
+        let c = try config(#"{ "peek": true, "overlay": 2, "slotMove": true }"#)
         #expect(c.isOn(c.peek) && c.peek?.after == nil)
         #expect(c.overlay?.delay == 2)
         #expect(c.ice == nil && c.glitch == nil)
         // Drag comes with slot move unless false, as in the slotMove block.
         #expect(c.dragsToSlots)
-        #expect(try !config(#""features": { "slotMove": true, "dragToSlot": false },"#).dragsToSlots)
+        #expect(try !config(#"{ "slotMove": true, "dragToSlot": false }"#).dragsToSlots)
     }
 
     @Test(arguments: [
-        (#""features": { "ice": true }, "ice": {},"#, "ice is set both in features and as its own block; keep the one in features"),
-        (#""features": { "iec": true },"#, "features has an unknown key `iec`"),
-        (#""features": { "dragToSlot": true },"#, "features.dragToSlot needs slotMove: true; dragging drops into slot move's slots"),
-        (#""features": { "peek": -1 },"#, "features.peek should be more than 0 seconds, or false"),
-        (#""features": { "peek": 0 },"#, "features.peek should be more than 0 seconds, or false"),
-        (#""features": { "overlay": Infinity },"#, "features.overlay can't be negative"),
-        (#""features": { "peek": "on" },"#, "features.peek should be seconds, true or false"),
-        (#""features": { "ice": true }, "peek": { "after": 0.5 },"#, "peek is its own block, but features is present; move it into features"),
+        (#"{ "iec": true }"#, "features has an unknown key `iec`"),
+        (#"{ "dragToSlot": true }"#, "features.dragToSlot needs slotMove: true; dragging drops into slot move's slots"),
+        (#"{ "peek": -1 }"#, "features.peek should be more than 0 seconds, or false"),
+        (#"{ "peek": 0 }"#, "features.peek should be more than 0 seconds, or false"),
+        (#"{ "overlay": Infinity }"#, "features.overlay can't be negative"),
+        (#"{ "peek": "on" }"#, "features.peek should be seconds, true or false"),
+
     ])
     func mistakesNameTheFeaturesBlock(extra: String, message: String) {
         #expect(throws: ConfigError(message)) { try config(extra) }

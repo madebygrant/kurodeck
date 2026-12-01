@@ -2,9 +2,7 @@ import Foundation
 
 // A profile as a screen, a layout and its apps. Lowered at load into the
 // slots, switcher block and place list the engine runs on.
-struct ProfileSpec: Decodable {
-    var key: String?
-    var modifier: [String]?
+struct ProfileSpec: Decodable, Sendable {
     var screen: String
     var layout: LayoutSpec
     var anchor: String
@@ -17,9 +15,9 @@ struct ProfileSpec: Decodable {
     // Screens the profile needs before it's picked at load or on a dock.
     var screens: [String]?
 
-    static let keys: Set<String> = ["key", "modifier", "screen", "layout", "anchor", "anchorSide", "cycle", "also", "start", "screens"]
+    static let keys: Set<String> = ["screen", "layout", "anchor", "anchorSide", "cycle", "also", "start", "screens"]
 
-    enum Regions: Decodable {
+    enum Regions: Decodable, Sendable {
         case one(String), many([String])
         init(from decoder: Decoder) throws {
             let c = try decoder.singleValueContainer()
@@ -34,10 +32,16 @@ struct ProfileSpec: Decodable {
     }
 
     init(from decoder: Decoder) throws {
+        let given = Set(try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue))
+        let at = decoder.codingPath.map(\.stringValue).joined(separator: ".")
+        if let k = ["key", "modifier"].first(where: given.contains) {
+            throw ConfigError("\(at) has a \(k); bind it in keys instead, as \"apply \(decoder.codingPath.last?.stringValue ?? "")\"")
+        }
+        let missing = ["screen", "layout", "anchor"].filter { !given.contains($0) }
+        if missing.count == 3 { throw ConfigError("\(at) needs a screen, layout and anchor") }
+        if let field = missing.first { throw ConfigError("\(at) needs a \(field)") }
         try rejectUnknownKeys(decoder, Self.keys)
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        key = try c.decodeIfPresent(String.self, forKey: .key)
-        modifier = try c.decodeIfPresent([String].self, forKey: .modifier)
         screen = try c.decode(String.self, forKey: .screen)
         layout = try c.decode(LayoutSpec.self, forKey: .layout)
         anchor = try c.decode(String.self, forKey: .anchor)
@@ -49,12 +53,12 @@ struct ProfileSpec: Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case key, modifier, screen, layout, anchor, anchorSide, cycle, also, start, screens
+        case screen, layout, anchor, anchorSide, cycle, also, start, screens
     }
 }
 
 // "halves" or "full", or { split: "columns" | "rows", ratio, bottom }.
-enum LayoutSpec: Decodable {
+enum LayoutSpec: Decodable, Sendable {
     case preset(String)
     case split(String, ratio: Double?, bottom: Double?)
 
@@ -119,28 +123,8 @@ func rejectUnknownKeys(_ decoder: Decoder, _ known: Set<String>) throws {
                                             debugDescription: "\(at) has an unknown key `\(typo.stringValue)`"))
 }
 
-// Old profiles carry a `switcher` block; layout ones a screen and a layout.
-// A profile with both, or neither, says so rather than guessing.
-enum ProfileSource: Decodable {
-    case old(Profile), new(ProfileSpec)
-    init(from decoder: Decoder) throws {
-        let keys = Set(try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue))
-        let at = decoder.codingPath.map(\.stringValue).joined(separator: ".")
-        let layoutKeys = keys.intersection(["screen", "layout", "anchor", "cycle", "also"])
-        if keys.contains("switcher") {
-            guard layoutKeys.isEmpty else {
-                throw ConfigError("\(at) has a switcher block and layout keys (\(layoutKeys.sorted().joined(separator: ", "))); use one or the other")
-            }
-            self = .old(try Profile(from: decoder))
-        } else {
-            guard !layoutKeys.isEmpty else { throw ConfigError("\(at) needs a screen, layout and anchor") }
-            self = .new(try ProfileSpec(from: decoder))
-        }
-    }
-}
-
 extension Config {
-    // Each layout profile gets its own slots, named `<profile>.<region>` so two
+    // Each profile gets its own slots, named `<profile>.<region>` so two
     // profiles' `left` can differ; `labels` keeps the short name for display.
     mutating func lower(_ name: String, _ spec: ProfileSpec) throws {
         let at = "profiles.\(name)"
@@ -149,10 +133,12 @@ extension Config {
         }
         var regions: [String: String] = [:]
         var labels: [String: String] = [:]
+        let lowered = Set(profiles.values.flatMap(\.labels.keys))
+        let custom = Set(slots.keys).subtracting(lowered)
         func add(_ region: String, _ slot: Slot) throws {
             let slotName = "\(name).\(region)"
-            if slots[slotName] != nil, labels[slotName] == nil {
-                throw ConfigError("slots.\(slotName) clashes with \(at)'s '\(region)' region; rename the slot")
+            for clash in [slotName, region] where custom.contains(clash) {
+                throw ConfigError("slots.\(clash) clashes with \(at)'s '\(region)' region; rename the slot")
             }
             slots[slotName] = slot
             regions[region] = slotName
@@ -203,27 +189,27 @@ extension Config {
         }
 
         var place = [Placement(app: anchor, slot: regions[anchorRegion]!, useSwitcherWindow: nil)]
-        place += cycle.map { Placement(app: $0, slot: regions[otherRegion]!, useSwitcherWindow: true) }
-        var used = order
+        // The anchor in its own cycle already has its window.
+        place += cycle.filter { $0 != anchor }.map { Placement(app: $0, slot: regions[otherRegion]!, useSwitcherWindow: true) }
+        var used = order.map { regions[$0]! }
         for (ref, targets) in (spec.also ?? [:]).sorted(by: { $0.key < $1.key }) {
             let resolved = try app(ref, "also.\(ref)")
             for region in targets.list {
-                guard let slot = regions[region] else {
-                    let there = (order + ["full"] + screens.keys.sorted()).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+                // A custom slot, from the top-level `slots`, works anywhere.
+                guard let slot = regions[region] ?? (custom.contains(region) ? region : nil) else {
+                    let there = (order + ["full"] + screens.keys.sorted() + custom.sorted()).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
                     throw ConfigError("\(at).also.\(ref): no region '\(region)'; there's \(there.joined(separator: ", "))")
                 }
                 place.append(Placement(app: resolved, slot: slot, useSwitcherWindow: nil))
-                if !used.contains(region) { used.append(region) }
+                if !used.contains(slot) { used.append(slot) }
             }
         }
-        var profile = Profile(
-            key: spec.key, modifier: spec.modifier, screens: spec.screens,
+        profiles[name] = Profile(
+            screens: spec.screens,
             switcher: SwitcherBlock(anchor: anchor, anchorSlot: regions[anchorRegion]!, otherSlot: regions[otherRegion]!,
                                     fullSlot: regions["full"]!, apps: cycle, start: start),
-            slots: used.map { regions[$0]! }, place: place
+            slots: used, place: place, labels: labels, spec: spec
         )
-        profile.labels = labels
-        profiles[name] = profile
     }
 }
 

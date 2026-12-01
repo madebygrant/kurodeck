@@ -349,10 +349,10 @@ public final class Engine {
         (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).firstIndex { slotLabel($0).lowercased() == name.lowercased() }
     }
 
-    // What a slot is called where people see or type it: a layout profile's
-    // region name (`left`), else the slot's own.
+    // What a slot is called where people see or type it: the profile's
+    // region name (`left`), else a custom slot's own.
     func slotLabel(_ slot: String) -> String {
-        profile.flatMap { config.profiles[$0]?.labels?[slot] } ?? slot
+        profile.flatMap { config.profiles[$0]?.labels[slot] } ?? slot
     }
 
     var slotLabels: [String] { (profile.flatMap { config.profiles[$0]?.slotOrder } ?? []).map(slotLabel) }
@@ -567,6 +567,17 @@ public final class Engine {
         else { return config.frame(ofSlot: name, screens: platform.screens) }
         let (anchor, other) = line.moved(a, o, by: shift)
         return config.frame(of: name == block.anchorSlot ? anchor : other, screens: platform.screens)
+    }
+    // A custom slot by that name, else the region in the active profile, else
+    // in the first profile that has one.
+    func slot(forRegion name: String) -> String {
+        if config.slots[name] != nil { return name }
+        let others = config.profiles.sorted { $0.key < $1.key }.map(\.value.labels)
+        let mine = profile.flatMap { config.profiles[$0]?.labels }
+        for labels in [mine].compactMap({ $0 }) + others {
+            if let slot = labels.first(where: { $0.value == name })?.key { return slot }
+        }
+        return name
     }
     func usableScreen(ofSlot name: String) -> CGRect? { config.usableScreen(ofSlot: name, screens: platform.screens) }
 

@@ -7,17 +7,13 @@ private func config(_ profiles: String, default def: String = "desk", extra: Str
     let json = """
     {
       "screens": { "main": "Built-in", "external": "LF32" },
-      "slots": {
-        "left": { "screen": "external", "x": 0, "w": 0.5 },
-        "max": { "screen": "main" },
-      },
       "apps": {
         "zed": { "app": "Zed" },
         "dev": { "app": "Helium", "titleSuffix": "Development" },
         "work": { "app": "Helium", "titleSuffix": "Work" },
         "plain": { "app": "Helium" },
       },
-      "keys": { "switcher": ["ctrl", "alt"], "profile": ["ctrl", "alt", "cmd"], "maximize": "f" },
+      "keys": { "ctrl+alt": { "1-9": "switch", "f": "maximize" } },
       "profiles": { \(profiles) },
       "defaultProfile": "\(def)",
       \(extra)
@@ -26,12 +22,12 @@ private func config(_ profiles: String, default def: String = "desk", extra: Str
     return try Config.decode(Data(json.utf8))
 }
 
-private let sw = #""switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": ["dev", "zed"] }"#
+private let sw = #""screen": "main", "layout": "full", "anchor": "zed", "cycle": ["dev", "zed"]"#
 
 private let threeProfiles = """
-"desk": { "key": "j", "screens": ["external"], \(sw) },
-"desk2": { "key": "k", "screens": ["external"], \(sw) },
-"laptop": { "key": "h", \(sw) },
+"desk": { "screens": ["external"], \(sw) },
+"desk2": { "screens": ["external"], \(sw) },
+"laptop": { \(sw) },
 """
 
 @Test func bestProfilePrefersSavedWhenItFits() throws {
@@ -66,20 +62,21 @@ private let threeProfiles = """
 }
 
 @Test func startIndexFollowsStart() throws {
-    let block = #""switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": ["dev", "zed"], "start": "zed" }"#
-    let c = try config(#""desk": { "key": "j", \#(block) }"#)
+    let c = try config(#""desk": { \#(sw), "start": "zed" }"#)
     #expect(c.profiles["desk"]?.switcher.startIndex == 1)
 }
 
 @Test(arguments: [
-    (#""desk": { "key": "j", "switcher": { "anchor": "nope", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": [] } }"#,
-     "profile 'desk' switcher.anchor names unknown app 'nope'"),
-    (#""desk": { "key": "j", "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": ["zed"], "start": "dev" } }"#,
-     "profile 'desk' starts on 'dev', which is not in its switcher apps"),
-    (#""desk": { "key": "ü", "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": [] } }"#,
-     "profile 'desk' key 'ü' is not a key Kuromado knows"),
-    (#""desk": { "key": "j", "modifier": [], "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": [] } }"#,
-     "profile 'desk' modifier needs at least one modifier"),
+    (#""desk": { "screen": "main", "layout": "full", "anchor": "plai" }"#,
+     "profiles.desk.anchor: 'plai' isn't in apps; did you mean 'plain'? Add it to apps to use it as is"),
+    (#""desk": { "screen": "main", "layout": "full", "anchor": "zed", "cycle": ["zed"], "start": "dev" }"#,
+     "profiles.desk starts on 'dev', which is not in its cycle"),
+    (#""desk": { "key": "j", "screen": "main", "layout": "full", "anchor": "zed" }"#,
+     "profiles.desk has a key; bind it in keys instead, as \"apply desk\""),
+    (#""desk": { "screen": "main", "layout": "full", "anchor": "zed", "cycle": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] }"#,
+     "profiles.desk.cycle has 10 apps; number keys stop at 9"),
+    (#""desk": { "screen": "main", "layout": "full", "anchor": "zed", "screens": ["tv"] }"#,
+     "profiles.desk.screens names unknown screen 'tv'"),
 ])
 func validationNamesTheProblem(profiles: String, message: String) {
     #expect(throws: ConfigError(message)) { try config(profiles) }
@@ -87,8 +84,24 @@ func validationNamesTheProblem(profiles: String, message: String) {
 
 @Test func missingFieldIsReadable() {
     #expect(throws: ConfigError("profiles.desk needs a screen, layout and anchor")) {
-        try config(#""desk": { "key": "j" }"#)
+        try config(#""desk": { "screens": ["main"] }"#)
     }
+    #expect(throws: ConfigError("profiles.desk needs a layout")) {
+        try config(#""desk": { "screen": "main", "anchor": "zed" }"#)
+    }
+}
+
+@Test(arguments: [
+    (#""desk": { "switcher": { "anchor": "zed", "anchorSlot": "left", "otherSlot": "left", "fullSlot": "max", "apps": [] } }"#, ""),
+    (#""desk": { \#(sw) }"#, #""ice": {},"#),
+])
+func theOldShapeSaysSo(profiles: String, extra: String) {
+    #expect(throws: Config.oldShapeError) { try config(profiles, extra: extra) }
+}
+
+@Test func anOldKeysBlockSaysSo() {
+    let json = #"{ "screens": {}, "keys": { "switcher": ["ctrl", "alt"], "maximize": "f" }, "profiles": {}, "defaultProfile": "x" }"#
+    #expect(throws: Config.oldShapeError) { try Config.decode(Data(json.utf8)) }
 }
 
 @Test func exampleConfigLoads() throws {

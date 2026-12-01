@@ -6,7 +6,7 @@ import Testing
 struct PromptCommandTests {
     private func scene() throws -> (Scene, Engine) {
         var s = Scene()
-        s.edits = [(#""maximize": "f""#, #""maximize": "f", "prompt": "space", "dive": "d""#)]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "space": "prompt", "d": "dive""#)]
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         s.platform.addWindow("Herdr")
@@ -20,7 +20,7 @@ struct PromptCommandTests {
         #expect(engine.completions(for: "apply ") == ["apply desk", "apply offgrid", "apply twin"])
         #expect(engine.completions(for: "apply T") == ["apply twin"])
         #expect(engine.completions(for: "switch h") == ["switch herdr"])
-        #expect(engine.completions(for: "move ") == ["move right", "move full", "move left"])
+        #expect(engine.completions(for: "move ") == ["move left", "move right", "move full"])
         #expect(engine.completions(for: "undo ").isEmpty)
     }
 
@@ -43,7 +43,7 @@ struct PromptCommandTests {
     @Test func unknownNamesFailValidationWithoutActing() throws {
         let (_, engine) = try scene()
         #expect(throws: CommandError("no switcher app `slack`; there's dev, herdr")) { try engine.validate(.showApp("slack")) }
-        #expect(throws: CommandError("no slot `top`; there's right, full, left")) { try engine.validate(.moveTo("top")) }
+        #expect(throws: CommandError("no slot `top`; there's left, right, full")) { try engine.validate(.moveTo("top")) }
         #expect(engine.switcher.index == 0)
     }
 
@@ -106,9 +106,9 @@ struct DiveTests {
 
 @MainActor
 struct GlitchTests {
-    private func scene(_ extra: String) throws -> (Scene, Engine) {
+    private func scene(_ features: [String: String]) throws -> (Scene, Engine) {
         var s = Scene()
-        s.extra = extra
+        s.features = features
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         s.platform.addWindow("Herdr")
@@ -116,14 +116,14 @@ struct GlitchTests {
     }
 
     @Test func flashesTheSlotOnASwitch() throws {
-        let (s, engine) = try scene(#""glitch": {},"#)
+        let (s, engine) = try scene(["glitch": "true"])
         #expect(s.platform.glitches.isEmpty)
         engine.switcher.press(1)
         #expect(s.platform.glitches == [right])
     }
 
     @Test func offWithoutItsBlock() throws {
-        let (s, engine) = try scene("")
+        let (s, engine) = try scene([:])
         engine.switcher.press(1)
         #expect(s.platform.glitches.isEmpty)
     }
@@ -200,7 +200,7 @@ struct PromptStateTests {
 struct GlitchReturnTests {
     @Test func aPeeksReturnGlitchesToo() throws {
         var s = Scene()
-        s.extra = #""glitch": {}, "peek": {},"#
+        s.features = ["glitch": "true", "peek": "true"]
         s.platform.addWindow("Zed")
         s.platform.addWindow("Helium", title: "x - Development")
         s.platform.addWindow("Herdr")

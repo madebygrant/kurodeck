@@ -146,7 +146,7 @@ new way, and the overlay, menu and key sheet show the same chords.
 Exit: with exact halves, Ghostty in a right half stays clear of the left half
 after a switch, and every feature toggles from `features` alone.
 
-## Wave 4: Cut over
+## Wave 4: Cut over [done 2026-12-01]
 
 - Remove `Codable` from the old structs and decode only the new shape; an old
   config fails with "this config is the old shape; see README".
