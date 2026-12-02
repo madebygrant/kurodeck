@@ -1,9 +1,9 @@
 # macOS ties the Accessibility grant to the signing identity, so an ad-hoc
 # signature would lose it on every rebuild. Any stable identity works.
 IDENTITY ?= Tenure Local
-APP := build/Kuromado.app
+APP := build/Kurodeck.app
 INSTALL_DIR := $(HOME)/Applications
-# The `kuromado` CLI, linked from here.
+# The `kurodeck` CLI, linked from here.
 BIN_DIR ?= $(HOME)/bin
 
 .PHONY: app install icon check test clean
@@ -12,19 +12,19 @@ app:
 	swift build -c release
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp .build/release/Kuromado $(APP)/Contents/MacOS/
+	cp .build/release/Kurodeck $(APP)/Contents/MacOS/
 	cp Resources/Info.plist $(APP)/Contents/
 	cp Resources/AppIcon.icns $(APP)/Contents/Resources/
 	cp -R Resources/Fonts $(APP)/Contents/Resources/
 	codesign --force --sign "$(IDENTITY)" $(APP)
 
 install: app
-	-pkill -x Kuromado
-	rm -rf $(INSTALL_DIR)/Kuromado.app
+	-pkill -x Kurodeck
+	rm -rf $(INSTALL_DIR)/Kurodeck.app
 	cp -R $(APP) $(INSTALL_DIR)/
 	mkdir -p $(BIN_DIR)
-	ln -sf $(INSTALL_DIR)/Kuromado.app/Contents/MacOS/Kuromado $(BIN_DIR)/kuromado
-	open $(INSTALL_DIR)/Kuromado.app
+	ln -sf $(INSTALL_DIR)/Kurodeck.app/Contents/MacOS/Kurodeck $(BIN_DIR)/kurodeck
+	open $(INSTALL_DIR)/Kurodeck.app
 
 # Regenerates Resources/AppIcon.icns from make-icon.swift.
 icon:
@@ -33,7 +33,7 @@ icon:
 	iconutil -c icns build/AppIcon.iconset -o Resources/AppIcon.icns
 
 check:
-	swift run -q Kuromado --check
+	swift run -q Kurodeck --check
 
 # The Command Line Tools toolchain intermittently fails to find the Swift
 # Testing macro plugin; loading it in-process avoids that.

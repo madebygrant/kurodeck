@@ -1,0 +1,447 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import KurodeckCore
+
+@MainActor
+struct IceTests {
+    private func scene() throws -> (Scene, Engine, WinID) {
+        var s = Scene()
+        s.features = ["ice": "true"]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "i": "ice""#)]
+        s.platform.addWindow("Zed")
+        let dev = s.platform.addWindow("Helium", title: "x - Development")
+        s.platform.addWindow("Herdr")
+        let engine = try s.start()
+        s.clock.advance(2)
+        return (s, engine, dev)
+    }
+
+    @Test func armingHoldsPlacedWindowsAndPulsesThem() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        #expect(engine.iceOn == true)
+        #expect(s.platform.pulses.last?.armed == true)
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(0.6)
+        #expect(s.platform.frame(dev) == right)
+        #expect(s.platform.pulses.last?.rects == [right])
+        #expect(s.platform.pulses.last?.armed == false)
+    }
+
+    @Test func offLeavesMovesAlone() throws {
+        let (s, _, dev) = try scene()
+        let moved = CGRect(x: 300, y: 300, width: 400, height: 400)
+        s.platform.setFrameDirectly(dev, moved)
+        s.clock.advance(2)
+        #expect(s.platform.frame(dev) == moved)
+    }
+
+    @Test func waitsForTheMouseButton() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        s.platform.leftMouseDown = true
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(2)
+        #expect(s.platform.frame(dev) != right)
+        s.platform.leftMouseDown = false
+        s.clock.advance(0.6)
+        #expect(s.platform.frame(dev) == right)
+    }
+
+    @Test func kurodecksOwnMovesSetTheNewHome() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        _ = try engine.run(.maximize)
+        s.clock.advance(3)
+        #expect(s.platform.frame(dev) == full)
+    }
+
+    @Test func aSettledResizeBecomesTheHome() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        // Ghostty-style: lands a few px off its slot every time it's sized.
+        s.platform.afterSetFrame = { _, f in f.insetBy(dx: 0, dy: 3) }
+        _ = try engine.run(.maximize)
+        s.clock.advance(3)
+        let settled = s.platform.frame(dev)
+        #expect(settled == full.insetBy(dx: 0, dy: 3))
+        #expect(s.platform.pulses.count == 1)
+    }
+
+    @Test func givesUpOnAWindowThatKeepsMoving() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        let away = CGRect(x: 300, y: 300, width: 400, height: 400)
+        for _ in 0..<5 {
+            s.platform.setFrameDirectly(dev, away)
+            s.clock.advance(1.6)
+        }
+        #expect(s.platform.frame(dev) == away)
+        #expect(s.platform.pulses.filter { !$0.armed }.count == Ice.maxSnaps)
+    }
+
+    @Test func skipsWindowsOffScreen() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        s.platform.offScreen = [dev]
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(2)
+        #expect(s.platform.frame(dev) != right)
+    }
+
+    @Test func undoRestoresUnderIce() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        engine.bindings.first { $0.key == "f" }!.action()
+        s.clock.advance(2)
+        engine.undo()
+        s.clock.advance(3)
+        #expect(s.platform.frame(dev) == right)
+    }
+
+    @Test func offWithoutItsBlock() throws {
+        let s = Scene()
+        let engine = try s.start()
+        #expect(engine.iceOn == nil)
+        #expect(throws: CommandError("ice is off; add \"ice\": {} to the config")) { try engine.run(.ice) }
+    }
+
+    @Test func aReloadKeepsIceArmed() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(next.iceOn == true)
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(0.6)
+        #expect(s.platform.frame(dev) == right)
+    }
+
+    @Test func aKeyWithIceOffIsAMistake() throws {
+        var s = Scene()
+        s.features = ["ice": "false"]
+        s.edits = [(#""f": "maximize""#, #""f": "maximize", "i": "ice""#)]
+        #expect(throws: ConfigError("keys.ctrl+alt.i binds ice, but ICE is off; add ice: true to features")) { try s.start() }
+    }
+
+    // A slot-moved window, which the profile re-apply after a display change won't place.
+    @Test func aDisplayChangeRehomesInsteadOfStranding() throws {
+        let (s, engine, _) = try scene()
+        let dev = s.platform.addWindow("Finder")
+        s.platform.bringToFront(dev)
+        _ = try engine.run(.moveTo("left"))
+        _ = try engine.run(.ice)
+        // macOS pulls the window onto the remaining screen.
+        let moved = CGRect(x: 0, y: 0, width: 800, height: 600)
+        s.platform.setFrameDirectly(dev, moved)
+        engine.handle(.screensChanged)
+        s.clock.advance(Ice.screenSettle + 0.6)
+        #expect(s.platform.frame(dev) == moved)
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(0.6)
+        #expect(s.platform.frame(dev) == moved)
+    }
+
+    @Test func aDragJustAfterAPlacementStillSnapsBack() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        _ = try engine.run(.maximize)
+        s.platform.setFrameDirectly(dev, CGRect(x: 300, y: 300, width: 400, height: 400))
+        s.clock.advance(2)
+        #expect(s.platform.frame(dev) == full)
+    }
+
+    @Test func letsGoOfFullScreenWindows() throws {
+        let (s, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        s.platform.fullScreen = [dev]
+        s.platform.setFrameDirectly(dev, CGRect(x: 0, y: 0, width: 2000, height: 1000))
+        s.clock.advance(0.6)
+        #expect(engine.ice?.count == 1)
+    }
+
+    @Test func dropsAQuitAppsWindows() throws {
+        let (_, engine, dev) = try scene()
+        _ = try engine.run(.ice)
+        engine.handle(.appQuit(dev.pid))
+        #expect(engine.ice?.count == 1)
+    }
+
+    @Test func armingPulsesEachSlotOnce() throws {
+        let (s, engine, _) = try scene()
+        engine.switchTo(1)
+        _ = try engine.run(.ice)
+        #expect(s.platform.pulses.last?.rects.count == 2)
+    }
+}
+
+@MainActor
+struct HudTests {
+    private func scene(_ hud: String) throws -> (Scene, Engine) {
+        var s = Scene()
+        s.features = ["ice": "true"]
+        s.extra = #""hud": \#(hud),"#
+        s.platform.addWindow("Zed")
+        s.platform.addWindow("Helium", title: "x - Development")
+        s.platform.addWindow("Herdr")
+        s.platform.systemUptime = 2 * 86400 + 3 * 3600 + 14 * 60
+        return (s, try s.start())
+    }
+
+    private func values(_ s: Scene) -> [String] { s.platform.hud?.rows.map { "\($0.label)=\($0.value)" } ?? [] }
+
+    private func right(_ s: Scene) -> [String] { s.platform.hud?.right.map(\.label) ?? [] }
+
+    @Test func aBottomBarWithTheDefaultItemsAtLoad() throws {
+        let (s, _) = try scene("{}")
+        #expect(values(s) == ["PROFILE=DESK", "APP=DEV"])
+        #expect(right(s) == ["DATE", "TIME"])
+        #expect(s.platform.hud?.placement == .bar(top: false, reserve: true))
+        #expect(s.platform.hud?.screen == full)
+    }
+
+    @Test func aTopBarCanLetWindowsUnder() throws {
+        let (s, _) = try scene(#"{ "position": "top", "reserve": false, "right": ["uptime"] }"#)
+        #expect(s.platform.hud?.placement == .bar(top: true, reserve: false))
+        #expect(values(s) == ["PROFILE=DESK", "APP=DEV"])
+        #expect(right(s) == ["UPTIME"])
+    }
+
+    @Test func ownItemsDropTheDefaultRight() throws {
+        let (s, _) = try scene(#"{ "items": ["app"] }"#)
+        #expect(right(s).isEmpty)
+    }
+
+    @Test func itemsAreConfigurable() throws {
+        let (s, _) = try scene("""
+        { "position": "topLeft", "items": [
+            "apps", "uptime",
+            { "item": "date", "format": "yyyy" , "label": "YR" },
+            { "text": "WAKE UP", "tone": "muted" },
+        ] }
+        """)
+        #expect(values(s) == ["APPS=[DEV] HERDR", "UPTIME=2d 03h 14m", "YR=2027", "=WAKE UP"])
+        #expect(s.platform.hud?.rows.last?.tone == .muted)
+        #expect(s.platform.hud?.placement == .corner(.topLeft))
+    }
+
+    @Test func followsTheSwitcherAndIce() throws {
+        let (s, engine) = try scene(#"{ "items": ["app", "ice"] }"#)
+        engine.switchTo(1)
+        _ = try engine.run(.ice)
+        #expect(values(s) == ["APP=HERDR", "ICE=ARMED · 3"])
+    }
+
+    @Test func iceShowsAsAChipOnlyWhileArmed() throws {
+        let (s, engine) = try scene(#"{ "items": ["ice"] }"#)
+        #expect(values(s).isEmpty)
+        _ = try engine.run(.ice)
+        let row = try #require(s.platform.hud?.rows.first)
+        #expect(row.style == .chip && row.tone == .alert && row.icon == "snowflake")
+    }
+
+    @Test func theProfileIsAPillAndTheAppsAreTabs() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", "apps"] }"#)
+        engine.switchTo(1)
+        #expect(s.platform.hud?.rows.map(\.style) == [.pill, .tabs(["DEV", "HERDR"], current: 1)])
+    }
+
+    @Test func aBangMakesAShellValueAnAlertAndIconsOverride() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "shell": "x", "label": "VOL", "icon": "speaker" }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.finishShell(0, "!MUTED")
+        let row = try #require(s.platform.hud?.rows.first)
+        #expect(row.value == "MUTED" && row.tone == .alert && row.icon == "speaker")
+    }
+
+    @Test func aClickOpensThePopup() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile"], "right": [{ "item": "time", "label": "Now", "popup": "cal" }] }"#)
+        #expect(s.platform.hud?.right.first?.actionItem == 1)
+        #expect(s.platform.hud?.rows.first?.actionItem == nil)
+        engine.handle(.hudClicked(1))
+        #expect(s.platform.popups.map(\.command) == ["cal"])
+        #expect(s.platform.popups.first?.title == "NOW")
+    }
+
+    @Test func aClickRunsThenRefreshesTheItem() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "shell": "vol", "click": "mute", "every": 60 }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.finishShell(0, "50%")
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.shells.map(\.command) == ["vol", "mute"])
+        s.platform.finishShell(1, "")
+        #expect(s.platform.shells.map(\.command) == ["vol", "mute", "vol"])
+        s.platform.finishShell(2, "!MUTED")
+        #expect(s.platform.hud?.rows.first?.value == "MUTED")
+    }
+
+    @Test func scrollStepsPassTheirDirectionAndDontPileUp() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "shell": "vol", "scroll": "step", "every": 60 }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        engine.handle(.hudScrolled(0, delta: -1))
+        engine.handle(.hudScrolled(0, delta: -1))
+        #expect(s.platform.shells.map(\.command) == ["vol", "export DELTA=-1; step"])
+    }
+
+    @Test func volumeScrollsAndMutesNatively() throws {
+        let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
+        #expect(values(s) == ["VOL=50%"])
+        #expect(s.platform.hud?.rows.first?.actionItem == 0)
+        engine.handle(.hudScrolled(0, delta: 3))
+        #expect(values(s) == ["VOL=56%"])
+        #expect(s.platform.hud?.rows.first?.icon == "speaker.wave.2.fill")
+        engine.handle(.hudClicked(0))
+        #expect(values(s) == ["VOL=MUTED"])
+        #expect(s.platform.hud?.rows.first?.tone == .alert)
+        // Scrolling unmutes, and stops at the ends.
+        engine.handle(.hudScrolled(0, delta: 100))
+        #expect(values(s) == ["VOL=100%"])
+        #expect(s.platform.shells.isEmpty)
+    }
+
+    @Test func volumeFollowsChangesMadeElsewhere() throws {
+        let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
+        s.platform.volume = (0.2, false)
+        engine.handle(.volumeChanged)
+        #expect(values(s) == ["VOL=20%"])
+    }
+
+    @Test func aDeviceWithoutVolumeShowsADash() throws {
+        let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
+        s.platform.volume = nil
+        engine.handle(.hudScrolled(0, delta: 1))
+        engine.handle(.volumeChanged)
+        #expect(values(s) == ["VOL=—"])
+    }
+
+    @Test func clickAndPopupCantShareAnItem() throws {
+        var s = Scene()
+        s.extra = #""hud": { "items": [{ "item": "time", "click": "a", "popup": "b" }] },"#
+        #expect(throws: ConfigError("hud.items[0] can have click or popup, not both: both act on a click")) { try s.config() }
+    }
+
+    @Test func runsShellItemsOnTheirInterval() throws {
+        // Held: the HUD's callbacks don't keep the engine alive.
+        let (s, engine) = try scene(#"{ "items": [{ "shell": "echo hi", "label": "BAT", "every": 5 }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        #expect(values(s) == ["BAT=…"])
+        #expect(s.platform.shells.count == 1)
+        s.platform.finishShell(0, "87%")
+        #expect(values(s) == ["BAT=87%"])
+        s.clock.advance(4)
+        #expect(s.platform.shells.count == 1)
+        s.clock.advance(1)
+        #expect(s.platform.shells.count == 2)
+    }
+
+    @Test func aSlowShellNeverStacks() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "shell": "sleep 100", "every": 1 }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.clock.advance(10)
+        #expect(s.platform.shells.count == 1)
+    }
+
+    @Test func redrawsOnlyOnChange() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.clock.advance(10)
+        #expect(s.platform.hudDraws == 1)
+    }
+
+    @Test func hiddenStartsHiddenAndToggles() throws {
+        let (s, engine) = try scene(#"{ "hidden": true }"#)
+        #expect(s.platform.hud == nil)
+        _ = try engine.run(.hud)
+        #expect(s.platform.hud != nil)
+        _ = try engine.run(.hud)
+        #expect(s.platform.hud == nil)
+    }
+
+    @Test func movesWithTheScreen() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile"] }"#)
+        let moved = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        s.platform.screens = [ScreenInfo(name: "LF32TU87", frame: moved, usable: moved)]
+        engine.handle(.screensChanged)
+        #expect(s.platform.hud?.screen == moved)
+    }
+
+    @Test func aReloadKeepsItHidden() throws {
+        let (s, engine) = try scene("{}")
+        _ = try engine.run(.hud)
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(s.platform.hud == nil)
+        #expect(next.hudVisible == false)
+    }
+
+    @Test func theBarsSpaceMovesOnlyTheWindowsItMeets() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)
+        let finder = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 0, width: 600, height: 500))
+        let away = CGRect(x: 100, y: 600, width: 600, height: 300)
+        let notes = s.platform.addWindow("Notes", frame: away)
+        engine.handle(.hudSpaceChanged(from: nil, to: bar))
+        #expect(s.platform.frame(finder) == CGRect(x: 100, y: 28, width: 600, height: 472))
+        #expect(s.platform.frame(notes) == away)
+        engine.handle(.hudSpaceChanged(from: bar, to: nil))
+        #expect(s.platform.frame(finder) == CGRect(x: 100, y: 0, width: 600, height: 500))
+    }
+
+    @Test func theBarsSpaceKeepsUndo() throws {
+        let (s, engine) = try scene("{}")
+        let dev = s.platform.windows(pid: s.platform.process("Helium").pid)[0].ref
+        engine.bindings.first { $0.key == "f" }!.action()
+        #expect(s.platform.frame(dev) == full)
+        engine.handle(.hudSpaceChanged(from: nil, to: CGRect(x: 0, y: 0, width: 2000, height: 28)))
+        engine.undo()
+        // The right slot; `right` here is the helper above.
+        #expect(s.platform.frame(dev) == CGRect(x: 1000, y: 0, width: 1000, height: 1000))
+    }
+
+    @Test func aBottomBarCutsFromBelow() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 972, width: 2000, height: 28)
+        let w = s.platform.addWindow("Finder", frame: CGRect(x: 0, y: 500, width: 600, height: 500))
+        engine.handle(.hudSpaceChanged(from: nil, to: bar))
+        #expect(s.platform.frame(w) == CGRect(x: 0, y: 500, width: 600, height: 472))
+        engine.handle(.hudSpaceChanged(from: bar, to: nil))
+        #expect(s.platform.frame(w) == CGRect(x: 0, y: 500, width: 600, height: 500))
+    }
+
+    @Test func aReloadHidesIt() throws {
+        let (s, engine) = try scene("{}")
+        engine.stop()
+        #expect(s.platform.hud == nil)
+    }
+
+    @Test func badItemsFailAtLoad() throws {
+        let cases: [(String, String)] = [
+            (#"{ "items": ["weather"] }"#, "hud.items[0] 'weather' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
+            (#"{ "items": [{ "text": "a", "shell": "b" }] }"#, "hud.items[0] needs exactly one of item, text or shell"),
+            (#"{ "items": [{ "item": "app", "format": "HH" }] }"#, "hud.items[0]: format only applies to time, date and meeting"),
+            (#"{ "items": [{ "shell": "x", "every": 0 }] }"#, "hud.items[0].every must be at least 1 second"),
+            (#"{ "items": [{ "item": "time", "every": 5 }] }"#, "hud.items[0]: every only applies to shell"),
+            (#"{ "items": [{ "item": "time", "fromat": "HH" }] }"#, "hud.items[0] has an unknown key `fromat`"),
+            (#"{ "items": [{ "item": "app", "tone": "neon" }] }"#, "hud.items[0].tone 'neon' should be plain, bright, accent, alert or muted"),
+            (#"{ "position": "middle" }"#, "hud.position 'middle' should be one of top, bottom, topLeft, topRight, bottomLeft, bottomRight"),
+            (#"{ "right": ["weather"] }"#, "hud.right[0] 'weather' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
+            (#"{ "screen": "tv" }"#, "hud.screen names unknown screen 'tv'"),
+            (#"{ "position": "topLeft", "reserve": true }"#, "hud.reserve only applies to a bar (position top or bottom)"),
+        ]
+        for (hud, message) in cases {
+            var s = Scene()
+            s.extra = #""hud": \#(hud),"#
+            #expect(throws: ConfigError(message)) { try s.config() }
+        }
+    }
+
+    @Test func formatsUptime() {
+        #expect(Hud.duration(59 * 60) == "00h 59m")
+        #expect(Hud.duration(86400 + 60) == "1d 00h 01m")
+    }
+}

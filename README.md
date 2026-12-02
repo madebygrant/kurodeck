@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Kuromado logo" width="128" height="128">
+  <img src="docs/logo.png" alt="Kurodeck logo" width="128" height="128">
 </p>
 
-<h1 align="center">Kuromado</h1>
+<h1 align="center">Kurodeck</h1>
 
 <p align="center">Profile-based window layouts and an app switcher for macOS, driven by hotkeys.</p>
 
-Kuromado (黒窓, "black window") is a menu bar app, formerly Tessera. Each profile splits a screen with a layout and
+Kurodeck is a menu bar app. Each profile splits a screen with a layout and
 places your apps in its regions. One key applies a profile. Within a profile,
 an anchor app stays pinned while the switcher cycles the others through a
 second region.
@@ -29,8 +29,8 @@ second region.
 - A key sheet (`keys`, or Keys… in the menu): every key the config binds, on one card.
 - Deep dive (`dive`): dims everything but the focused window, following focus until you turn it off.
 - An optional glitch flash over the region on each switch (`features.glitch`), skipped under Reduce Motion.
-- ICE (`ice`): holds every window Kuromado placed where it is. Drag
-  or resize one away and it snaps back with a red pulse; Kuromado's own moves
+- ICE (`ice`): holds every window Kurodeck placed where it is. Drag
+  or resize one away and it snaps back with a red pulse; Kurodeck's own moves
   still work.
 - A HUD (`hud`): a bar across a screen, showing
   whatever you list, including your own shell commands. Windows keep clear of
@@ -39,7 +39,7 @@ second region.
 - Flip back to the previous app (`previous`) and undo the last move (`undo`, again to redo).
 - An overlay of the regions and their keys while you hold a modifier.
 - Config reload on save, hotkey collision checks and keyboard-layout-aware keys.
-- A `kuromado` CLI and `kuromado://` URLs, for Shortcuts, Raycast and the like.
+- A `kurodeck` CLI and `kurodeck://` URLs, for Shortcuts, Raycast and the like.
 - Open at login.
 
 ## Requirements
@@ -52,25 +52,25 @@ second region.
 
 ### From a release
 
-Download `Kuromado-<version>.dmg` from
-[Releases](https://github.com/madebygrant/kuromado/releases) and drag
-Kuromado to Applications. The build is Apple Silicon only.
+Download `Kurodeck-<version>.dmg` from
+[Releases](https://github.com/madebygrant/kurodeck/releases) and drag
+Kurodeck to Applications. The build is Apple Silicon only.
 
 The app is signed ad hoc and not notarized, so macOS blocks the first launch.
-Right-click Kuromado and choose Open, or run:
+Right-click Kurodeck and choose Open, or run:
 
 ```sh
-xattr -d com.apple.quarantine /Applications/Kuromado.app
+xattr -d com.apple.quarantine /Applications/Kurodeck.app
 ```
 
 Each update has a new ad hoc signature, so macOS drops the Accessibility
-grant. Remove Kuromado from System Settings > Privacy & Security >
+grant. Remove Kurodeck from System Settings > Privacy & Security >
 Accessibility and grant it again.
 
 To use the CLI, link it onto your `PATH`:
 
 ```sh
-ln -sf /Applications/Kuromado.app/Contents/MacOS/Kuromado ~/bin/kuromado
+ln -sf /Applications/Kurodeck.app/Contents/MacOS/Kurodeck ~/bin/kurodeck
 ```
 
 ### From source
@@ -79,14 +79,14 @@ ln -sf /Applications/Kuromado.app/Contents/MacOS/Kuromado ~/bin/kuromado
 make install IDENTITY="Your Signing Identity"
 ```
 
-This builds `Kuromado.app`, copies it to `~/Applications`, links the CLI to
-`~/bin/kuromado` and opens the app. macOS ties the Accessibility grant to the
+This builds `Kurodeck.app`, copies it to `~/Applications`, links the CLI to
+`~/bin/kurodeck` and opens the app. macOS ties the Accessibility grant to the
 signing identity, so use a stable one rather than an ad-hoc signature.
 
 ## Configure
 
 Copy `config.example.json` to
-`~/Library/Application Support/kuromado/config.json` and edit it. The file is
+`~/Library/Application Support/kurodeck/config.json` and edit it. The file is
 JSON5, so comments and trailing commas are fine. `make check` validates it,
 lists the connected screens, and prints every region's frame and every key.
 
@@ -139,27 +139,23 @@ that's off is an error.
 A config from before 0.3 fails to load with a message pointing here. Move it
 to this shape by hand; `config.example.json` is the old example rewritten.
 
-Coming from Tessera, move `~/Library/Application Support/tessera` to
-`kuromado`. Kuromado still answers `tessera://` links and copies the old app's
-saved settings across once.
-
 ## CLI and URLs
 
-The CLI and `kuromado://` URLs take the same commands:
+The CLI and `kurodeck://` URLs take the same commands:
 
 | CLI | URL |
 | --- | --- |
-| `kuromado apply netrunner` | `kuromado://apply/netrunner` |
-| `kuromado switch 2` or `switch zed` | `kuromado://switch/2` |
-| `kuromado move 1` or `move left` | `kuromado://move/1` |
-| `kuromado dive`, `ice`, `hud` | `kuromado://dive` and so on |
-| `kuromado find slack general` | `kuromado://find/slack` |
-| `kuromado split left`, `right`, `reset` | `kuromado://split/left` |
-| `kuromado save research` | |
-| `kuromado keys` (prints them) | `kuromado://keys` (shows the sheet) |
-| `kuromado cycle -1` | `kuromado://cycle/-1` |
-| `kuromado maximize`, `previous`, `undo` | `kuromado://maximize` and so on |
-| `kuromado status` | |
+| `kurodeck apply netrunner` | `kurodeck://apply/netrunner` |
+| `kurodeck switch 2` or `switch zed` | `kurodeck://switch/2` |
+| `kurodeck move 1` or `move left` | `kurodeck://move/1` |
+| `kurodeck dive`, `ice`, `hud` | `kurodeck://dive` and so on |
+| `kurodeck find slack general` | `kurodeck://find/slack` |
+| `kurodeck split left`, `right`, `reset` | `kurodeck://split/left` |
+| `kurodeck save research` | |
+| `kurodeck keys` (prints them) | `kurodeck://keys` (shows the sheet) |
+| `kurodeck cycle -1` | `kurodeck://cycle/-1` |
+| `kurodeck maximize`, `previous`, `undo` | `kurodeck://maximize` and so on |
+| `kurodeck status` | |
 
 The command prompt takes the same commands, with tab completion for profile,
 app and region names, and window names after `find`. `status` prints in the prompt itself.
@@ -184,7 +180,7 @@ label, format or colour:
   "position": "bottom",      // top, or a corner (topLeft...) for a small panel
   "screen": "external",      // a `screens` ref; the first screen if unset
   "reserve": true,           // windows keep clear of the bar; false lets them under
-  "hidden": false,           // true starts it hidden until its key or `kuromado hud`
+  "hidden": false,           // true starts it hidden until its key or `kurodeck hud`
   "items": [
     "profile", "apps", "ice", "dive",
     { "text": "WAKE UP, NEO", "tone": "muted" },
@@ -229,7 +225,7 @@ columns; click the item again or anywhere else to close it. After a `click` or
 ```json5
 { "shell": "brightness -l | awk '/brightness/ { printf \"%d%%\", $4 * 100; exit }'", "icon": "sun.max",
   "scroll": "brightness $(brightness -l | awk -v d=$DELTA '/brightness/ { print $4 + d * 0.05; exit }')" },
-{ "shell": "…", "icon": "wifi", "popup": "\"$HOME/Library/Application Support/kuromado/scripts/wifi.sh\"" },
+{ "shell": "…", "icon": "wifi", "popup": "\"$HOME/Library/Application Support/kurodeck/scripts/wifi.sh\"" },
 ```
 
 Longer commands are easier to keep as scripts beside the config, as above.
@@ -237,11 +233,11 @@ Longer commands are easier to keep as scripts beside the config, as above.
 ## Development
 
 ```sh
-make test   # run the KuromadoCore tests
+make test   # run the KurodeckCore tests
 make icon   # regenerate Resources/AppIcon.icns
 ```
 
-The tests cover KuromadoCore. The macOS side (`Sources/Kuromado`) has none, so
+The tests cover KurodeckCore. The macOS side (`Sources/Kurodeck`) has none, so
 after changing it, check these by hand on the installed app:
 
 - Peek: hold a switcher number past `features.peek`, let go of the modifiers
@@ -252,10 +248,10 @@ after changing it, check these by hand on the installed app:
 - Drag: hold the move keys' modifiers mid-drag and the regions show; let go over one.
 - Prompt: the `prompt` key, type, Tab, Return; the app you were in keeps focus.
 - Font: the prompt and overlay draw in Nordwand Mono.
-- ICE: `kuromado ice`, drag a placed window away and let go; it snaps back
+- ICE: `kurodeck ice`, drag a placed window away and let go; it snaps back
   with a red pulse. A switch still moves windows.
 - HUD bar: spans its screen, the time ticks, and a `shell` item fills in.
-- HUD space: `kuromado hud` off and on; only windows under the bar shrink and
+- HUD space: `kurodeck hud` off and on; only windows under the bar shrink and
   grow back, the rest stay put, and undo still works.
 - HUD hover and scroll: an item with actions washes gold under the pointer and
   keeps it through the clock's tick; scrolling volume moves in small, smooth
@@ -281,6 +277,6 @@ builds the app and attaches the DMG to the release.
 
 ## License
 
-[MIT](LICENSE). Kuromado ships [Nordwand Mono](https://github.com/tywr/Nordwand-Mono)
+[MIT](LICENSE). Kurodeck ships [Nordwand Mono](https://github.com/tywr/Nordwand-Mono)
 by Tanguy Vivier under the SIL Open Font License 1.1, in `Resources/Fonts` with
 its licence.

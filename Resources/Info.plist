@@ -5,13 +5,13 @@
 	<key>ATSApplicationFontsPath</key>
 	<string>Fonts</string>
 	<key>CFBundleExecutable</key>
-	<string>Kuromado</string>
+	<string>Kurodeck</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.kuromado</string>
+	<string>local.kurodeck</string>
 	<key>CFBundleName</key>
-	<string>Kuromado</string>
+	<string>Kurodeck</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -20,11 +20,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>local.kuromado</string>
+			<string>local.kurodeck</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>kuromado</string>
-				<string>tessera</string>
+				<string>kurodeck</string>
 			</array>
 		</dict>
 	</array>

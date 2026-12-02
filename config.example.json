@@ -1,8 +1,8 @@
-// kuromado config. Copy to ~/Library/Application Support/kuromado/config.json.
+// kurodeck config. Copy to ~/Library/Application Support/kurodeck/config.json.
 // JSON5: comments and trailing commas are fine.
 {
   // Your name for a screen -> part of its real name. Unmatched names fall back
-  // to the primary screen. `Kuromado --check` lists the connected ones.
+  // to the primary screen. `Kurodeck --check` lists the connected ones.
   "screens": {
     "main": "Built-in Retina Display",
     "external": "LF32TU87",
@@ -87,7 +87,7 @@
   },
 
   // What's on. A key bound to something that's off is an error.
-  //   ice         holds placed windows where they are; off until its key or `kuromado ice`
+  //   ice         holds placed windows where they are; off until its key or `kurodeck ice`
   //   glitch      a brief glitch over the region on each switch (not under Reduce Motion)
   //   peek        hold a number this many seconds to look; letting go goes back
   //   overlay     hold the switch or move modifiers this long to see what each key does

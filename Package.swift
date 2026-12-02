@@ -2,19 +2,19 @@
 import PackageDescription
 
 let package = Package(
-    name: "Kuromado",
+    name: "Kurodeck",
     platforms: [.macOS(.v15)],
     targets: [
-        .target(name: "KuromadoCore"),
+        .target(name: "KurodeckCore"),
         .executableTarget(
-            name: "Kuromado",
-            dependencies: ["KuromadoCore"],
+            name: "Kurodeck",
+            dependencies: ["KurodeckCore"],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("Carbon"),
             ]
         ),
-        .testTarget(name: "KuromadoCoreTests", dependencies: ["KuromadoCore"]),
+        .testTarget(name: "KurodeckCoreTests", dependencies: ["KurodeckCore"]),
     ]
 )

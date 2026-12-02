@@ -1,0 +1,644 @@
+import AppKit
+import KurodeckCore
+
+// Red edges on locked slots. Arming lights every one; a snap-back double-blinks
+// the one it restored.
+@MainActor
+enum IcePulse {
+    private static var panels: [NSPanel] = []
+    private static var generation = 0
+
+    static func flash(_ rects: [CGRect], armed: Bool) {
+        generation += 1
+        let mine = generation
+        panels.forEach { $0.orderOut(nil) }
+        panels = rects.filter { $0.width > 0 }.map { rect in
+            let panel = clickThroughPanel(level: NSWindow.Level(rawValue: diveLevel.rawValue + 1))
+            panel.contentView = edges(size: rect.size, label: armed ? "ICE // ARMED" : "ICE // RESTORED")
+            panel.setFrame(cocoa(rect), display: true)
+            panel.alphaValue = 1
+            panel.orderFrontRegardless()
+            return panel
+        }
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let steps: [(Double, CGFloat)] = still || armed ? [(0.5, 1)] : [(0.12, 0.2), (0.24, 1), (0.5, 1)]
+        for (at, alpha) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                MainActor.assumeIsolated {
+                    guard generation == mine else { return }
+                    panels.forEach { $0.alphaValue = alpha }
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (armed ? 0.9 : 0.6)) {
+            MainActor.assumeIsolated {
+                guard generation == mine else { return }
+                let fading = panels
+                NSAnimationContext.runAnimationGroup({ ctx in
+                    ctx.duration = 0.3
+                    fading.forEach { $0.animator().alphaValue = 0 }
+                }) {
+                    MainActor.assumeIsolated { if generation == mine { fading.forEach { $0.orderOut(nil) } } }
+                }
+            }
+        }
+    }
+
+    static func edges(size: CGSize, label: String) -> NSView {
+        let view = NSView(frame: NSRect(origin: .zero, size: size))
+        view.wantsLayer = true
+        let layer = view.layer!
+        layer.backgroundColor = Theme.danger.withAlphaComponent(0.07).cgColor
+        layer.borderColor = Theme.danger.cgColor
+        layer.borderWidth = 2
+        layer.shadowColor = Theme.danger.cgColor
+        layer.shadowRadius = 8
+        layer.shadowOpacity = 0.8
+        layer.shadowOffset = .zero
+        let tag = NSTextField(labelWithString: " " + label + " ")
+        tag.font = Theme.mono(11, .bold)
+        tag.textColor = Theme.onAccent
+        tag.drawsBackground = true
+        tag.backgroundColor = Theme.danger
+        tag.sizeToFit()
+        tag.setFrameOrigin(NSPoint(x: 14, y: size.height - tag.frame.height - 14))
+        view.addSubview(tag)
+        return view
+    }
+}
+
+// The HUD panel: label and value columns in a corner, under deep dive so it
+// dims with everything else.
+@MainActor
+enum HudWindow {
+    private static var panel: NSPanel?
+    private static var bar: NSPanel?
+    static let margin: CGFloat = 12
+    static let barHeight: CGFloat = 28
+
+    static func showPanel(_ rows: [HudRow], corner: HudCorner, in area: CGRect) {
+        bar?.orderOut(nil)
+        let panel = self.panel ?? clickThroughPanel(level: .floating)
+        self.panel = panel
+        let view = content(rows)
+        // Read first: becoming the content view resizes it to the panel.
+        let size = view.frame.size
+        panel.contentView = view
+        let x = [.topLeft, .bottomLeft].contains(corner) ? area.minX + margin : area.maxX - size.width - margin
+        let y = [.topLeft, .topRight].contains(corner) ? area.minY + margin : area.maxY - size.height - margin
+        panel.setFrame(cocoa(CGRect(x: x, y: y, width: size.width, height: size.height)), display: true)
+        panel.orderFrontRegardless()
+    }
+
+    // With `passThrough` (a bar windows can go under), only the items take the
+    // mouse; anywhere else a click reaches the window beneath.
+    static func showBar(left: [HudRow], right: [HudRow], in rect: CGRect, top: Bool, passThrough: Bool) {
+        panel?.orderOut(nil)
+        let bar = self.bar ?? {
+            let p = clickThroughPanel(level: .floating)
+            // Stays off full-screen apps, as the menu bar does.
+            p.collectionBehavior.remove(.fullScreenAuxiliary)
+            // Items with a click, scroll or popup take the mouse.
+            p.ignoresMouseEvents = false
+            p.acceptsMouseMovedEvents = true
+            return p
+        }()
+        self.bar = bar
+        // One view kept across redraws, so a scroll gesture's leftover and the
+        // hover survive the clock's tick.
+        let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
+        bar.setFrame(cocoa(rect), display: false)
+        _ = barContent(left: left, right: right, size: rect.size, top: top, into: view)
+        if bar.contentView !== view { bar.contentView = view }
+        barTop = top
+        bar.orderFrontRegardless()
+        view.passThrough = passThrough
+        if passThrough {
+            bar.ignoresMouseEvents = true
+            // Other apps' moves; over the bar's own items they come to the view.
+            if moveMonitor == nil {
+                moveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
+                    MainActor.assumeIsolated { HudWindow.pointerMoved() }
+                }
+            }
+        } else {
+            bar.ignoresMouseEvents = false
+            if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
+            moveMonitor = nil
+        }
+        view.hover(at: view.convert(bar.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    private static var moveMonitor: Any?
+
+    // Takes the mouse only while the pointer is over an item.
+    static func pointerMoved() {
+        guard let bar, let view = bar.contentView as? BarView, view.passThrough else { return }
+        let p = view.convert(bar.mouseLocationOutsideOfEventStream, from: nil)
+        let over = view.regions.contains { $0.rect.contains(p) }
+        if bar.ignoresMouseEvents == over { bar.ignoresMouseEvents = !over }
+        view.hover(at: p)
+    }
+
+    // Sent clicks and scroll steps; set by MacPlatform.
+    static var onEvent: ((PlatformEvent) -> Void)?
+    private(set) static var barTop = true
+
+    // Where an item sits, in screen (top-left) coordinates, for its popup.
+    static func frame(ofItem item: Int) -> CGRect? {
+        guard let bar, bar.isVisible, let view = bar.contentView as? BarView,
+              let local = view.regions.first(where: { $0.item == item && $0.tab == nil })?.rect
+        else { return nil }
+        let screen = bar.convertToScreen(view.convert(local, to: nil))
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        return CGRect(x: screen.minX, y: primaryHeight - screen.maxY, width: screen.width, height: screen.height)
+    }
+
+    static func hide() {
+        panel?.orderOut(nil)
+        bar?.orderOut(nil)
+    }
+
+    private static func color(_ tone: HudRow.Tone) -> NSColor {
+        switch tone {
+        case .plain: Theme.soft
+        case .bright: .white
+        case .accent: Theme.accent
+        case .alert: Theme.danger
+        case .muted: Theme.muted
+        }
+    }
+
+    // A piece of the bar: how wide it is, and how to put it down at an x.
+    private typealias Piece = (width: CGFloat, place: (CGFloat) -> Void)
+
+    // The wordmark, then the left items; the right items pack in from the far
+    // end. Spacing does the grouping, with one rule after the wordmark.
+    static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, into view: BarView? = nil) -> BarView {
+        let root = view ?? BarView(frame: NSRect(origin: .zero, size: size))
+        root.reset()
+        root.layer?.backgroundColor = Theme.panel.cgColor
+        let h = size.height
+        // A faint raster, lighter than deep dive's.
+        let lines = CALayer()
+        lines.frame = root.bounds
+        lines.backgroundColor = scanlines
+        root.layer?.addSublayer(lines)
+        // The edge facing the windows: gold under the mark, fading across the bar.
+        let rule = CAGradientLayer()
+        rule.frame = CGRect(x: 0, y: top ? 0 : h - 1, width: size.width, height: 1)
+        rule.startPoint = CGPoint(x: 0, y: 0.5)
+        rule.endPoint = CGPoint(x: 1, y: 0.5)
+        rule.colors = [0.7, 0.18, 0.12].map { Theme.accent.withAlphaComponent($0).cgColor }
+        rule.locations = [0, 0.35, 1]
+        root.layer?.addSublayer(rule)
+
+        func field(_ string: String, _ font: NSFont, _ color: NSColor, kern: CGFloat = 0) -> NSTextField {
+            let f = NSTextField(labelWithString: "")
+            f.attributedStringValue = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color, .kern: kern])
+            f.sizeToFit()
+            return f
+        }
+        // Mixed type sizes share one baseline, set by centring a value.
+        let probe = field("0", Theme.mono(12), .clear)
+        let baseline = ((h - probe.frame.height) / 2).rounded() + probe.lastBaselineOffsetFromBottom
+        func put(_ f: NSTextField, _ x: CGFloat) {
+            f.setFrameOrigin(NSPoint(x: x, y: (baseline - f.lastBaselineOffsetFromBottom).rounded()))
+            root.addSubview(f)
+        }
+        func symbol(_ name: String?, _ color: NSColor) -> NSImageView? {
+            guard let name, let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .medium)) else { return nil }
+            let v = NSImageView(image: image)
+            v.contentTintColor = color
+            v.setFrameSize(image.size)
+            return v
+        }
+        func putIcon(_ v: NSView, _ x: CGFloat) {
+            v.setFrameOrigin(NSPoint(x: x, y: ((h - v.frame.height) / 2).rounded()))
+            root.addSubview(v)
+        }
+        // Top-left and bottom-right corners cut, as the mark's tiles are.
+        func box(_ x: CGFloat, _ width: CGFloat, fill: NSColor, stroke: NSColor?) {
+            let r = CGRect(x: x, y: ((h - 18) / 2).rounded(), width: width, height: 18).insetBy(dx: 0.5, dy: 0.5)
+            let cut: CGFloat = 5
+            let path = CGMutablePath()
+            path.addLines(between: [
+                CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY - cut),
+                CGPoint(x: r.maxX - cut, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY + cut),
+            ])
+            path.closeSubpath()
+            let shape = CAShapeLayer()
+            shape.path = path
+            shape.fillColor = fill.cgColor
+            shape.strokeColor = stroke?.cgColor
+            shape.lineWidth = 1
+            let v = NSView(frame: root.bounds)
+            v.wantsLayer = true
+            v.layer?.addSublayer(shape)
+            root.addSubview(v)
+        }
+        func glow(_ v: NSView) {
+            v.layer?.shadowColor = Theme.accent.cgColor
+            v.layer?.shadowRadius = 4
+            v.layer?.shadowOpacity = 0.8
+            v.layer?.shadowOffset = .zero
+            v.layer?.masksToBounds = false
+        }
+
+        func piece(_ row: HudRow) -> Piece {
+            let tint = color(row.tone)
+            switch row.style {
+            case .pill:
+                let t = field(row.value, Theme.mono(11, .bold), Theme.onAccent, kern: 0.5)
+                let w = t.frame.width + 16
+                return (w, { x in box(x, w, fill: tint, stroke: nil); put(t, x + 8) })
+            case .chip:
+                let t = field(row.value, Theme.mono(11, .semibold), tint, kern: 0.5)
+                let icon = symbol(row.icon, tint)
+                let iconW = icon.map { $0.frame.width + 5 } ?? 0
+                let w = iconW + t.frame.width + 16
+                return (w, { x in
+                    box(x, w, fill: tint.withAlphaComponent(0.12), stroke: tint.withAlphaComponent(0.7))
+                    if let icon { putIcon(icon, x + 8) }
+                    put(t, x + 8 + iconW)
+                })
+            case let .tabs(names, current):
+                var parts: [(NSTextField, NSTextField)] = []
+                for (i, name) in names.enumerated() {
+                    let on = i == current
+                    parts.append((field("\(i + 1)", Theme.mono(10, .medium), on ? Theme.accent : Theme.muted.withAlphaComponent(0.7)),
+                                  field(name, Theme.mono(12, on ? .semibold : .regular), on ? .white : Theme.muted)))
+                }
+                let gap: CGFloat = 14
+                let w = parts.map { $0.0.frame.width + 5 + $0.1.frame.width }.reduce(0, +) + gap * CGFloat(max(parts.count - 1, 0))
+                return (w, { x in
+                    var x = x
+                    for (i, (n, name)) in parts.enumerated() {
+                        put(n, x)
+                        put(name, x + n.frame.width + 5)
+                        let tabW = n.frame.width + 5 + name.frame.width
+                        // Ahead of the whole item's region, so a click finds the tab first.
+                        if let item = row.actionItem {
+                            root.regions.append((NSRect(x: x - 5, y: 0, width: tabW + 10, height: h), item, i))
+                        }
+                        // The current tab's underline sits on the edge facing the windows.
+                        if i == current { glow(fill(root, NSRect(x: x, y: top ? 0 : h - 2, width: tabW, height: 2), Theme.accent)) }
+                        x += tabW + gap
+                    }
+                })
+            case .text:
+                let valueColor = row.tone == .plain ? Theme.soft : tint
+                let weight: NSFont.Weight = row.tone == .plain || row.tone == .muted ? .regular : .semibold
+                let v = field(row.value, Theme.mono(12, weight), valueColor)
+                // An alert tints its icon too, so a red MUTED reads from across the room.
+                let iconColor = row.tone == .alert ? tint : Theme.muted
+                if let icon = symbol(row.icon, iconColor) {
+                    let lead = icon.frame.width + (row.value.isEmpty ? 0 : 6)
+                    return (lead + v.frame.width, { x in putIcon(icon, x); put(v, x + lead) })
+                }
+                guard !row.label.isEmpty else { return (v.frame.width, { x in put(v, x) }) }
+                let l = field(row.label.uppercased(), Theme.mono(10, .medium), Theme.muted, kern: 0.5)
+                return (l.frame.width + 6 + v.frame.width, { x in put(l, x); put(v, x + l.frame.width + 6) })
+            }
+        }
+
+        let pad: CGFloat = 14, gapLeft: CGFloat = 18, gapRight: CGFloat = 20
+        let mark = NSImageView(image: StatusIcon.mark(Theme.accent))
+        mark.setFrameSize(NSSize(width: 16, height: 16))
+        mark.imageScaling = .scaleProportionallyUpOrDown
+        mark.wantsLayer = true
+        glow(mark)
+        mark.layer?.shadowRadius = 3
+        mark.layer?.shadowOpacity = 0.6
+        putIcon(mark, pad)
+        var x = pad + mark.frame.width + 14
+        fill(root, NSRect(x: x, y: ((h - 12) / 2).rounded(), width: 1, height: 12), NSColor(white: 1, alpha: 0.1))
+        x += 1 + 14
+        // A little wider than the item, so it's an easy target.
+        func region(_ row: HudRow, _ x: CGFloat, _ width: CGFloat) {
+            guard let item = row.actionItem else { return }
+            root.regions.append((NSRect(x: x - 6, y: 0, width: width + 12, height: h), item, nil))
+        }
+        for row in left {
+            let p = piece(row)
+            p.place(x)
+            region(row, x, p.width)
+            x += p.width + gapLeft
+        }
+        x = size.width - pad
+        for row in right.reversed() {
+            let p = piece(row)
+            x -= p.width
+            p.place(x)
+            region(row, x, p.width)
+            x -= gapRight
+        }
+        root.raiseWash()
+        return root
+    }
+
+    @discardableResult
+    private static func fill(_ parent: NSView, _ rect: NSRect, _ color: NSColor) -> NSView {
+        let v = NSView(frame: rect)
+        v.wantsLayer = true
+        v.layer?.backgroundColor = color.cgColor
+        parent.addSubview(v)
+        return v
+    }
+
+    // One line in three, at a quarter of deep dive's strength.
+    private static let scanlines: CGColor = {
+        let image = NSImage(size: NSSize(width: 1, height: 3), flipped: false) { _ in
+            NSColor(white: 1, alpha: 0.018).setFill()
+            NSRect(x: 0, y: 0, width: 1, height: 1).fill()
+            return true
+        }
+        return NSColor(patternImage: image).cgColor
+    }()
+
+    static func content(_ rows: [HudRow]) -> NSView {
+        let pad: CGFloat = 14, rowH: CGFloat = 20, headerH: CGFloat = 26, gapX: CGFloat = 16
+        let labels = rows.map { row -> NSTextField in
+            let f = NSTextField(labelWithString: row.label.uppercased())
+            f.font = Theme.mono(10, .medium)
+            f.textColor = Theme.muted
+            f.sizeToFit()
+            return f
+        }
+        let values = rows.map { row -> NSTextField in
+            let f = NSTextField(labelWithString: row.value)
+            f.font = Theme.mono(13, row.tone == .plain ? .regular : .semibold)
+            f.textColor = color(row.tone)
+            f.lineBreakMode = .byTruncatingTail
+            f.sizeToFit()
+            return f
+        }
+        let header = NSTextField(labelWithString: Theme.header("HUD"))
+        header.font = Theme.mono(10, .medium)
+        header.textColor = Theme.accent.withAlphaComponent(0.8)
+        header.sizeToFit()
+
+        let labelW = labels.map(\.frame.width).max() ?? 0
+        let valueW = min(values.map(\.frame.width).max() ?? 0, 420)
+        let width = max(pad * 2 + labelW + (labelW > 0 ? gapX : 0) + valueW, header.frame.width + pad * 2)
+        let height = headerH + CGFloat(rows.count) * rowH + pad - 4
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: ceil(width), height: ceil(height)))
+        root.wantsLayer = true
+        root.layer?.backgroundColor = Theme.card.cgColor
+        root.layer?.cornerRadius = 8
+        root.layer?.borderColor = Theme.border.withAlphaComponent(0.5).cgColor
+        root.layer?.borderWidth = 1
+
+        header.setFrameOrigin(NSPoint(x: pad, y: height - headerH + 4))
+        root.addSubview(header)
+        let rule = NSView(frame: NSRect(x: pad, y: height - headerH, width: width - pad * 2, height: 1))
+        rule.wantsLayer = true
+        rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.25).cgColor
+        root.addSubview(rule)
+
+        for (i, (label, value)) in zip(labels, values).enumerated() {
+            let y = height - headerH - 6 - CGFloat(i + 1) * rowH + 2
+            value.frame = NSRect(x: pad + labelW + (labelW > 0 ? gapX : 0), y: y, width: valueW, height: value.frame.height)
+            // On the value's baseline: the label's type is smaller.
+            let baseline = y + value.lastBaselineOffsetFromBottom
+            label.setFrameOrigin(NSPoint(x: pad, y: (baseline - label.lastBaselineOffsetFromBottom).rounded()))
+            root.addSubview(label)
+            root.addSubview(value)
+        }
+        return root
+    }
+}
+
+// The bar's view: hit areas for the items that act, a hover wash over the one
+// under the pointer, and clicks and scroll steps sent on.
+final class BarView: NSView {
+    // A tab of the `apps` item has its own, ahead of the item's.
+    var regions: [(rect: NSRect, item: Int, tab: Int?)] = []
+    var passThrough = false
+    private let wash = CALayer()
+    // A trackpad scrolls in points; this many make one step.
+    private var pending: CGFloat = 0
+    private static let pointsPerStep: CGFloat = 6
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        wash.backgroundColor = Theme.accent.withAlphaComponent(0.1).cgColor
+        wash.isHidden = true
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // Clears the last drawing; the wash and the scroll leftover stay.
+    func reset() {
+        subviews.forEach { $0.removeFromSuperview() }
+        layer?.sublayers?.filter { $0 !== wash }.forEach { $0.removeFromSuperlayer() }
+        regions = []
+    }
+
+    // Over everything drawn since.
+    func raiseWash() {
+        wash.removeFromSuperlayer()
+        layer?.addSublayer(wash)
+    }
+
+    func hover(at point: NSPoint) {
+        let hit = regions.first { $0.rect.contains(point) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if wash.superlayer == nil { layer?.addSublayer(wash) }
+        wash.isHidden = hit == nil
+        if let hit { wash.frame = hit.rect }
+        CATransaction.commit()
+    }
+
+    private func region(_ event: NSEvent) -> (item: Int, tab: Int?)? {
+        let p = convert(event.locationInWindow, from: nil)
+        return regions.first { $0.rect.contains(p) }.map { ($0.item, $0.tab) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if passThrough { return HudWindow.pointerMoved() }
+        hover(at: convert(event.locationInWindow, from: nil))
+    }
+    override func mouseExited(with event: NSEvent) {
+        if passThrough { return HudWindow.pointerMoved() }
+        hover(at: NSPoint(x: -1, y: -1))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        // A click on the bar but not an item closes a popup, as one elsewhere does.
+        guard let hit = region(event) else { return HudPopup.close() }
+        HudWindow.onEvent?(hit.tab.map { .hudTabClicked(hit.item, tab: $0) } ?? .hudClicked(hit.item))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let i = region(event)?.item else { return }
+        // Physical direction: up is up, whatever natural scrolling says.
+        let dy = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+        guard event.hasPreciseScrollingDeltas else {
+            if dy != 0 { HudWindow.onEvent?(.hudScrolled(i, delta: dy > 0 ? 1 : -1)) }
+            return
+        }
+        pending += dy
+        while abs(pending) >= Self.pointsPerStep {
+            let step = pending > 0 ? 1 : -1
+            pending -= CGFloat(step) * Self.pointsPerStep
+            HudWindow.onEvent?(.hudScrolled(i, delta: step))
+        }
+        if event.phase == .ended || event.momentumPhase == .ended { pending = 0 }
+    }
+}
+
+// The dropdown under a bar item: a command's output, `key: value` lines in
+// two columns. Click the item again, or anywhere else, to close it.
+@MainActor
+enum HudPopup {
+    private static var panel: NSPanel?
+    private static var open: Int?
+    private static var monitor: Any?
+    private static var generation = 0
+
+    static func toggle(item: Int, title: String, command: String, timeout: Double, run: (String, Double, @escaping @MainActor (String) -> Void) -> Void) {
+        if open == item { return close() }
+        guard let anchor = HudWindow.frame(ofItem: item) else { return }
+        open = item
+        generation += 1
+        shown = nil
+        let mine = generation
+        show(title: title, lines: ["…"], anchor: anchor)
+        run(command, timeout) { output in
+            guard generation == mine, open == item, let anchor = HudWindow.frame(ofItem: item) else { return }
+            show(title: title, lines: output.isEmpty ? ["(nothing)"] : output.components(separatedBy: "\n"), anchor: anchor)
+        }
+        closeOnClicks()
+    }
+
+    static func toggle(item: Int, title: String, lines: [String]) {
+        if open == item { return close() }
+        guard let anchor = HudWindow.frame(ofItem: item) else { return }
+        open = item
+        generation += 1
+        shown = (title, lines)
+        show(title: title, lines: lines, anchor: anchor)
+        closeOnClicks()
+    }
+
+    // What a `lines` popup is showing, so an update that changes nothing redraws nothing.
+    private static var shown: (title: String, lines: [String])?
+
+    static func update(item: Int, lines: [String]) {
+        guard open == item, let shown, shown.lines != lines, let anchor = HudWindow.frame(ofItem: item) else { return }
+        self.shown = (shown.title, lines)
+        show(title: shown.title, lines: lines, anchor: anchor)
+    }
+
+    // Other apps' clicks; the bar's own come in as item clicks.
+    private static func closeOnClicks() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
+            MainActor.assumeIsolated { close() }
+        }
+    }
+
+    static func close() {
+        open = nil
+        panel?.orderOut(nil)
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private static func show(title: String, lines: [String], anchor: CGRect) {
+        let panel = self.panel ?? clickThroughPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1))
+        self.panel = panel
+        let view = content(title: title, lines: lines)
+        let size = view.frame.size
+        panel.contentView = view
+        let screen = NSScreen.screens.map { s -> CGRect in
+            let ph = NSScreen.screens.first?.frame.height ?? 0
+            return CGRect(x: s.frame.minX, y: ph - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+        }.first { $0.intersects(anchor) } ?? anchor
+        let x = min(max(anchor.minX, screen.minX + 8), screen.maxX - size.width - 8)
+        let y = HudWindow.barTop ? anchor.maxY + 6 : anchor.minY - size.height - 6
+        panel.setFrame(cocoa(CGRect(x: x, y: y, width: size.width, height: size.height)), display: true)
+        panel.orderFrontRegardless()
+    }
+
+    static let maxLines = 24
+
+    static func content(title: String, lines: [String]) -> NSView {
+        let pad: CGFloat = 14, rowH: CGFloat = 20, headerH: CGFloat = 28
+        func field(_ s: String, _ font: NSFont, _ color: NSColor) -> NSTextField {
+            let f = NSTextField(labelWithString: s)
+            f.font = font
+            f.textColor = color
+            f.lineBreakMode = .byTruncatingTail
+            f.sizeToFit()
+            return f
+        }
+        let shown = lines.count > maxLines ? Array(lines.prefix(maxLines - 1)) + ["… \(lines.count - maxLines + 1) more lines"] : lines
+        let rows: [(NSTextField?, NSTextField)] = shown.map { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("# ") {
+                return (nil, field(String(trimmed.dropFirst(2)), Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85)))
+            }
+            if let r = trimmed.range(of: ": "), trimmed.distance(from: trimmed.startIndex, to: r.lowerBound) <= 24 {
+                return (field(String(trimmed[..<r.lowerBound]).uppercased(), Theme.mono(10, .medium), Theme.muted),
+                        field(String(trimmed[r.upperBound...]), Theme.mono(12), Theme.soft))
+            }
+            return (nil, field(trimmed, Theme.mono(12), Theme.soft))
+        }
+        let header = field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+        let labelW = rows.compactMap { $0.0?.frame.width }.max() ?? 0
+        let col = labelW > 0 ? labelW + 16 : 0
+        let valueW = min(rows.map { $0.0 == nil ? $0.1.frame.width - col : $0.1.frame.width }.max() ?? 0, 460)
+        let width = ceil(max(pad * 2 + col + valueW, header.frame.width + 20 + pad * 2, 220))
+        let height = ceil(headerH + CGFloat(rows.count) * rowH + pad - 2)
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        root.wantsLayer = true
+        // Corners cut like the bar's pills.
+        let cut: CGFloat = 8
+        let r = root.bounds.insetBy(dx: 0.5, dy: 0.5)
+        let path = CGMutablePath()
+        path.addLines(between: [
+            CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY - cut),
+            CGPoint(x: r.maxX - cut, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY + cut),
+        ])
+        path.closeSubpath()
+        let shape = CAShapeLayer()
+        shape.path = path
+        shape.fillColor = Theme.panel.cgColor
+        shape.strokeColor = Theme.accent.withAlphaComponent(0.45).cgColor
+        shape.lineWidth = 1
+        root.layer?.addSublayer(shape)
+
+        header.setFrameOrigin(NSPoint(x: pad + 20, y: height - headerH + 6))
+        root.addSubview(header)
+        let mark = Theme.mark(12)
+        mark.setFrameOrigin(NSPoint(x: pad, y: (header.frame.midY - 6).rounded()))
+        root.addSubview(mark)
+        let rule = NSView(frame: NSRect(x: pad, y: height - headerH, width: width - pad * 2, height: 1))
+        rule.wantsLayer = true
+        rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.2).cgColor
+        root.addSubview(rule)
+        for (i, (label, value)) in rows.enumerated() {
+            let y = height - headerH - 6 - CGFloat(i + 1) * rowH + 2
+            value.frame = NSRect(x: pad + (label == nil ? 0 : col), y: y, width: label == nil ? width - pad * 2 : valueW,
+                                 height: value.frame.height)
+            root.addSubview(value)
+            if let label {
+                let baseline = y + value.lastBaselineOffsetFromBottom
+                label.setFrameOrigin(NSPoint(x: pad, y: (baseline - label.lastBaselineOffsetFromBottom).rounded()))
+                root.addSubview(label)
+            }
+        }
+        return root
+    }
+}

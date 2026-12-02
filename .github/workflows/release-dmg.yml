@@ -21,21 +21,21 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${TAG#v}" build/Kuromado.app/Contents/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" build/Kuromado.app/Contents/Info.plist
-          codesign --force --sign - build/Kuromado.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${TAG#v}" build/Kurodeck.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" build/Kurodeck.app/Contents/Info.plist
+          codesign --force --sign - build/Kurodeck.app
 
       - name: Make DMG
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           mkdir -p build/dmg
-          cp -R build/Kuromado.app build/dmg/
+          cp -R build/Kurodeck.app build/dmg/
           ln -s /Applications build/dmg/Applications
-          hdiutil create -volname Kuromado -srcfolder build/dmg -format UDZO -ov "build/Kuromado-${TAG}.dmg"
+          hdiutil create -volname Kurodeck -srcfolder build/dmg -format UDZO -ov "build/Kurodeck-${TAG}.dmg"
 
       - name: Upload to release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "build/Kuromado-${TAG}.dmg" --clobber
+        run: gh release upload "$TAG" "build/Kurodeck-${TAG}.dmg" --clobber

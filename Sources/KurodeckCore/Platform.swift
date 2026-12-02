@@ -1,0 +1,313 @@
+import CoreGraphics
+import Foundation
+
+public struct WinID: Hashable, Sendable, CustomStringConvertible {
+    public let pid: Int32
+    public let id: UInt32
+    public init(pid: Int32, id: UInt32) {
+        self.pid = pid
+        self.id = id
+    }
+    public var description: String { "#\(id)" }
+}
+
+public struct WindowInfo: Sendable, Equatable {
+    public let ref: WinID
+    public let title: String
+    public let isStandard: Bool
+    public let frame: CGRect
+    public init(ref: WinID, title: String, isStandard: Bool, frame: CGRect) {
+        self.ref = ref
+        self.title = title
+        self.isStandard = isStandard
+        self.frame = frame
+    }
+}
+
+public struct AppProcess: Sendable, Equatable {
+    public let pid: Int32
+    public let name: String?
+    public let bundleID: String?
+    public init(pid: Int32, name: String?, bundleID: String?) {
+        self.pid = pid
+        self.name = name
+        self.bundleID = bundleID
+    }
+
+    // Config entries hold a name or a bundle id.
+    public func matches(_ app: String) -> Bool { name == app || bundleID == app }
+}
+
+// Frames in top-left coordinates, as AX and CoreGraphics use.
+public struct ScreenInfo: Sendable {
+    public let name: String
+    public let frame: CGRect
+    public let usable: CGRect
+    public init(name: String, frame: CGRect, usable: CGRect) {
+        self.name = name
+        self.frame = frame
+        self.usable = usable
+    }
+}
+
+public enum PlatformEvent: Sendable {
+    case appLaunched(AppProcess)
+    case appActivated(AppProcess)
+    case appQuit(Int32)
+    // A window appeared or retitled: anything waiting on this app re-checks.
+    case windowsChanged(AppProcess)
+    case windowResized(WinID)
+    case screensChanged
+    // From the input tap, only while watchInput asks for them.
+    case modifiersChanged(Set<Modifier>)
+    case keyDown
+    // Left-button drags and releases, top-left screen coordinates.
+    case mouseDragged(CGPoint)
+    case mouseUp(CGPoint)
+    // On a HUD item that has actions, by `HudRow.action`.
+    case hudClicked(Int)
+    case hudScrolled(Int, delta: Int)
+    // On one of the `apps` item's tabs, numbered from 0.
+    case hudTabClicked(Int, tab: Int)
+    // The HUD bar took space (`to`) or gave it back (`from`); usable areas have
+    // already changed.
+    case hudSpaceChanged(from: CGRect?, to: CGRect?)
+    // The output volume or mute changed, from anywhere.
+    case volumeChanged
+}
+
+// Everything the engine needs from macOS, so tests can swap in a fake.
+@MainActor
+public protocol Platform: AnyObject {
+    var screens: [ScreenInfo] { get }
+    var isTrusted: Bool { get }
+
+    func processes(named app: String) -> [AppProcess]
+    // The display name of whatever process owns `pid`.
+    func processName(pid: Int32) -> String?
+    func windows(pid: Int32) -> [WindowInfo]
+    func mainWindow(pid: Int32) -> WindowInfo?
+    func focusedWindow(pid: Int32) -> WindowInfo?
+    // The window with keyboard focus, whichever app owns it.
+    func frontmostWindow() -> WindowInfo?
+    // The front app's topmost window, from CoreGraphics: no Accessibility call,
+    // so a hung app can't stall the overlay or the keys that ask.
+    func frontmostWindowSummary() -> (ref: WinID, frame: CGRect, app: String)?
+    // Native full screen: the window owns its own Space and won't take a frame.
+    func isFullScreen(_ ref: WinID) -> Bool
+    func window(_ ref: WinID) -> WindowInfo?
+    func isMinimized(_ ref: WinID) -> Bool
+
+    // Unminimizes first.
+    func setFrame(_ ref: WinID, _ frame: CGRect)
+    func setPosition(_ ref: WinID, _ point: CGPoint)
+    func raise(_ ref: WinID)
+    func focus(_ ref: WinID)
+
+    // Titles of the app's windows on other Spaces; nil where it can't be read.
+    func offSpaceWindowTitles(_ app: String) -> [String?]
+    // Mustn't call into the app over Accessibility: it guards against hung apps.
+    func hasWindow(pid: Int32, in frame: CGRect) -> Bool
+
+    // False when the entry has no launch recipe of its own.
+    func spawn(_ entry: AppEntry) -> Bool
+    func open(_ app: String)
+    func openNewWindow(pid: Int32)
+
+    // Apps whose window events should reach the engine.
+    func observe(apps: Set<String>)
+    func watchResize(_ ref: WinID)
+
+    func savedProfile(_ key: String) -> String?
+    func saveProfile(_ name: String, _ key: String)
+    func showAlert(_ notice: Notice)
+
+
+    func watchInput(keys: Bool, drags: Bool)
+    // Read live, for when a modifier release was missed.
+    var heldModifiers: Set<Modifier> { get }
+    func showPrompt()
+    // Dims every screen but `hole`, the focused window; nil dims everything.
+    func showDive(hole: CGRect?)
+    func hideDive()
+    func glitch(_ rect: CGRect)
+    // Red edges on `rects`: all of them as ICE arms, one as a window snaps back.
+    func icePulse(_ rects: [CGRect], armed: Bool)
+    // Other apps' normal on-screen windows meeting `rect`, from CoreGraphics.
+    func onScreenWindows(meeting rect: CGRect) -> [(ref: WinID, frame: CGRect)]
+    // From CoreGraphics, so polling can't stall on a hung app. On-screen windows only.
+    func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect]
+    var leftMouseDown: Bool { get }
+    // `screen` is a whole frame; the platform clears the menu bar and Dock.
+    // A reserving bar comes off every screen's usable area, and a change to it
+    // posts `hudSpaceChanged`.
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect)
+    func hideHud()
+    // `sh -c`, off the main thread; `done` gets its output, trimmed, on main,
+    // or `ERR <status>` or `TIMEOUT` when it printed nothing.
+    func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void)
+    // The dropdown under a bar item, showing `command`'s output; open again closes it.
+    func toggleHudPopup(item: Int, title: String, command: String, timeout: Double)
+    // The same dropdown with lines Kurodeck wrote; a `# ` line is a heading.
+    func toggleHudPopup(item: Int, title: String, lines: [String])
+    // New lines for that dropdown if it's still open; otherwise nothing.
+    func updateHudPopup(item: Int, lines: [String])
+    var wallClock: Date { get }
+    // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.
+    var volume: (level: Double, muted: Bool)? { get }
+    func setVolume(_ level: Double)
+    func setMuted(_ muted: Bool)
+    var systemUptime: Double { get }
+    func showOverlay(_ elements: [OverlayElement])
+    func hideOverlay()
+
+    // Every regular app's standard windows on this Space, minimized ones too,
+    // frontmost first. Focusing one unminimizes it.
+    func allWindows() -> [(app: String, window: WindowInfo)]
+    // Each profile's split, by name.
+    func storedSplits() -> [String: Double]
+    func storeSplits(_ splits: [String: Double])
+    // The config file as text; a write is picked up by the reload on save.
+    func readConfig() -> String?
+    func writeConfig(_ text: String) throws
+    // Cheap enough to ask every second: the platform caches and refetches.
+    func meetings() -> MeetingFeed
+    func open(url: URL)
+    // Shown until a key, a click or this again.
+    func toggleKeySheet(_ groups: [KeyGroup])
+}
+
+public struct Meeting: Sendable, Equatable {
+    public let title: String
+    public let start: Date
+    public let end: Date
+    // A video call link from the event's URL, location or notes.
+    public let link: URL?
+    public let allDay: Bool
+    public init(title: String, start: Date, end: Date, link: URL? = nil, allDay: Bool = false) {
+        self.title = title
+        self.start = start
+        self.end = end
+        self.link = link
+        self.allDay = allDay
+    }
+}
+
+public enum MeetingFeed: Sendable, Equatable {
+    // Asking for calendar access, or the first fetch.
+    case waiting
+    case denied
+    // Today's and tomorrow's events still to end, soonest first.
+    case ready([Meeting])
+}
+
+// One section of the key sheet.
+public struct KeyGroup: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public let chord: String
+        public let what: String
+        public init(chord: String, what: String) {
+            self.chord = chord
+            self.what = what
+        }
+    }
+    public let title: String
+    public let rows: [Row]
+    public init(title: String, rows: [Row]) {
+        self.title = title
+        self.rows = rows
+    }
+}
+
+// An error worth interrupting for: what went wrong, then what to do about it.
+public struct Notice: Sendable, Equatable {
+    public enum Action: Sendable, Equatable {
+        case openConfig, openAccessibilitySettings
+    }
+    public let title: String
+    public let detail: String
+    // Shown in monospace, for text the user has to find in a file.
+    public let code: String?
+    public let action: Action?
+
+    public init(_ title: String, _ detail: String = "", code: String? = nil, action: Action? = nil) {
+        self.title = title
+        self.detail = detail
+        self.code = code
+        self.action = action
+    }
+
+    static func noWindow(_ app: String) -> Notice {
+        Notice("No window from \(app) after \(Int(Engine.launchTimeout))s",
+               "It may still be starting. Press the key again once it's up.")
+    }
+}
+
+@MainActor
+public final class Cancellable {
+    private var onCancel: (() -> Void)?
+    public init(_ onCancel: @escaping () -> Void) { self.onCancel = onCancel }
+    public func cancel() {
+        onCancel?()
+        onCancel = nil
+    }
+}
+
+@MainActor
+public protocol Scheduler: AnyObject {
+    var now: Double { get }
+    @discardableResult
+    func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) -> Cancellable
+}
+
+@MainActor
+public final class MainScheduler: Scheduler {
+    public init() {}
+    public var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    @discardableResult
+    public func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) -> Cancellable {
+        let task = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            action()
+        }
+        return Cancellable { task.cancel() }
+    }
+}
+
+extension Config {
+    // A missing monitor falls back to the first screen instead of erroring.
+    public func frame(ofSlot name: String, screens list: [ScreenInfo]) -> CGRect {
+        slots[name].map { frame(of: $0, screens: list) } ?? .zero
+    }
+
+    public func frame(of slot: Slot, screens list: [ScreenInfo]) -> CGRect {
+        guard let screen = self.screen(of: slot, in: list) else { return .zero }
+        return frameFor(screen: screen.usable, inset: screenInsets?[slot.screen], gap: gap ?? 0, slot: slot)
+    }
+
+    func screen(of slot: Slot, in list: [ScreenInfo]) -> ScreenInfo? {
+        let spec = screens[slot.screen] ?? slot.screen
+        return list.first(where: { $0.name.contains(spec) }) ?? list.first
+    }
+}
+
+extension Config {
+    // The usable area of the screen a slot lands on, after the same fallback.
+    public func usableScreen(ofSlot name: String, screens list: [ScreenInfo]) -> CGRect? {
+        guard let slot = slots[name] else { return nil }
+        let spec = screens[slot.screen] ?? slot.screen
+        return (list.first(where: { $0.name.contains(spec) }) ?? list.first)?.usable
+    }
+}
+
+// The usable area of the screen holding most of `rect`.
+public func usableFrame(containing rect: CGRect, screens: [ScreenInfo]) -> CGRect? {
+    func area(_ s: ScreenInfo) -> CGFloat {
+        let r = s.frame.intersection(rect)
+        return r.isNull ? 0 : r.width * r.height
+    }
+    guard let best = screens.max(by: { area($0) < area($1) }), area(best) > 0 else { return nil }
+    return best.usable
+}
