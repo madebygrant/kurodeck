@@ -117,6 +117,8 @@ struct KeyMapTests {
          "keys.ctrl+alt.f: unknown command `maximise`; try \(Command.usage)"),
         (#""keys": { "ctrl+alt": { "i": "ice" } },"#, "keys.ctrl+alt.i binds ice, but ICE is off; add ice: true to features"),
         (#""keys": { "ctrl+alt": { "1-2": "move" } },"#, "keys.ctrl+alt.1-2 binds move 1, but slot move is off; add slotMove: true to features"),
+        (#""keys": { "ctrl+alt": { "9-1": "switch" } },"#, "keys.ctrl+alt.9-1: a range runs low to high, like 1-9"),
+        (#""keys": { "ctrl+alt": { "1-3": "cycle" } },"#, #"keys.ctrl+alt.1-3: a range binds switch or move, like "1-9": "switch""#),
         (#""keys": { "ctrl+alt": { "j": "apply dsk" } },"#,
          "keys.ctrl+alt.j applies 'dsk', which isn't a profile; there's desk, offgrid, twin"),
         (#""keys": { "ctrl+alt": { "z": "switch zde" } },"#, "keys.ctrl+alt.z switches to 'zde', which no profile cycles"),

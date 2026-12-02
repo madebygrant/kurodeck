@@ -11,6 +11,8 @@ public struct KeyBinding: Sendable, Equatable {
 
 extension Config {
     // `"1-9": "switch"` is switch 1 to switch 9 on the keys 1 to 9.
+    static let rangeVerbs = ["switch", "move"]
+
     static func bindings(from map: [String: [String: String]]) throws -> [KeyBinding] {
         var out: [KeyBinding] = []
         for (group, entries) in map.sorted(by: { $0.key < $1.key }) {
@@ -24,7 +26,11 @@ extension Config {
                 let at = "keys.\(group).\(key)"
                 var expanded: [(String, String)] = [(key, text)]
                 if let r = key.range(of: #"^\d-\d$"#, options: .regularExpression), r == key.startIndex..<key.endIndex,
-                   let lo = Int(key.prefix(1)), let hi = Int(key.suffix(1)), lo <= hi {
+                   let lo = Int(key.prefix(1)), let hi = Int(key.suffix(1)) {
+                    guard lo <= hi else { throw ConfigError("\(at): a range runs low to high, like 1-9") }
+                    guard rangeVerbs.contains(text) else {
+                        throw ConfigError("\(at): a range binds \(rangeVerbs.joined(separator: " or ")), like \"1-9\": \"switch\"")
+                    }
                     expanded = (lo...hi).map { ("\($0)", "\(text) \($0)") }
                 }
                 for (k, words) in expanded {

@@ -63,6 +63,7 @@ enum LayoutSpec: Decodable, Sendable {
     case split(String, ratio: Double?, bottom: Double?)
 
     static let presets = ["halves", "full"]
+    static let splits = ["columns", "rows"]
 
     init(from decoder: Decoder) throws {
         if let name = try? decoder.singleValueContainer().decode(String.self) {
@@ -102,7 +103,7 @@ enum LayoutSpec: Decodable, Sendable {
             let r = try fraction(ratio, "ratio", 0.5)
             return [("top", 0, 0, 1, r), ("bottom", 0, r, 1, 1 - r)]
         case let .split(kind, _, _):
-            throw ConfigError("\(at).split '\(kind)' should be columns or rows")
+            throw ConfigError("\(at).split '\(kind)' should be \(Self.splits.joined(separator: " or "))")
         }
     }
 }

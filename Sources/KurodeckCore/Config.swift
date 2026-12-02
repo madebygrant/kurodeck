@@ -171,6 +171,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var alertBefore: Double?
 
     public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting"]
+    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
                 shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
@@ -202,8 +203,7 @@ public struct HudItem: Codable, Sendable, Equatable {
             return
         }
         // Items have the most free-form keys, so a typo like `fromat` is an error, not ignored.
-        let known = Set(["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore"])
-        if let typo = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !known.contains($0.stringValue) }) {
+        if let typo = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !Self.keys.contains($0.stringValue) }) {
             let at = decoder.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined().dropFirst()
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
                                                     debugDescription: "\(at) has an unknown key `\(typo.stringValue)`"))
@@ -295,7 +295,7 @@ public struct Config: Decodable, Sendable {
         if try has("keys", "switcher") || has("profiles", "switcher") { throw oldShapeError }
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad, rules, hud, features
     }
 

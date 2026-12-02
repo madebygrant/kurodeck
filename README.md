@@ -89,6 +89,10 @@ Copy `config.example.json` to
 `~/Library/Application Support/kurodeck/config.json` and edit it. The file is
 JSON5, so comments and trailing commas are fine. `make check` validates it,
 lists the connected screens, and prints every region's frame and every key.
+`make install` (or `make schema` on its own) copies
+`Resources/config.schema.json` beside it, and the example's `"$schema"` line
+then gives Zed and VS Code completion and typo warnings. A config kept
+elsewhere with `KURODECK_CONFIG` needs the schema copied beside it by hand.
 
 A profile is one screen split by a layout. The anchor app takes the first
 region; the apps in `cycle` share the second, switched with number keys.
@@ -122,7 +126,8 @@ An app is a name as macOS shows it (`"Slack"`), or a key in `apps` for one
 that needs more: a window picked by its title, or a browser profile.
 
 `keys` maps modifiers to keys to commands, the same commands the CLI takes.
-`"1-9": "switch"` binds switch 1 to switch 9:
+`"1-9": "switch"` binds switch 1 to switch 9; a range takes `switch` or `move`
+and runs low to high:
 
 ```json5
 "keys": {

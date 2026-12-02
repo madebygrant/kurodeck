@@ -1,4 +1,4 @@
-# Kuromado: config overhaul
+# Kurodeck: config overhaul
 
 Replace the config's shape with one that says what you want instead of how to
 wire it: profiles that name a layout and their apps, keys bound to the same
@@ -106,7 +106,7 @@ The biggest win, and safe to land on its own because it lowers to today's model.
 
 Exit: `make test` passes with the scene config in the new shape, and the
 user's four profiles, written by hand in the new shape, give the same frames
-as today in `Kuromado --check`.
+as today in `Kurodeck --check`.
 
 ## Wave 2: Keys bind commands [done 2026-12-01]
 
@@ -155,10 +155,10 @@ after a switch, and every feature toggles from `features` alone.
 - Rewrite the user's config (keeping its comments, by hand), the example
   config and the README's Configure and HUD sections.
 
-Exit: `Kuromado --check` passes on the rewritten live config, `make test`
+Exit: `Kurodeck --check` passes on the rewritten live config, `make test`
 passes, and the app behaves as before for a day of use.
 
-## Wave 5: Schema for the editor
+## Wave 5: Schema for the editor [done 2026-12-02]
 
 - `Resources/config.schema.json`, with `"$schema"` allowed at the top of the
   config, so Zed completes keys, layouts, regions, commands and HUD items and

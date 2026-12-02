@@ -1,0 +1,912 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Kurodeck config",
+  "allowComments": true,
+  "allowTrailingCommas": true,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "screens",
+    "profiles",
+    "defaultProfile"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for the editor."
+    },
+    "screens": {
+      "type": "object",
+      "description": "Your name for a screen -> part of its real name. `Kurodeck --check` lists the connected ones.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "screenInsets": {
+      "type": "object",
+      "description": "Pixels to keep clear per screen, for overlays macOS doesn't report.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "top": {
+            "type": "number"
+          },
+          "left": {
+            "type": "number"
+          },
+          "bottom": {
+            "type": "number"
+          },
+          "right": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "gap": {
+      "type": "number",
+      "description": "Pixels off every region's edges; neighbours end up 2*gap apart."
+    },
+    "slots": {
+      "type": "object",
+      "description": "Custom regions: fractions (0..1) of a screen, top-left origin.",
+      "additionalProperties": {
+        "$ref": "#/definitions/slot"
+      }
+    },
+    "apps": {
+      "type": "object",
+      "description": "Apps with something to say. A plain app needs no entry; a profile can just name it.",
+      "additionalProperties": {
+        "$ref": "#/definitions/app"
+      }
+    },
+    "keys": {
+      "type": "object",
+      "description": "Modifier groups, like \"ctrl+alt\", each mapping keys to the commands the CLI takes.",
+      "propertyNames": {
+        "pattern": "^\\s*([cC][tT][rR][lL]|[cC][oO][nN][tT][rR][oO][lL]|[aA][lL][tT]|[oO][pP][tT][iI][oO][nN]|[oO][pP][tT]|[sS][hH][iI][fF][tT]|[cC][mM][dD]|[cC][oO][mM][mM][aA][nN][dD]|⌃|⌥|⇧|⌘)\\s*(\\+\\s*([cC][tT][rR][lL]|[cC][oO][nN][tT][rR][oO][lL]|[aA][lL][tT]|[oO][pP][tT][iI][oO][nN]|[oO][pP][tT]|[sS][hH][iI][fF][tT]|[cC][mM][dD]|[cC][oO][mM][mM][aA][nN][dD]|⌃|⌥|⇧|⌘)\\s*)*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/keyGroup"
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "description": "A screen split by a layout, an anchor app in the first region and a cycle in the second.",
+      "additionalProperties": {
+        "$ref": "#/definitions/profile"
+      }
+    },
+    "defaultProfile": {
+      "type": "string",
+      "description": "The profile on first run; after that, the last one used with these screens."
+    },
+    "launchAtLoad": {
+      "type": "boolean"
+    },
+    "rules": {
+      "type": "array",
+      "description": "New windows of apps the profiles don't place go to a slot, once.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name or bundle id."
+          },
+          "titleSuffix": {
+            "type": "string"
+          },
+          "slot": {
+            "$ref": "#/definitions/region"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "app",
+          "slot"
+        ]
+      }
+    },
+    "hud": {
+      "$ref": "#/definitions/hud"
+    },
+    "features": {
+      "$ref": "#/definitions/features"
+    }
+  },
+  "definitions": {
+    "slot": {
+      "type": "object",
+      "properties": {
+        "screen": {
+          "type": "string",
+          "description": "A `screens` name."
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "screen"
+      ]
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "description": "Name as macOS shows it, or a bundle id."
+        },
+        "titleSuffix": {
+          "type": "string",
+          "description": "Picks one window by how its title ends."
+        },
+        "profileDir": {
+          "type": "string",
+          "description": "Chromium/Helium: open this profile in its own window."
+        },
+        "launch": {
+          "type": "string",
+          "description": "Shell command to run instead; wins over profileDir."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "app"
+      ]
+    },
+    "profile": {
+      "type": "object",
+      "properties": {
+        "screen": {
+          "type": "string",
+          "description": "A `screens` name."
+        },
+        "layout": {
+          "$ref": "#/definitions/layout"
+        },
+        "anchor": {
+          "type": "string",
+          "description": "An `apps` name or a plain app name."
+        },
+        "anchorSide": {
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ],
+          "description": "\"right\" (or \"bottom\" in rows) puts the anchor in the second region."
+        },
+        "cycle": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 9,
+          "description": "Apps switched by number keys."
+        },
+        "also": {
+          "type": "object",
+          "description": "Other apps, each to a region, a list of them (one window each), a screen's name or a custom slot.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/region"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/region"
+                }
+              }
+            ]
+          }
+        },
+        "start": {
+          "type": "string",
+          "description": "The cycle app shown first."
+        },
+        "screens": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Screens it needs; picked at load and on dock/undock."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "screen",
+        "layout",
+        "anchor"
+      ],
+      "if": {
+        "properties": {
+          "layout": {
+            "type": "object",
+            "properties": {
+              "split": {
+                "const": "rows"
+              }
+            },
+            "required": [
+              "split"
+            ]
+          }
+        },
+        "required": [
+          "layout"
+        ]
+      },
+      "then": {
+        "properties": {
+          "anchorSide": {
+            "enum": [
+              "top",
+              "bottom"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "anchorSide": {
+            "enum": [
+              "left",
+              "right"
+            ]
+          }
+        }
+      }
+    },
+    "layout": {
+      "anyOf": [
+        {
+          "enum": [
+            "halves",
+            "full"
+          ],
+          "description": "halves: left, right. full: full."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "split": {
+              "enum": [
+                "columns",
+                "rows"
+              ]
+            },
+            "ratio": {
+              "type": "number",
+              "description": "Where the split falls, from the left or top.",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "bottom": {
+              "type": "number",
+              "description": "Columns only: a bottom strip this share of the height; 0 is none.",
+              "minimum": 0,
+              "exclusiveMaximum": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "split"
+          ],
+          "description": "columns: left, right, and bottom if set. rows: top, bottom.",
+          "if": {
+            "properties": {
+              "split": {
+                "const": "rows"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "bottom"
+              ]
+            },
+            "errorMessage": "bottom only applies to columns."
+          }
+        }
+      ]
+    },
+    "region": {
+      "anyOf": [
+        {
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "full"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "A layout region, a screen's name for all of it, or a custom slot."
+    },
+    "keyGroup": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/definitions/command"
+        },
+        "s": {
+          "$ref": "#/definitions/command"
+        },
+        "d": {
+          "$ref": "#/definitions/command"
+        },
+        "f": {
+          "$ref": "#/definitions/command"
+        },
+        "h": {
+          "$ref": "#/definitions/command"
+        },
+        "g": {
+          "$ref": "#/definitions/command"
+        },
+        "z": {
+          "$ref": "#/definitions/command"
+        },
+        "x": {
+          "$ref": "#/definitions/command"
+        },
+        "c": {
+          "$ref": "#/definitions/command"
+        },
+        "v": {
+          "$ref": "#/definitions/command"
+        },
+        "b": {
+          "$ref": "#/definitions/command"
+        },
+        "q": {
+          "$ref": "#/definitions/command"
+        },
+        "w": {
+          "$ref": "#/definitions/command"
+        },
+        "e": {
+          "$ref": "#/definitions/command"
+        },
+        "r": {
+          "$ref": "#/definitions/command"
+        },
+        "y": {
+          "$ref": "#/definitions/command"
+        },
+        "t": {
+          "$ref": "#/definitions/command"
+        },
+        "1": {
+          "$ref": "#/definitions/command"
+        },
+        "2": {
+          "$ref": "#/definitions/command"
+        },
+        "3": {
+          "$ref": "#/definitions/command"
+        },
+        "4": {
+          "$ref": "#/definitions/command"
+        },
+        "6": {
+          "$ref": "#/definitions/command"
+        },
+        "5": {
+          "$ref": "#/definitions/command"
+        },
+        "=": {
+          "$ref": "#/definitions/command"
+        },
+        "9": {
+          "$ref": "#/definitions/command"
+        },
+        "7": {
+          "$ref": "#/definitions/command"
+        },
+        "-": {
+          "$ref": "#/definitions/command"
+        },
+        "8": {
+          "$ref": "#/definitions/command"
+        },
+        "0": {
+          "$ref": "#/definitions/command"
+        },
+        "]": {
+          "$ref": "#/definitions/command"
+        },
+        "o": {
+          "$ref": "#/definitions/command"
+        },
+        "u": {
+          "$ref": "#/definitions/command"
+        },
+        "[": {
+          "$ref": "#/definitions/command"
+        },
+        "i": {
+          "$ref": "#/definitions/command"
+        },
+        "p": {
+          "$ref": "#/definitions/command"
+        },
+        "return": {
+          "$ref": "#/definitions/command"
+        },
+        "l": {
+          "$ref": "#/definitions/command"
+        },
+        "j": {
+          "$ref": "#/definitions/command"
+        },
+        "'": {
+          "$ref": "#/definitions/command"
+        },
+        "k": {
+          "$ref": "#/definitions/command"
+        },
+        ";": {
+          "$ref": "#/definitions/command"
+        },
+        "\\": {
+          "$ref": "#/definitions/command"
+        },
+        ",": {
+          "$ref": "#/definitions/command"
+        },
+        "/": {
+          "$ref": "#/definitions/command"
+        },
+        "n": {
+          "$ref": "#/definitions/command"
+        },
+        "m": {
+          "$ref": "#/definitions/command"
+        },
+        ".": {
+          "$ref": "#/definitions/command"
+        },
+        "tab": {
+          "$ref": "#/definitions/command"
+        },
+        "space": {
+          "$ref": "#/definitions/command"
+        },
+        "`": {
+          "$ref": "#/definitions/command"
+        },
+        "delete": {
+          "$ref": "#/definitions/command"
+        },
+        "escape": {
+          "$ref": "#/definitions/command"
+        },
+        "f1": {
+          "$ref": "#/definitions/command"
+        },
+        "f2": {
+          "$ref": "#/definitions/command"
+        },
+        "f3": {
+          "$ref": "#/definitions/command"
+        },
+        "f4": {
+          "$ref": "#/definitions/command"
+        },
+        "f5": {
+          "$ref": "#/definitions/command"
+        },
+        "f6": {
+          "$ref": "#/definitions/command"
+        },
+        "f7": {
+          "$ref": "#/definitions/command"
+        },
+        "f8": {
+          "$ref": "#/definitions/command"
+        },
+        "f9": {
+          "$ref": "#/definitions/command"
+        },
+        "f10": {
+          "$ref": "#/definitions/command"
+        },
+        "f11": {
+          "$ref": "#/definitions/command"
+        },
+        "f12": {
+          "$ref": "#/definitions/command"
+        },
+        "left": {
+          "$ref": "#/definitions/command"
+        },
+        "right": {
+          "$ref": "#/definitions/command"
+        },
+        "down": {
+          "$ref": "#/definitions/command"
+        },
+        "up": {
+          "$ref": "#/definitions/command"
+        }
+      },
+      "patternProperties": {
+        "^(0-[0-9]|1-[1-9]|2-[2-9]|3-[3-9]|4-[4-9]|5-[5-9]|6-[6-9]|7-[7-9]|8-[8-9]|9-[9-9])$": {
+          "$ref": "#/definitions/rangeCommand"
+        },
+        "^([aA]|[sS]|[dD]|[fF]|[hH]|[gG]|[zZ]|[xX]|[cC]|[vV]|[bB]|[qQ]|[wW]|[eE]|[rR]|[yY]|[tT]|1|2|3|4|6|5|=|9|7|-|8|0|\\]|[oO]|[uU]|\\[|[iI]|[pP]|[rR][eE][tT][uU][rR][nN]|[lL]|[jJ]|'|[kK]|;|\\\\|,|\\/|[nN]|[mM]|\\.|[tT][aA][bB]|[sS][pP][aA][cC][eE]|`|[dD][eE][lL][eE][tT][eE]|[eE][sS][cC][aA][pP][eE]|[fF]1|[fF]2|[fF]3|[fF]4|[fF]5|[fF]6|[fF]7|[fF]8|[fF]9|[fF]10|[fF]11|[fF]12|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[dD][oO][wW][nN]|[uU][pP])$": {
+          "$ref": "#/definitions/command"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rangeCommand": {
+      "enum": [
+        "switch",
+        "move"
+      ],
+      "description": "\"1-9\": \"switch\" binds switch 1 to switch 9 on the keys 1 to 9."
+    },
+    "command": {
+      "anyOf": [
+        {
+          "enum": [
+            "maximize",
+            "previous",
+            "undo",
+            "dive",
+            "ice",
+            "hud",
+            "keys",
+            "prompt",
+            "cycle",
+            "cycle -1",
+            "split left",
+            "split right",
+            "split reset"
+          ]
+        },
+        {
+          "pattern": "^cycle [+-]?[0-9]+$"
+        },
+        {
+          "pattern": "^(switch|move) [^ ]+$"
+        },
+        {
+          "pattern": "^apply [^ ]+$"
+        },
+        {
+          "pattern": "^save [\\p{L}\\p{N}_-]+$"
+        },
+        {
+          "pattern": "^find .+$"
+        },
+        {
+          "pattern": "^split ([lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[uU][pP]|[dD][oO][wW][nN]|[rR][eE][sS][eE][tT])$"
+        }
+      ],
+      "description": "A command, as the CLI takes it: apply <profile>, switch <n|app>, move <n|region>, find <words>, ..."
+    },
+    "hud": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false turns it off without deleting it."
+        },
+        "position": {
+          "enum": [
+            "top",
+            "bottom",
+            "topLeft",
+            "topRight",
+            "bottomLeft",
+            "bottomRight"
+          ],
+          "description": "top or bottom for a bar, or a corner for a panel."
+        },
+        "screen": {
+          "type": "string",
+          "description": "A `screens` name; unset is the first screen."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/hudItem"
+          }
+        },
+        "right": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/hudItem"
+          }
+        },
+        "reserve": {
+          "type": "boolean",
+          "description": "A bar keeps windows off it; false lets them under."
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Starts hidden until its key or `kurodeck hud`."
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "required": [
+          "reserve"
+        ]
+      },
+      "then": {
+        "properties": {
+          "position": {
+            "enum": [
+              "top",
+              "bottom"
+            ],
+            "description": "reserve only applies to a bar."
+          }
+        }
+      }
+    },
+    "hudItemName": {
+      "enum": [
+        "profile",
+        "app",
+        "apps",
+        "ice",
+        "dive",
+        "volume",
+        "time",
+        "date",
+        "uptime",
+        "meeting"
+      ]
+    },
+    "hudItem": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/hudItemName"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "item": {
+              "$ref": "#/definitions/hudItemName"
+            },
+            "label": {
+              "type": "string"
+            },
+            "format": {
+              "type": "string",
+              "description": "A date format (Unicode TR35), for time, date and meeting."
+            },
+            "text": {
+              "type": "string"
+            },
+            "shell": {
+              "type": "string",
+              "description": "First line of its output shows; starting with ! shows red."
+            },
+            "every": {
+              "type": "number",
+              "description": "Seconds between shell runs; 10 unless set.",
+              "minimum": 1
+            },
+            "tone": {
+              "enum": [
+                "plain",
+                "bright",
+                "accent",
+                "alert",
+                "muted"
+              ]
+            },
+            "icon": {
+              "type": "string",
+              "description": "An SF Symbol shown in place of the label."
+            },
+            "click": {
+              "type": "string",
+              "description": "Command run on click."
+            },
+            "scroll": {
+              "type": "string",
+              "description": "Command run per scroll step, with $DELTA 1 or -1."
+            },
+            "popup": {
+              "type": "string",
+              "description": "Command whose output a click shows in a dropdown."
+            },
+            "alertBefore": {
+              "type": "number",
+              "description": "meeting: minutes before the start it turns red; 5 unless set.",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "item"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            },
+            {
+              "required": [
+                "shell"
+              ]
+            }
+          ],
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "format"
+                ]
+              },
+              "then": {
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "enum": [
+                      "time",
+                      "date",
+                      "meeting"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "every"
+                ]
+              },
+              "then": {
+                "required": [
+                  "shell"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "alertBefore"
+                ]
+              },
+              "then": {
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "const": "meeting"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "click"
+                ]
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "popup"
+                  ]
+                },
+                "errorMessage": "click and popup both act on a click; use one."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "features": {
+      "type": "object",
+      "properties": {
+        "ice": {
+          "type": "boolean",
+          "description": "Holds placed windows where they are."
+        },
+        "glitch": {
+          "type": "boolean",
+          "description": "A brief glitch over the region on each switch."
+        },
+        "peek": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          ],
+          "description": "Hold a number this many seconds to look; letting go goes back."
+        },
+        "overlay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "description": "Hold the switch or move modifiers this long to see what each key does."
+        },
+        "slotMove": {
+          "type": "boolean",
+          "description": "The move keys."
+        },
+        "dragToSlot": {
+          "type": "boolean",
+          "description": "Drops a window dragged with the move modifiers held. Needs slotMove."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What's on. A key bound to something that's off is an error.",
+      "if": {
+        "properties": {
+          "dragToSlot": {
+            "const": true
+          }
+        },
+        "required": [
+          "dragToSlot"
+        ]
+      },
+      "then": {
+        "properties": {
+          "slotMove": {
+            "const": true
+          }
+        },
+        "required": [
+          "slotMove"
+        ]
+      }
+    }
+  }
+}

@@ -12,7 +12,7 @@ public enum Modifier: String, CaseIterable, Sendable {
 }
 
 public enum KeyNames {
-    private static let aliases: [String: Modifier] = [
+    static let aliases: [String: Modifier] = [
         "ctrl": .ctrl, "control": .ctrl, "⌃": .ctrl,
         "alt": .alt, "option": .alt, "opt": .alt, "⌥": .alt,
         "shift": .shift, "⇧": .shift,
@@ -32,7 +32,7 @@ public enum KeyNames {
 
     // US ANSI key codes: which names the config accepts, and the fallback the
     // app uses for anything its layout lookup doesn't map (it maps letters).
-    private static let codes: [String: UInt32] = [
+    static let codes: [String: UInt32] = [
         "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
         "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
         "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26,

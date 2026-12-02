@@ -1,6 +1,10 @@
 // kurodeck config. Copy to ~/Library/Application Support/kurodeck/config.json.
 // JSON5: comments and trailing commas are fine.
 {
+  // For the editor: completes keys, layouts, commands and HUD items. `make
+  // schema` puts the schema beside this file.
+  "$schema": "./config.schema.json",
+
   // Your name for a screen -> part of its real name. Unmatched names fall back
   // to the primary screen. `Kurodeck --check` lists the connected ones.
   "screens": {
