@@ -73,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toasts.show(Notice("Config not loaded", kept, code: "\(error)", action: .openConfig), seconds: 15)
             return
         }
+        if config.palette != Theme.palette {
+            Theme.palette = config.palette
+            prompt.themeChanged()
+        }
         let carry = self.engine?.carry
         self.engine?.stop()
         let engine = Engine(config: config, platform: platform, scheduler: scheduler)

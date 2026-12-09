@@ -115,9 +115,66 @@
     },
     "features": {
       "$ref": "#/definitions/features"
+    },
+    "theme": {
+      "$ref": "#/definitions/theme"
     }
   },
   "definitions": {
+    "theme": {
+      "description": "Colours for the prompt, overlay, HUD and effects: a preset, or a preset with some colours changed.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/themeName"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "$ref": "#/definitions/themeName"
+            },
+            "accent": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Lines, highlights, the mark."
+            },
+            "onAccent": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Text on an accent fill. Keep it dark against a bright accent."
+            },
+            "danger": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Errors, ice, alert HUD items."
+            },
+            "muted": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Labels and hints."
+            },
+            "soft": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Ordinary text."
+            },
+            "panel": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Panel background; drawn slightly see-through."
+            }
+          }
+        }
+      ]
+    },
+    "themeName": {
+      "type": "string",
+      "enum": [
+        "kuro",
+        "phosphor",
+        "synth",
+        "glacier"
+      ]
+    },
+    "hexColour": {
+      "type": "string",
+      "pattern": "^#?[0-9A-Fa-f]{6}$"
+    },
     "slot": {
       "type": "object",
       "properties": {

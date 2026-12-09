@@ -98,6 +98,12 @@
   //   slotMove    the move keys; dragToSlot drops a window dragged with them held
   "features": { "ice": true, "glitch": true, "peek": 0.4, "overlay": 1.0, "slotMove": true, "dragToSlot": true },
 
+  // Colours for the prompt, overlay, HUD and effects: kuro (gold, the
+  // default), phosphor (green), synth (magenta) or glacier (blue). To change
+  // some colours: { "base": "glacier", "accent": "#00E5FF" }, with accent,
+  // onAccent, danger, muted, soft or panel.
+  "theme": "kuro",
+
   // A bar across a screen, windows kept clear of it. `items` (left) and
   // `right` take built-ins (profile, app, apps, ice, dive, volume, time, date,
   // uptime, meeting), `text`, and `shell` commands; see the README.

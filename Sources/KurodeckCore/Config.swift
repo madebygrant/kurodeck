@@ -249,6 +249,7 @@ public struct Config: Decodable, Sendable {
     public var glitch: Feature?
     public var ice: Feature?
     public var overlay: OverlayBlock?
+    public var palette: Palette = .standard
 
     public func isOn(_ feature: (some FeatureBlock)?) -> Bool {
         feature.map { $0.enabled != false } ?? false
@@ -271,6 +272,7 @@ public struct Config: Decodable, Sendable {
         launchAtLoad = try c.decodeIfPresent(Bool.self, forKey: .launchAtLoad)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules)
         hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
+        palette = try c.decodeIfPresent(ThemeSpec.self, forKey: .theme)?.palette ?? .standard
         profiles = [:]
         if let f = try c.decodeIfPresent(FeaturesSpec.self, forKey: .features) { try lower(f) }
         for (name, spec) in try c.decode([String: ProfileSpec].self, forKey: .profiles).sorted(by: { $0.key < $1.key }) {
@@ -296,7 +298,7 @@ public struct Config: Decodable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad, rules, hud, features
+        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad, rules, hud, features, theme
     }
 
     public static func decode(_ data: Data) throws -> Config {

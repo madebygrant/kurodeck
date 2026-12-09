@@ -1,18 +1,22 @@
 import AppKit
+import KurodeckCore
 
 // One look for everything Kurodeck draws: the prompt, the key overlay and the
-// effects. Near-black panels, a gold line, monospace type.
+// effects. Near-black panels, an accent line, monospace type.
 enum Theme {
-    // The Triad gold. Text on it is dark: white on gold is too faint to read.
-    static let accent = NSColor(srgbRed: 0xE3 / 255, green: 0xA8 / 255, blue: 0x3B / 255, alpha: 1)
-    static let onAccent = NSColor(srgbRed: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255, alpha: 1)
-    static let danger = NSColor(srgbRed: 1, green: 0x3B / 255, blue: 0x6B / 255, alpha: 1)
-    static let muted = NSColor(srgbRed: 0x7D / 255, green: 0x86 / 255, blue: 0x94 / 255, alpha: 1)
-    static let soft = NSColor(srgbRed: 0xC3 / 255, green: 0xC9 / 255, blue: 0xD4 / 255, alpha: 1)
-    static let panel = NSColor(srgbRed: 0x07 / 255, green: 0x09 / 255, blue: 0x0D / 255, alpha: 0.96)
+    // Set from the config's `theme` on each load. Windows built before a
+    // change keep the old colours until they're rebuilt.
+    nonisolated(unsafe) static var palette = Palette.standard
+
+    static var accent: NSColor { color(palette.accent) }
+    static var onAccent: NSColor { color(palette.onAccent) }
+    static var danger: NSColor { color(palette.danger) }
+    static var muted: NSColor { color(palette.muted) }
+    static var soft: NSColor { color(palette.soft) }
+    static var panel: NSColor { color(palette.panel, alpha: 0.96) }
     // Overlay cards sit over your windows, so a touch see-through.
-    static let card = NSColor(srgbRed: 0x07 / 255, green: 0x09 / 255, blue: 0x0D / 255, alpha: 0.8)
-    static let border = accent.withAlphaComponent(0.8)
+    static var card: NSColor { color(palette.panel, alpha: 0.8) }
+    static var border: NSColor { accent.withAlphaComponent(0.8) }
     static let radius: CGFloat = 12
 
     // Nordwand Mono, bundled under the OFL (Resources/Fonts). The system
@@ -44,6 +48,10 @@ enum Theme {
         v.layer?.shadowOffset = .zero
         v.layer?.masksToBounds = false
         return v
+    }
+
+    private static func color(_ c: RGB, alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha)
     }
 
     // Section labels, as the prompt's header reads: KURODECK  //  SWITCHER.

@@ -8,10 +8,10 @@ enum OverlayWindows {
     // One per display, kept between shows: rebuilding windows on every redraw
     // flickers while you cycle with the overlay up.
     private static var panels: [UInt32: NSPanel] = [:]
-    private static let accent = Theme.accent
-    private static let onAccent = Theme.onAccent
-    private static let muted = Theme.muted
-    private static let soft = Theme.soft
+    private static var accent: NSColor { Theme.accent }
+    private static var onAccent: NSColor { Theme.onAccent }
+    private static var muted: NSColor { Theme.muted }
+    private static var soft: NSColor { Theme.soft }
 
     static func hide() {
         for p in panels.values { p.orderOut(nil) }

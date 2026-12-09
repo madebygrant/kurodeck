@@ -27,7 +27,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private var panel: PromptPanel?
     private let field = NSTextField()
     private let header = NSTextField(labelWithString: "")
-    private let mark = Theme.mark(14)
+    private var mark = Theme.mark(14)
     private let footer = NSTextField(labelWithString: "tab complete   ↑↓ pick   ⏎ run   esc close")
     private var rows: [NSView] = []
     private var state = PromptState { _ in [] }
@@ -35,10 +35,10 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     // Picked when it opens, so it stays put as the mouse wanders.
     private var area: NSRect = .zero
 
-    private static let accent = Theme.accent
-    private static let danger = Theme.danger
-    private static let muted = Theme.muted
-    private static let soft = Theme.soft
+    private static var accent: NSColor { Theme.accent }
+    private static var danger: NSColor { Theme.danger }
+    private static var muted: NSColor { Theme.muted }
+    private static var soft: NSColor { Theme.soft }
     private static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont { Theme.mono(size, weight) }
 
     private let width: CGFloat = 640
@@ -77,6 +77,14 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func close() { panel?.orderOut(nil) }
+
+    // The panel sets its colours once, so a new theme means a new panel.
+    func themeChanged() {
+        panel?.orderOut(nil)
+        panel = nil
+        mark.removeFromSuperview()
+        mark = Theme.mark(14)
+    }
 
     #if DEBUG
     // For `Kurodeck --snapshot-effects`: the panel as it looks with `text` typed.

@@ -24,7 +24,7 @@ func clickThroughPanel(level: NSWindow.Level) -> NSPanel {
 
 let diveLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
 
-private let gold = Theme.accent
+private var gold: NSColor { Theme.accent }
 
 // Deep dive: a dim, scanlined sheet over every screen with a cut-out around
 // the focused window, and gold brackets on the cut-out's corners.
@@ -58,6 +58,7 @@ enum DiveWindows {
             live.insert(id)
             let layers = screens[id] ?? make()
             screens[id] = layers
+            layers.brackets.strokeColor = gold.cgColor
             layers.panel.setFrame(screen.frame, display: false)
             let bounds = CGRect(origin: .zero, size: screen.frame.size)
             // Into this screen's flipped coordinates, with a little air around the window.
@@ -139,7 +140,6 @@ enum DiveWindows {
         layers.linesMask.fillRule = .evenOdd
         layers.lines.mask = layers.linesMask
         layers.brackets.fillColor = nil
-        layers.brackets.strokeColor = gold.cgColor
         layers.brackets.lineWidth = 2
         root.layer?.addSublayer(layers.dim)
         root.layer?.addSublayer(layers.lines)

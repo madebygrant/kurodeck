@@ -48,6 +48,7 @@ struct SchemaTests {
     @Test func blockFieldsMatchTheirTypes() {
         #expect(properties("definitions.profile") == ProfileSpec.keys)
         #expect(properties("definitions.features") == Set(FeaturesSpec.names))
+        #expect(properties("definitions.theme.anyOf.1") == ThemeSpec.keys)
         #expect(properties("definitions.hudItem.anyOf.1") == HudItem.keys)
         #expect(properties("definitions.hud") == fields(of: HudBlock()))
         #expect(properties("definitions.app") == fields(of: AppEntry(app: "")))
@@ -58,6 +59,8 @@ struct SchemaTests {
 
     @Test func listsMatchTheCode() throws {
         #expect(strings("definitions.hudItemName.enum") == HudItem.builtIns)
+        #expect(strings("definitions.themeName.enum") == Palette.presetNames)
+        #expect(Set(Palette.presetNames) == Set(Palette.presets.keys))
         #expect(strings("definitions.hud.properties.position.enum") == HudBlock.positions)
         #expect(strings("definitions.hudItem.anyOf.1.properties.tone.enum") == HudRow.Tone.allCases.map(\.rawValue))
         #expect(strings("definitions.layout.anyOf.0.enum") == LayoutSpec.presets)
