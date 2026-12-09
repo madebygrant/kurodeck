@@ -48,7 +48,7 @@ enum KeySheet {
         typealias Built = (title: NSTextField, rows: [(NSTextField, NSTextField)])
         let built: [Built] = groups.map { g in
             (field(g.title.uppercased(), Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85), kern: 1.5),
-             g.rows.map { (field($0.chord, Theme.mono(13, .semibold), .white), field($0.what, Theme.mono(13), Theme.soft)) })
+             g.rows.map { (field($0.chord, Theme.mono(13, .semibold), Theme.bright), field($0.what, Theme.mono(13), Theme.soft)) })
         }
         func height(_ g: Built) -> CGFloat { titleH + CGFloat(g.rows.count) * rowH }
 

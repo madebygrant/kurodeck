@@ -154,9 +154,13 @@
               "$ref": "#/definitions/hexColour",
               "description": "Ordinary text."
             },
+            "bright": {
+              "$ref": "#/definitions/hexColour",
+              "description": "Text that stands out: what you type, the picked row, app names."
+            },
             "panel": {
               "$ref": "#/definitions/hexColour",
-              "description": "Panel background; drawn slightly see-through."
+              "description": "Panel background; drawn slightly see-through. Keep it dark: the dive's dimming is drawn for a dark panel."
             }
           }
         }
@@ -168,7 +172,8 @@
         "kuro",
         "phosphor",
         "synth",
-        "glacier"
+        "glacier",
+        "sodium-rain"
       ]
     },
     "hexColour": {

@@ -6,17 +6,18 @@ import KurodeckCore
 enum Theme {
     // Set from the config's `theme` on each load. Windows built before a
     // change keep the old colours until they're rebuilt.
-    nonisolated(unsafe) static var palette = Palette.standard
+    @MainActor static var palette = Palette.standard
 
-    static var accent: NSColor { color(palette.accent) }
-    static var onAccent: NSColor { color(palette.onAccent) }
-    static var danger: NSColor { color(palette.danger) }
-    static var muted: NSColor { color(palette.muted) }
-    static var soft: NSColor { color(palette.soft) }
-    static var panel: NSColor { color(palette.panel, alpha: 0.96) }
+    @MainActor static var accent: NSColor { color(palette.accent) }
+    @MainActor static var onAccent: NSColor { color(palette.onAccent) }
+    @MainActor static var danger: NSColor { color(palette.danger) }
+    @MainActor static var muted: NSColor { color(palette.muted) }
+    @MainActor static var soft: NSColor { color(palette.soft) }
+    @MainActor static var bright: NSColor { color(palette.bright) }
+    @MainActor static var panel: NSColor { color(palette.panel, alpha: 0.96) }
     // Overlay cards sit over your windows, so a touch see-through.
-    static var card: NSColor { color(palette.panel, alpha: 0.8) }
-    static var border: NSColor { accent.withAlphaComponent(0.8) }
+    @MainActor static var card: NSColor { color(palette.panel, alpha: 0.8) }
+    @MainActor static var border: NSColor { accent.withAlphaComponent(0.8) }
     static let radius: CGFloat = 12
 
     // Nordwand Mono, bundled under the OFL (Resources/Fonts). The system

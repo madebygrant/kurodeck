@@ -12,6 +12,7 @@ enum OverlayWindows {
     private static var onAccent: NSColor { Theme.onAccent }
     private static var muted: NSColor { Theme.muted }
     private static var soft: NSColor { Theme.soft }
+    private static var bright: NSColor { Theme.bright }
 
     static func hide() {
         for p in panels.values { p.orderOut(nil) }
@@ -100,7 +101,7 @@ enum OverlayWindows {
             root.addSubview(card)
             center(stack([
                 label(Theme.header("ANCHOR"), 12 * k, .medium, muted),
-                label(name, 32 * k, .semibold, .white, truncates: true),
+                label(name, 32 * k, .semibold, bright, truncates: true),
                 label("stays here while you switch", 14 * k, .regular, soft),
             ], spacing: 10 * k, alignment: .centerX), in: card)
 
@@ -141,7 +142,7 @@ enum OverlayWindows {
             root.addSubview(card)
             let compact = card.frame.height < 260 * k
             let size = (compact ? 52 : 88) * k
-            center(stack([bigKeycap(key, size: size), label(name, (compact ? 17 : 24) * k, .semibold, .white)],
+            center(stack([bigKeycap(key, size: size), label(name, (compact ? 17 : 24) * k, .semibold, bright)],
                          spacing: 14 * k, alignment: .centerX), in: card)
 
         case let .dropTarget(_, name):
@@ -153,7 +154,7 @@ enum OverlayWindows {
             tint.backgroundColor = accent.withAlphaComponent(0.1).cgColor
             card.layer?.insertSublayer(tint, at: 0)
             root.addSubview(card)
-            center(stack([label(name, 28 * k, .semibold, .white), label("release to drop here", 15 * k, .medium, accent)],
+            center(stack([label(name, 28 * k, .semibold, bright), label("release to drop here", 15 * k, .medium, accent)],
                          spacing: 10 * k, alignment: .centerX), in: card)
 
         case let .focused(_, app):
@@ -173,7 +174,7 @@ enum OverlayWindows {
             ])
 
         case let .slotHint(screen, modifiers, app):
-            let what = label(app.map { "\($0)'s window" } ?? "the focused window", 14 * k, .semibold, .white, truncates: true)
+            let what = label(app.map { "\($0)'s window" } ?? "the focused window", 14 * k, .semibold, bright, truncates: true)
             let line = stack([keycap(modifiers, k: k), label("+ a number sends", 14 * k, .regular, soft), what,
                               label("to that slot", 14 * k, .regular, soft)], spacing: 8 * k, orientation: .horizontal)
             bottomPill(pad(line, h: 10 * k, height: 40 * k), in: root, area: screen.offsetBy(dx: -origin.x, dy: -origin.y), k: k)
@@ -183,7 +184,7 @@ enum OverlayWindows {
     private static func appRow(_ row: OverlayElement.AppRow, width: CGFloat, k: CGFloat) -> NSView {
         let showing = row.state == .showing
         let keys = stack(row.keys.map { keycap($0, k: k) }, spacing: 4 * k, orientation: .horizontal)
-        let name = label(row.name, 22 * k, showing ? .semibold : .medium, .white, truncates: true)
+        let name = label(row.name, 22 * k, showing ? .semibold : .medium, bright, truncates: true)
         var parts: [NSView] = [keys, name, NSView()]
         switch row.state {
         case .showing: parts.append(pad(label("SHOWING", 11 * k, .semibold, onAccent), h: 8 * k, height: 22 * k, fill: accent, radius: 4 * k))
@@ -255,7 +256,7 @@ enum OverlayWindows {
     }
 
     private static func keycap(_ text: String, k: CGFloat, onFill: Bool = false) -> NSView {
-        let ink = onFill ? onAccent : NSColor.white
+        let ink = onFill ? onAccent : bright
         let cap = pad(label(text, 13 * k, .semibold, ink), h: 6 * k, height: 24 * k, fill: ink.withAlphaComponent(0.1), radius: 4 * k)
         cap.layer?.borderColor = ink.withAlphaComponent(0.2).cgColor
         cap.layer?.borderWidth = 1

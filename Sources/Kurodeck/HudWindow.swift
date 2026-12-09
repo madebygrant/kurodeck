@@ -162,7 +162,7 @@ enum HudWindow {
     private static func color(_ tone: HudRow.Tone) -> NSColor {
         switch tone {
         case .plain: Theme.soft
-        case .bright: .white
+        case .bright: Theme.bright
         case .accent: Theme.accent
         case .alert: Theme.danger
         case .muted: Theme.muted
@@ -268,7 +268,7 @@ enum HudWindow {
                 for (i, name) in names.enumerated() {
                     let on = i == current
                     parts.append((field("\(i + 1)", Theme.mono(10, .medium), on ? Theme.accent : Theme.muted.withAlphaComponent(0.7)),
-                                  field(name, Theme.mono(12, on ? .semibold : .regular), on ? .white : Theme.muted)))
+                                  field(name, Theme.mono(12, on ? .semibold : .regular), on ? Theme.bright : Theme.muted)))
                 }
                 let gap: CGFloat = 14
                 let w = parts.map { $0.0.frame.width + 5 + $0.1.frame.width }.reduce(0, +) + gap * CGFloat(max(parts.count - 1, 0))

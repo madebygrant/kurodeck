@@ -142,16 +142,17 @@ true or false, and `peek` and `overlay` take seconds. A key bound to a feature
 that's off is an error.
 
 `theme` sets the colours of everything Kurodeck draws. Name a preset (`kuro`,
-the gold default, `phosphor`, `synth` or `glacier`), or start from one and
-change some colours with hex values:
+the gold default, `phosphor`, `synth`, `glacier` or `sodium-rain`), or start
+from one and change some colours with hex values:
 
 ```json5
 "theme": { "base": "glacier", "accent": "#00E5FF", "danger": "#FF5C7A" },
 ```
 
 The colours are `accent` (lines, highlights, the mark), `onAccent` (text on an
-accent fill), `danger`, `muted` (labels), `soft` (ordinary text) and `panel`
-(backgrounds). A changed theme shows on the next reload.
+accent fill), `danger`, `muted` (labels), `soft` (ordinary text), `bright` (text that
+stands out) and `panel` (backgrounds). Keep `panel` dark: the dive's dimming
+is drawn for a dark panel. A changed theme shows on the next reload.
 
 A config from before 0.3 fails to load with a message pointing here. Move it
 to this shape by hand; `config.example.json` is the old example rewritten.

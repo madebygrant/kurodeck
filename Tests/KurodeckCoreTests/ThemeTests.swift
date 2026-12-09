@@ -27,10 +27,12 @@ struct ThemeTests {
     }
 
     @Test(arguments: [
-        (#""neon""#, "theme 'neon' should be kuro, phosphor, synth, glacier"),
-        (#"{ "base": "neon" }"#, "theme.base 'neon' should be kuro, phosphor, synth, glacier"),
+        (#""neon""#, "theme 'neon' should be kuro, phosphor, synth, glacier, sodium-rain"),
+        (#"{ "base": "neon" }"#, "theme.base 'neon' should be kuro, phosphor, synth, glacier, sodium-rain"),
         (#"{ "accent": "gold" }"#, ##"theme.accent 'gold' should be a colour like "#E3A83B""##),
         (##"{ "acent": "#FFFFFF" }"##, "theme has an unknown key `acent`"),
+        (##"{ "soft": "+FFFFF" }"##, ##"theme.soft '+FFFFF' should be a colour like "#E3A83B""##),
+        ("3", "theme should be a preset name or an object of colours"),
     ])
     func mistakesNameTheThemeKey(theme: String, message: String) {
         #expect(throws: ConfigError(message)) { try config(theme) }

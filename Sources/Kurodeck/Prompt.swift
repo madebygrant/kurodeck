@@ -25,6 +25,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var hint: (() -> String)?
 
     private var panel: PromptPanel?
+    private var stale = false
     private let field = NSTextField()
     private let header = NSTextField(labelWithString: "")
     private var mark = Theme.mark(14)
@@ -39,6 +40,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private static var danger: NSColor { Theme.danger }
     private static var muted: NSColor { Theme.muted }
     private static var soft: NSColor { Theme.soft }
+    private static var bright: NSColor { Theme.bright }
     private static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont { Theme.mono(size, weight) }
 
     private let width: CGFloat = 640
@@ -49,6 +51,12 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     // Pressed again while open, it comes forward with what you'd typed.
     func show() {
+        if stale, self.panel?.isVisible != true {
+            stale = false
+            panel = nil
+            mark.removeFromSuperview()
+            mark = Theme.mark(14)
+        }
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !panel.isVisible {
@@ -78,13 +86,9 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     func close() { panel?.orderOut(nil) }
 
-    // The panel sets its colours once, so a new theme means a new panel.
-    func themeChanged() {
-        panel?.orderOut(nil)
-        panel = nil
-        mark.removeFromSuperview()
-        mark = Theme.mark(14)
-    }
+    // The panel sets its colours once, so a new theme means a new panel,
+    // made the next time it opens rather than out from under your typing.
+    func themeChanged() { stale = true }
 
     #if DEBUG
     // For `Kurodeck --snapshot-effects`: the panel as it looks with `text` typed.
@@ -138,7 +142,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = Self.mono(22)
-        field.textColor = .white
+        field.textColor = Self.bright
         field.cell?.isScrollable = true
         field.delegate = self
         root.addSubview(field)
@@ -166,7 +170,7 @@ final class Prompt: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             }
         } else {
             for (i, s) in state.suggestions.prefix(PromptState.maxRows).enumerated() {
-                lines.append((s, i == state.selected ? .white : Self.soft, i == state.selected))
+                lines.append((s, i == state.selected ? Self.bright : Self.soft, i == state.selected))
             }
         }
 
