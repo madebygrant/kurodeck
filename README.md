@@ -280,6 +280,10 @@ HUD, the `music` item shows the track: click it to play or pause, scroll it to
 skip, and right-click it to pick another folder. Saving the config doesn't stop
 the music.
 
+While a folder is queued, the track shows in Control Center's Now Playing and
+the keyboard's media keys (and headphone buttons) play, pause and skip it.
+Before you pick a folder they stay with whichever player had them.
+
 ## Development
 
 ```sh
@@ -319,7 +323,8 @@ after changing it, check these by hand on the installed app:
   top of the screen with the pointer.
 - Music: a picked folder plays and the bar shows the track; it moves on at the
   end of each, a click pauses, a swipe skips one track, a right-click opens the
-  folder list, and saving the config keeps it playing.
+  folder list, and saving the config keeps it playing. The media keys play,
+  pause and skip it, and Control Center shows the track, album and time.
 - Agenda: clicking the date lists today's and tomorrow's events, all-day ones
   included; a second click closes it.
 - Meeting: first run asks for calendar access; with an event on today, it

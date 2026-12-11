@@ -19,6 +19,7 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
     }
 
     var position: Double? { player?.currentTime }
+    var duration: Double? { player?.duration }
     func pause() { player?.pause() }
     func resume() { player?.play() }
 

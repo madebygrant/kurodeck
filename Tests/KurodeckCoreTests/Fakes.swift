@@ -248,6 +248,8 @@ final class FakePlatform: Platform {
         if holdListing { heldListings.append { _ in done(files) } } else { done(files) }
     }
     var audioPosition: Double?
+    private(set) var nowPlaying: (title: String?, album: String?, playing: Bool)?
+    func showNowPlaying(title: String?, album: String?, playing: Bool) { nowPlaying = (title, album, playing) }
     // Files that fail to play.
     var unplayable: Set<URL> = []
     private(set) var playing: URL?

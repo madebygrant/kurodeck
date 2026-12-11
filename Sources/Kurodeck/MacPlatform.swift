@@ -669,6 +669,12 @@ final class MacPlatform: Platform {
     func stopAudio() { player.stop() }
     var audioPosition: Double? { player.position }
 
+    private lazy var nowPlaying = NowPlaying { [weak self] in self?.onEvent?(.mediaKey($0)) }
+
+    func showNowPlaying(title: String?, album: String?, playing: Bool) {
+        nowPlaying.show(title: title, album: album, playing: playing, elapsed: player.position, duration: player.duration)
+    }
+
     func installedApps() -> [(name: String, url: URL)] {
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
         let folders = ["/Applications", "/Applications/Utilities", home, "/System/Applications", "/System/Applications/Utilities"]

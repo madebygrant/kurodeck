@@ -75,6 +75,7 @@ public enum PlatformEvent: Sendable {
     case hudRightClicked(Int)
     // The track playing reached its end.
     case audioEnded
+    case mediaKey(MediaKey)
     // The HUD bars took space (`to`) or gave it back (`from`); usable areas have
     // already changed.
     case hudSpaceChanged(from: [CGRect], to: [CGRect])
@@ -173,6 +174,9 @@ public protocol Platform: AnyObject {
     func stopAudio()
     // Seconds into the track loaded, playing or paused; nil with none.
     var audioPosition: Double? { get }
+    // The track in Control Center's Now Playing, which also brings the media
+    // keys here as `mediaKey`; a nil title clears it and lets them go.
+    func showNowPlaying(title: String?, album: String?, playing: Bool)
     // The `.app` bundles in ~/Applications, and /Applications and
     // /System/Applications with their Utilities folders; one per name, sorted.
     func installedApps() -> [(name: String, url: URL)]

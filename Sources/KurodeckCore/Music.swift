@@ -4,6 +4,11 @@ public enum MusicAction: String, Sendable, CaseIterable {
     case pick, toggle, next, previous, shuffle
 }
 
+// From the keyboard's media keys, headphones or Control Center.
+public enum MediaKey: Sendable {
+    case play, pause, toggle, next, previous
+}
+
 public struct MusicBlock: Decodable, Sendable {
     public var root: String?
     public var shuffle: Bool?
@@ -117,6 +122,17 @@ final class Music {
         step(-1)
     }
 
+    func media(_ key: MediaKey) {
+        guard current != nil else { return }
+        switch key {
+        case .toggle: toggle(under: nil)
+        case .play: if !playing { toggle(under: nil) }
+        case .pause: if playing { toggle(under: nil) }
+        case .next: step(1)
+        case .previous: previous()
+        }
+    }
+
     func ended() {
         guard !tracks.isEmpty else { return }
         if index + 1 < tracks.count { return step(1) }
@@ -142,7 +158,15 @@ final class Music {
         changed()
     }
 
-    private func changed() { engine.stateChanged() }
+    private func changed() {
+        publish()
+        engine.stateChanged()
+    }
+
+    // To Now Playing, which is what routes the media keys here.
+    func publish() {
+        engine.platform.showNowPlaying(title: title, album: current?.deletingLastPathComponent().lastPathComponent, playing: playing)
+    }
 
     // A reload makes a new Music; the sound carries on, so the queue must too.
     struct Carry {

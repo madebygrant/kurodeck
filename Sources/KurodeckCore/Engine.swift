@@ -112,6 +112,7 @@ public final class Engine {
     public func adopt(_ c: Carry) {
         if let state = c.ice { ice?.adopt(state) }
         music.adopt(c.music)
+        music.publish()
         if let visible = c.hudVisible, let hud, visible != hud.visible { hud.toggle() }
         hud?.refresh()
     }
@@ -175,6 +176,8 @@ public final class Engine {
             hud?.rightClicked(i)
         case .audioEnded:
             music.ended()
+        case let .mediaKey(key):
+            music.media(key)
         case .volumeChanged:
             hud?.refresh()
         case let .hudSpaceChanged(old, new):

@@ -188,6 +188,50 @@ struct MusicTests {
         #expect(s.platform.pickers.isEmpty)
     }
 
+    @Test func nowPlayingFollowsTheTrack() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        #expect(s.platform.nowPlaying?.title == "1 One")
+        #expect(s.platform.nowPlaying?.album == "Album")
+        #expect(s.platform.nowPlaying?.playing == true)
+        _ = try engine.run(.music(.toggle))
+        #expect(s.platform.nowPlaying?.playing == false)
+        // A new pick clears it while the folder loads.
+        s.platform.holdListing = true
+        _ = try engine.run(.music(.pick))
+        engine.handle(.picked(2))
+        #expect(s.platform.nowPlaying?.title == nil)
+    }
+
+    @Test func mediaKeysControlTheQueue() throws {
+        let (s, engine) = try scene()
+        engine.handle(.mediaKey(.toggle))
+        // Nothing queued: no folder list pops up from a media key.
+        #expect(s.platform.pickers.isEmpty)
+        try playAlbum(s, engine)
+        engine.handle(.mediaKey(.play))
+        #expect(!s.platform.paused)
+        engine.handle(.mediaKey(.pause))
+        engine.handle(.mediaKey(.pause))
+        #expect(s.platform.paused)
+        engine.handle(.mediaKey(.toggle))
+        #expect(!s.platform.paused)
+        engine.handle(.mediaKey(.next))
+        #expect(s.platform.playing == file("Album/2 Two.mp3"))
+        engine.handle(.mediaKey(.previous))
+        #expect(s.platform.playing == file("Album/1 One.flac"))
+    }
+
+    @Test func aReloadPublishesTheTrackAgain() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(s.platform.nowPlaying?.title == "1 One")
+    }
+
     @Test func aPickGoesToTheListLastOpened() throws {
         let (s, engine) = try scene()
         s.platform.apps = [("Notes", URL(fileURLWithPath: "/Applications/Notes.app"))]
