@@ -699,7 +699,7 @@
         },
         "screen": {
           "type": "string",
-          "description": "A `screens` name; unset is the first screen."
+          "description": "A `screens` name, or \"all\" for a bar on every screen; unset is the first screen."
         },
         "items": {
           "type": "array",

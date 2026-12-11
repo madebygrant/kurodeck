@@ -72,12 +72,15 @@ enum IcePulse {
 @MainActor
 enum HudWindow {
     private static var panel: NSPanel?
-    private static var bar: NSPanel?
+    // One per screen it's on, kept for reuse when the count drops.
+    private static var bars: [NSPanel] = []
+    // The bar last clicked or scrolled, which a popup hangs from.
+    private(set) static weak var activeBar: NSWindow?
     static let margin: CGFloat = 12
     static let barHeight: CGFloat = 28
 
     static func showPanel(_ rows: [HudRow], corner: HudCorner, in area: CGRect) {
-        bar?.orderOut(nil)
+        bars.forEach { $0.orderOut(nil) }
         let panel = self.panel ?? clickThroughPanel(level: .floating)
         self.panel = panel
         let view = content(rows)
@@ -92,29 +95,32 @@ enum HudWindow {
 
     // With `passThrough` (a bar windows can go under), only the items take the
     // mouse; anywhere else a click reaches the window beneath.
-    static func showBar(left: [HudRow], right: [HudRow], in rect: CGRect, top: Bool, passThrough: Bool) {
+    static func showBars(left: [HudRow], right: [HudRow], in rects: [CGRect], top: Bool, passThrough: Bool) {
         panel?.orderOut(nil)
-        let bar = self.bar ?? {
+        while bars.count < rects.count {
             let p = clickThroughPanel(level: .floating)
             // Stays off full-screen apps, as the menu bar does.
             p.collectionBehavior.remove(.fullScreenAuxiliary)
             // Items with a click, scroll or popup take the mouse.
             p.ignoresMouseEvents = false
             p.acceptsMouseMovedEvents = true
-            return p
-        }()
-        self.bar = bar
-        // One view kept across redraws, so a scroll gesture's leftover and the
-        // hover survive the clock's tick.
-        let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
-        bar.setFrame(cocoa(rect), display: false)
-        _ = barContent(left: left, right: right, size: rect.size, top: top, into: view)
-        if bar.contentView !== view { bar.contentView = view }
+            bars.append(p)
+        }
+        bars.dropFirst(rects.count).forEach { $0.orderOut(nil) }
         barTop = top
-        bar.orderFrontRegardless()
-        view.passThrough = passThrough
+        for (bar, rect) in zip(bars, rects) {
+            // One view kept across redraws, so a scroll gesture's leftover and the
+            // hover survive the clock's tick.
+            let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
+            bar.setFrame(cocoa(rect), display: false)
+            _ = barContent(left: left, right: right, size: rect.size, top: top, into: view)
+            if bar.contentView !== view { bar.contentView = view }
+            bar.orderFrontRegardless()
+            view.passThrough = passThrough
+            bar.ignoresMouseEvents = passThrough
+            view.hover(at: view.convert(bar.mouseLocationOutsideOfEventStream, from: nil))
+        }
         if passThrough {
-            bar.ignoresMouseEvents = true
             // Other apps' moves; over the bar's own items they come to the view.
             if moveMonitor == nil {
                 moveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
@@ -122,23 +128,25 @@ enum HudWindow {
                 }
             }
         } else {
-            bar.ignoresMouseEvents = false
             if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
             moveMonitor = nil
         }
-        view.hover(at: view.convert(bar.mouseLocationOutsideOfEventStream, from: nil))
     }
 
     private static var moveMonitor: Any?
 
     // Takes the mouse only while the pointer is over an item.
     static func pointerMoved() {
-        guard let bar, let view = bar.contentView as? BarView, view.passThrough else { return }
-        let p = view.convert(bar.mouseLocationOutsideOfEventStream, from: nil)
-        let over = view.regions.contains { $0.rect.contains(p) }
-        if bar.ignoresMouseEvents == over { bar.ignoresMouseEvents = !over }
-        view.hover(at: p)
+        for bar in bars where bar.isVisible {
+            guard let view = bar.contentView as? BarView, view.passThrough else { continue }
+            let p = view.convert(bar.mouseLocationOutsideOfEventStream, from: nil)
+            let over = view.regions.contains { $0.rect.contains(p) }
+            if bar.ignoresMouseEvents == over { bar.ignoresMouseEvents = !over }
+            view.hover(at: p)
+        }
     }
+
+    static func acted(in bar: NSWindow?) { activeBar = bar }
 
     // Sent clicks and scroll steps; set by MacPlatform.
     static var onEvent: ((PlatformEvent) -> Void)?
@@ -146,7 +154,8 @@ enum HudWindow {
 
     // Where an item sits, in screen (top-left) coordinates, for its popup.
     static func frame(ofItem item: Int) -> CGRect? {
-        guard let bar, bar.isVisible, let view = bar.contentView as? BarView,
+        let shown = bars.filter(\.isVisible)
+        guard let bar = shown.first(where: { $0 === activeBar }) ?? shown.first, let view = bar.contentView as? BarView,
               let local = view.regions.first(where: { $0.item == item && $0.tab == nil })?.rect
         else { return nil }
         let screen = bar.convertToScreen(view.convert(local, to: nil))
@@ -156,7 +165,7 @@ enum HudWindow {
 
     static func hide() {
         panel?.orderOut(nil)
-        bar?.orderOut(nil)
+        bars.forEach { $0.orderOut(nil) }
     }
 
     private static func color(_ tone: HudRow.Tone) -> NSColor {
@@ -475,11 +484,13 @@ final class BarView: NSView {
     override func mouseUp(with event: NSEvent) {
         // A click on the bar but not an item closes a popup, as one elsewhere does.
         guard let hit = region(event) else { return HudPopup.close() }
+        HudWindow.acted(in: window)
         HudWindow.onEvent?(hit.tab.map { .hudTabClicked(hit.item, tab: $0) } ?? .hudClicked(hit.item))
     }
 
     override func scrollWheel(with event: NSEvent) {
         guard let i = region(event)?.item else { return }
+        HudWindow.acted(in: window)
         // Physical direction: up is up, whatever natural scrolling says.
         let dy = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
         guard event.hasPreciseScrollingDeltas else {
@@ -502,13 +513,16 @@ final class BarView: NSView {
 enum HudPopup {
     private static var panel: NSPanel?
     private static var open: Int?
+    // The bar it hangs from: the same item clicked on another screen's bar moves it there.
+    private static weak var openOn: NSWindow?
     private static var monitor: Any?
     private static var generation = 0
 
     static func toggle(item: Int, title: String, command: String, timeout: Double, run: (String, Double, @escaping @MainActor (String) -> Void) -> Void) {
-        if open == item { return close() }
+        if open == item, openOn === HudWindow.activeBar { return close() }
         guard let anchor = HudWindow.frame(ofItem: item) else { return }
         open = item
+        openOn = HudWindow.activeBar
         generation += 1
         shown = nil
         let mine = generation
@@ -521,9 +535,10 @@ enum HudPopup {
     }
 
     static func toggle(item: Int, title: String, lines: [String]) {
-        if open == item { return close() }
+        if open == item, openOn === HudWindow.activeBar { return close() }
         guard let anchor = HudWindow.frame(ofItem: item) else { return }
         open = item
+        openOn = HudWindow.activeBar
         generation += 1
         shown = (title, lines)
         show(title: title, lines: lines, anchor: anchor)

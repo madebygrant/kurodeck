@@ -409,9 +409,9 @@ public final class Engine {
 
     // Only the windows the bar meets move: re-applying the profile would undo
     // whatever was arranged by hand, just for showing the HUD.
-    func hudSpaceChanged(from old: CGRect?, to new: CGRect?) {
+    func hudSpaceChanged(from olds: [CGRect], to news: [CGRect]) {
         let tolerance: CGFloat = 2
-        if let old {
+        for old in olds where !news.contains(old) {
             // Windows that were pushed off the bar's edge grow back over its space.
             let atTop = old.midY < (platform.screens.first { $0.frame.intersects(old) }?.frame.midY ?? .infinity)
             for (ref, f) in platform.onScreenWindows(meeting: old.insetBy(dx: 0, dy: -tolerance))
@@ -422,7 +422,7 @@ public final class Engine {
                 ice?.moved(ref, to: grown)
             }
         }
-        if let new {
+        for new in news where !olds.contains(new) {
             for (ref, f) in platform.onScreenWindows(meeting: new) {
                 // Clear of the bar on the side it isn't.
                 let cut = f.midY > new.midY

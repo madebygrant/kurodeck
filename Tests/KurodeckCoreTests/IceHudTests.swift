@@ -200,7 +200,7 @@ struct HudTests {
         #expect(values(s) == ["PROFILE=DESK", "APP=DEV"])
         #expect(right(s) == ["DATE", "TIME"])
         #expect(s.platform.hud?.placement == .bar(top: false, reserve: true))
-        #expect(s.platform.hud?.screen == full)
+        #expect(s.platform.hud?.screens == [full])
     }
 
     @Test func aTopBarCanLetWindowsUnder() throws {
@@ -365,7 +365,25 @@ struct HudTests {
         let moved = CGRect(x: 0, y: 0, width: 2560, height: 1440)
         s.platform.screens = [ScreenInfo(name: "LF32TU87", frame: moved, usable: moved)]
         engine.handle(.screensChanged)
-        #expect(s.platform.hud?.screen == moved)
+        #expect(s.platform.hud?.screens == [moved])
+    }
+
+    @Test func allPutsABarOnEveryScreen() throws {
+        let (s, engine) = try scene(#"{ "screen": "all" }"#)
+        #expect(s.platform.hud?.screens == [full])
+        let side = CGRect(x: 2000, y: 0, width: 1440, height: 900)
+        s.platform.screens.append(ScreenInfo(name: "Built-in", frame: side, usable: side))
+        engine.handle(.screensChanged)
+        #expect(s.platform.hud?.screens == [full, side])
+    }
+
+    @Test func aBarThatStaysPutMovesNothing() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)
+        let other = CGRect(x: 2000, y: 0, width: 1440, height: 28)
+        let w = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 28, width: 600, height: 472))
+        engine.handle(.hudSpaceChanged(from: [bar], to: [bar, other]))
+        #expect(s.platform.frame(w) == CGRect(x: 100, y: 28, width: 600, height: 472))
     }
 
     @Test func aReloadKeepsItHidden() throws {
@@ -385,10 +403,10 @@ struct HudTests {
         let finder = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 0, width: 600, height: 500))
         let away = CGRect(x: 100, y: 600, width: 600, height: 300)
         let notes = s.platform.addWindow("Notes", frame: away)
-        engine.handle(.hudSpaceChanged(from: nil, to: bar))
+        engine.handle(.hudSpaceChanged(from: [], to: [bar]))
         #expect(s.platform.frame(finder) == CGRect(x: 100, y: 28, width: 600, height: 472))
         #expect(s.platform.frame(notes) == away)
-        engine.handle(.hudSpaceChanged(from: bar, to: nil))
+        engine.handle(.hudSpaceChanged(from: [bar], to: []))
         #expect(s.platform.frame(finder) == CGRect(x: 100, y: 0, width: 600, height: 500))
     }
 
@@ -397,7 +415,7 @@ struct HudTests {
         let dev = s.platform.windows(pid: s.platform.process("Helium").pid)[0].ref
         engine.bindings.first { $0.key == "f" }!.action()
         #expect(s.platform.frame(dev) == full)
-        engine.handle(.hudSpaceChanged(from: nil, to: CGRect(x: 0, y: 0, width: 2000, height: 28)))
+        engine.handle(.hudSpaceChanged(from: [], to: [CGRect(x: 0, y: 0, width: 2000, height: 28)]))
         engine.undo()
         // The right slot; `right` here is the helper above.
         #expect(s.platform.frame(dev) == CGRect(x: 1000, y: 0, width: 1000, height: 1000))
@@ -407,9 +425,9 @@ struct HudTests {
         let (s, engine) = try scene("{}")
         let bar = CGRect(x: 0, y: 972, width: 2000, height: 28)
         let w = s.platform.addWindow("Finder", frame: CGRect(x: 0, y: 500, width: 600, height: 500))
-        engine.handle(.hudSpaceChanged(from: nil, to: bar))
+        engine.handle(.hudSpaceChanged(from: [], to: [bar]))
         #expect(s.platform.frame(w) == CGRect(x: 0, y: 500, width: 600, height: 472))
-        engine.handle(.hudSpaceChanged(from: bar, to: nil))
+        engine.handle(.hudSpaceChanged(from: [bar], to: []))
         #expect(s.platform.frame(w) == CGRect(x: 0, y: 500, width: 600, height: 500))
     }
 
@@ -432,6 +450,7 @@ struct HudTests {
             (#"{ "right": ["weather"] }"#, "hud.right[0] 'weather' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
             (#"{ "screen": "tv" }"#, "hud.screen names unknown screen 'tv'"),
             (#"{ "position": "topLeft", "reserve": true }"#, "hud.reserve only applies to a bar (position top or bottom)"),
+            (#"{ "position": "topLeft", "screen": "all" }"#, "hud.screen 'all' only applies to a bar (position top or bottom)"),
         ]
         for (hud, message) in cases {
             var s = Scene()

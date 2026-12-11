@@ -85,7 +85,7 @@ final class MacPlatform: Platform {
             CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
         }
         // The HUD bar's space, which visibleFrame doesn't know about.
-        let bars = hudReserved.map { [$0] } ?? []
+        let bars = hudReserved
         let list = NSScreen.screens.map { s in
             let frame = flip(s.frame)
             return ScreenInfo(name: s.localizedName, frame: frame,
@@ -482,30 +482,32 @@ final class MacPlatform: Platform {
     func hideDive() { DiveWindows.hide() }
     func glitch(_ rect: CGRect) { Glitch.flash(rect) }
     func icePulse(_ rects: [CGRect], armed: Bool) { IcePulse.flash(rects, armed: armed) }
-    // The HUD bar's frame while it keeps windows off it.
-    private var hudReserved: CGRect?
+    // The HUD bars' frames while they keep windows off them.
+    private var hudReserved: [CGRect] = []
     private var hudRelease: DispatchWorkItem?
 
-    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect) {
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screens: [CGRect]) {
         hudRelease?.cancel()
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let ns = NSScreen.screens.first { s in
-            CGRect(x: s.frame.minX, y: primaryHeight - s.frame.maxY, width: s.frame.width, height: s.frame.height) == screen
-        } ?? NSScreen.screens.first
-        guard let ns else { return }
-        let visible = CGRect(x: ns.visibleFrame.minX, y: primaryHeight - ns.visibleFrame.maxY,
-                             width: ns.visibleFrame.width, height: ns.visibleFrame.height)
-        // Clear of the menu bar and Dock; its own space isn't taken off yet.
-        let area = visible
+        // Clear of the menu bar and Dock; the bars' own space isn't taken off yet.
+        let areas = screens.compactMap { screen -> CGRect? in
+            let ns = NSScreen.screens.first { s in
+                CGRect(x: s.frame.minX, y: primaryHeight - s.frame.maxY, width: s.frame.width, height: s.frame.height) == screen
+            } ?? (screens.count == 1 ? NSScreen.screens.first : nil)
+            guard let ns else { return nil }
+            return CGRect(x: ns.visibleFrame.minX, y: primaryHeight - ns.visibleFrame.maxY,
+                          width: ns.visibleFrame.width, height: ns.visibleFrame.height)
+        }
+        guard let first = areas.first else { return }
         switch placement {
         case let .corner(corner):
-            HudWindow.showPanel(left + right, corner: corner, in: area)
-            reserveHud(nil)
+            HudWindow.showPanel(left + right, corner: corner, in: first)
+            reserveHud([])
         case let .bar(top, reserve):
             let h = HudWindow.barHeight
-            let rect = CGRect(x: area.minX, y: top ? area.minY : area.maxY - h, width: area.width, height: h)
-            HudWindow.showBar(left: left, right: right, in: rect, top: top, passThrough: !reserve)
-            reserveHud(reserve ? rect : nil)
+            let rects = areas.map { CGRect(x: $0.minX, y: top ? $0.minY : $0.maxY - h, width: $0.width, height: h) }
+            HudWindow.showBars(left: left, right: right, in: rects, top: top, passThrough: !reserve)
+            reserveHud(reserve ? rects : [])
         }
     }
 
@@ -634,18 +636,18 @@ final class MacPlatform: Platform {
         HudPopup.close()
         HudWindow.hide()
         hudRelease?.cancel()
-        let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.reserveHud(nil) } }
+        let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.reserveHud([]) } }
         hudRelease = release
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: release)
     }
 
-    private func reserveHud(_ rect: CGRect?) {
-        guard rect != hudReserved else { return }
+    private func reserveHud(_ rects: [CGRect]) {
+        guard rects != hudReserved else { return }
         let old = hudReserved
-        hudReserved = rect
+        hudReserved = rects
         // Not from inside the engine's own call.
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.onEvent?(.hudSpaceChanged(from: old, to: rect)) }
+            MainActor.assumeIsolated { self?.onEvent?(.hudSpaceChanged(from: old, to: rects)) }
         }
     }
 

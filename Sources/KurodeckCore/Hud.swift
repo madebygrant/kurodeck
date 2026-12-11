@@ -55,7 +55,7 @@ final class Hud {
     private let leftCount: Int
     private(set) var visible = false
     private var tick: Cancellable?
-    private var drawn: (left: [HudRow], right: [HudRow], screen: CGRect)?
+    private var drawn: (left: [HudRow], right: [HudRow], screens: [CGRect])?
     // Keyed by item index.
     private var shellOutput: [Int: String] = [:]
     private var shellRan: [Int: Double] = [:]
@@ -98,10 +98,10 @@ final class Hud {
         guard visible else { return }
         runDueShells()
         let rows = self.rows()
-        let screen = self.screen
-        if drawn.map({ $0.left != rows.left || $0.right != rows.right || $0.screen != screen }) ?? true {
-            drawn = (rows.left, rows.right, screen)
-            engine.platform.showHud(left: rows.left, right: rows.right, at: block.placement, screen: screen)
+        let screens = self.screens
+        if drawn.map({ $0.left != rows.left || $0.right != rows.right || $0.screens != screens }) ?? true {
+            drawn = (rows.left, rows.right, screens)
+            engine.platform.showHud(left: rows.left, right: rows.right, at: block.placement, screens: screens)
         }
         // An open agenda keeps up as events end and the calendar changes.
         for (i, item) in items.enumerated() where showsAgenda(item) {
@@ -113,10 +113,11 @@ final class Hud {
 
     // The whole frame, not the usable area: a reserving bar takes itself out of
     // that, and placing by it would walk the bar inward on every redraw.
-    private var screen: CGRect {
+    private var screens: [CGRect] {
         let list = engine.platform.screens
+        if block.screen == HudBlock.allScreens { return list.map(\.frame) }
         let spec = block.screen.flatMap { engine.config.screens[$0] }
-        return (spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero
+        return [(spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero]
     }
 
     // Split at the bar's ends. A state that's off (ICE, dive) drops out, as a

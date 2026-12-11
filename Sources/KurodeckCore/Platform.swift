@@ -69,9 +69,9 @@ public enum PlatformEvent: Sendable {
     case hudScrolled(Int, delta: Int)
     // On one of the `apps` item's tabs, numbered from 0.
     case hudTabClicked(Int, tab: Int)
-    // The HUD bar took space (`to`) or gave it back (`from`); usable areas have
+    // The HUD bars took space (`to`) or gave it back (`from`); usable areas have
     // already changed.
-    case hudSpaceChanged(from: CGRect?, to: CGRect?)
+    case hudSpaceChanged(from: [CGRect], to: [CGRect])
     // The output volume or mute changed, from anywhere.
     case volumeChanged
 }
@@ -138,10 +138,10 @@ public protocol Platform: AnyObject {
     // From CoreGraphics, so polling can't stall on a hung app. On-screen windows only.
     func onScreenFrames(_ refs: Set<WinID>) -> [WinID: CGRect]
     var leftMouseDown: Bool { get }
-    // `screen` is a whole frame; the platform clears the menu bar and Dock.
-    // A reserving bar comes off every screen's usable area, and a change to it
-    // posts `hudSpaceChanged`.
-    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screen: CGRect)
+    // `screens` are whole frames, one bar each; a corner panel uses the first.
+    // The platform clears the menu bar and Dock. A reserving bar comes off its
+    // screen's usable area, and a change to that posts `hudSpaceChanged`.
+    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screens: [CGRect])
     func hideHud()
     // `sh -c`, off the main thread; `done` gets its output, trimmed, on main,
     // or `ERR <status>` or `TIMEOUT` when it printed nothing.

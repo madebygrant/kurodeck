@@ -189,14 +189,14 @@ from the prompt and the CLI.
 
 ## HUD
 
-The HUD is a bar across one screen. `items` fill it from the left and `right`
+The HUD is a bar across one screen, or every screen. `items` fill it from the left and `right`
 from the right end. An item is a built-in's name, or an object to change its
 label, format or colour:
 
 ```json5
 "hud": {
   "position": "bottom",      // top, or a corner (topLeft...) for a small panel
-  "screen": "external",      // a `screens` ref; the first screen if unset
+  "screen": "external",      // a `screens` ref, or "all" for a bar on each; the first screen if unset
   "reserve": true,           // windows keep clear of the bar; false lets them under
   "hidden": false,           // true starts it hidden until its key or `kurodeck hud`
   "items": [
