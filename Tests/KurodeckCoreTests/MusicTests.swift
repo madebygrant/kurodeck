@@ -46,6 +46,45 @@ struct MusicTests {
         #expect(row(s)?.value == "1 ONE")
     }
 
+    @Test func playAfterTheEndStartsOver() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        for _ in 0..<3 {
+            s.platform.endTrack()
+            engine.handle(.audioEnded)
+        }
+        #expect(s.platform.playing == nil)
+        _ = try engine.run(.music(.toggle))
+        #expect(s.platform.playing == file("Album/1 One.flac"))
+        #expect(row(s)?.tone == .plain)
+    }
+
+    @Test func aSlowListingShowsLoadingAndALaterPickWins() throws {
+        let (s, engine) = try scene()
+        s.platform.audio["/m/Zed"] = [file("Zed/z.mp3")]
+        s.platform.holdListing = true
+        try playAlbum(s, engine)
+        #expect(row(s)?.value == "LOADING")
+        _ = try engine.run(.music(.pick))
+        engine.handle(.picked(2))
+        // The album's listing finishes last but was superseded.
+        s.platform.heldListings[1]([])
+        s.platform.heldListings[0]([])
+        #expect(s.platform.playing == file("Zed/z.mp3"))
+    }
+
+    @Test func previousRestartsATrackThatsUnderway() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.next))
+        s.platform.audioPosition = 10
+        _ = try engine.run(.music(.previous))
+        #expect(s.platform.playing == file("Album/2 Two.mp3"))
+        s.platform.audioPosition = 1
+        _ = try engine.run(.music(.previous))
+        #expect(s.platform.playing == file("Album/1 One.flac"))
+    }
+
     @Test func unplayableFilesAreSkipped() throws {
         let (s, engine) = try scene()
         s.platform.unplayable = [file("Album/1 One.flac")]
@@ -100,9 +139,8 @@ struct MusicTests {
         _ = try engine.run(.music(.shuffle))
         #expect(s.platform.playing == file("Album/2 Two.mp3"))
         #expect(row(s)?.icon == "shuffle")
-        engine.handle(.audioEnded)
-        engine.handle(.audioEnded)
-        #expect(Set([s.platform.playing]).isSubset(of: [file("Album/1 One.flac"), file("Album/10 Ten.mp3")]))
+        #expect(engine.music.tracks.first == file("Album/2 Two.mp3"))
+        #expect(Set(engine.music.tracks.dropFirst()) == [file("Album/1 One.flac"), file("Album/10 Ten.mp3")])
         _ = try engine.run(.music(.shuffle))
         #expect(row(s)?.icon == "music.note")
     }
@@ -123,6 +161,31 @@ struct MusicTests {
         #expect(row(s)?.value == "1 ONE")
         next.handle(.audioEnded)
         #expect(s.platform.playing == file("Album/2 Two.mp3"))
+    }
+
+    @Test func aReloadWithNothingQueuedTakesTheConfigsShuffle() throws {
+        let (first, engine) = try scene()
+        var s = first
+        let carry = engine.carry
+        engine.stop()
+        s.extra = #""music": { "root": "/m", "shuffle": true }, "hud": { "items": ["music"] },"#
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(next.music.shuffle)
+    }
+
+    @Test func aRelativeRootIsAnError() {
+        var s = Scene()
+        s.extra = #""music": { "root": "Music" },"#
+        #expect(throws: ConfigError("music.root 'Music' should be a full path or start with ~")) { try s.config() }
+    }
+
+    @Test func aRightClickOnACustomisedItemDoesNothing() throws {
+        var s = Scene()
+        s.extra = #""hud": { "items": [{ "item": "music", "click": "true" }] },"#
+        let engine = try s.start()
+        engine.handle(.hudRightClicked(0))
+        #expect(s.platform.pickers.isEmpty)
     }
 
     @Test func aPickGoesToTheListLastOpened() throws {

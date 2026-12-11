@@ -162,14 +162,17 @@ public protocol Platform: AnyObject {
     // the top of the screen with the pointer. A pick closes it and posts `picked`.
     func togglePicker(_ title: String, _ choices: [String], under item: Int?)
     func subfolders(of folder: URL) -> [URL]
-    // Audio files anywhere under `folder`, in any order.
-    func audioFiles(in folder: URL) -> [URL]
+    // Audio files anywhere under `folder`, in any order, listed off the main
+    // thread; `done` gets them on main.
+    func audioFiles(in folder: URL, _ done: @escaping @MainActor ([URL]) -> Void)
     // From the start, replacing whatever played; false if it can't be played.
     // The end posts `audioEnded`.
     func playAudio(_ url: URL) -> Bool
     func pauseAudio()
     func resumeAudio()
     func stopAudio()
+    // Seconds into the track loaded, playing or paused; nil with none.
+    var audioPosition: Double? { get }
     // The `.app` bundles in ~/Applications, and /Applications and
     // /System/Applications with their Utilities folders; one per name, sorted.
     func installedApps() -> [(name: String, url: URL)]

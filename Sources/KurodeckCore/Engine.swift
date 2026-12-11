@@ -331,7 +331,7 @@ public final class Engine {
             case .pick: music.pick(under: item)
             case .toggle: music.toggle(under: item)
             case .next: music.step(1)
-            case .previous: music.step(-1)
+            case .previous: music.previous()
             case .shuffle: music.toggleShuffle()
             }
         }

@@ -1,7 +1,13 @@
+import Foundation
+
 extension Config {
     // Checked at load, or a typo surfaces on a keypress halfway through a profile switch.
     public func validate() throws {
         if let hud { try validateHud(hud) }
+        // A relative root would resolve against wherever Kurodeck happened to start.
+        if let root = music?.root, !(root as NSString).expandingTildeInPath.hasPrefix("/") {
+            throw ConfigError("music.root '\(root)' should be a full path or start with ~")
+        }
         // A peek of 0 counts every release as a peek, undoing every switch.
         if let after = peek?.after, !(after > 0 && after.isFinite) {
             throw ConfigError("features.peek should be more than 0 seconds, or false")

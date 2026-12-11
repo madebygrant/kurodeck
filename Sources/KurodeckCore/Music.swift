@@ -32,6 +32,13 @@ final class Music {
     private(set) var tracks: [URL] = []
     private(set) var index = 0
     private(set) var playing = false
+    // Nothing in the player: before the first track, after the last, or when
+    // none would play. Play starts the track over; it can't resume.
+    private(set) var stopped = true
+    // Listing a folder can take a while, so it happens off the main thread;
+    // a newer pick supersedes an older listing still running.
+    private(set) var loading = false
+    private var listing = 0
     private(set) var shuffle: Bool
 
     init(engine: Engine, block: MusicBlock?) {
@@ -52,14 +59,24 @@ final class Music {
     }
 
     func play(folder: URL) {
-        // By path, so albums keep track order and disc folders follow each other.
-        let files = engine.platform.audioFiles(in: folder).sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         engine.platform.stopAudio()
         self.folder = folder
-        tracks = shuffle ? files.shuffled() : files
+        tracks = []
         index = 0
         playing = false
-        start()
+        stopped = true
+        loading = true
+        listing += 1
+        let mine = listing
+        changed()
+        engine.platform.audioFiles(in: folder) { [weak self] files in
+            guard let self, self.listing == mine else { return }
+            // By path, so albums keep track order and disc folders follow each other.
+            let sorted = files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            self.loading = false
+            self.tracks = self.shuffle ? sorted.shuffled() : sorted
+            self.start()
+        }
     }
 
     // Unplayable files are skipped; if none play, it stops.
@@ -67,16 +84,19 @@ final class Music {
         for _ in tracks.indices {
             if engine.platform.playAudio(tracks[index]) {
                 playing = true
+                stopped = false
                 return changed()
             }
             index = (index + 1) % tracks.count
         }
         playing = false
+        stopped = true
         changed()
     }
 
     func toggle(under item: Int?) {
-        guard current != nil else { return pick(under: item) }
+        guard current != nil else { return loading ? () : pick(under: item) }
+        if stopped { return start() }
         if playing { engine.platform.pauseAudio() } else { engine.platform.resumeAudio() }
         playing.toggle()
         changed()
@@ -88,11 +108,21 @@ final class Music {
         start()
     }
 
+    // Seconds in past which previous starts the track over, as most players do.
+    static let restartAfter = 3.0
+
+    func previous() {
+        guard !tracks.isEmpty else { return }
+        if !stopped, (engine.platform.audioPosition ?? 0) > Self.restartAfter { return start() }
+        step(-1)
+    }
+
     func ended() {
         guard !tracks.isEmpty else { return }
         if index + 1 < tracks.count { return step(1) }
         index = 0
         playing = false
+        stopped = true
         changed()
     }
 
@@ -120,16 +150,20 @@ final class Music {
         let tracks: [URL]
         let index: Int
         let playing: Bool
+        let stopped: Bool
         let shuffle: Bool
     }
 
-    var carry: Carry { Carry(folder: folder, tracks: tracks, index: index, playing: playing, shuffle: shuffle) }
+    var carry: Carry { Carry(folder: folder, tracks: tracks, index: index, playing: playing, stopped: stopped, shuffle: shuffle) }
 
+    // With nothing queued there's nothing to keep, and the config's `shuffle` stands.
     func adopt(_ c: Carry) {
+        guard !c.tracks.isEmpty else { return }
         folder = c.folder
         tracks = c.tracks
         index = c.index
         playing = c.playing
+        stopped = c.stopped
         shuffle = c.shuffle
     }
 }

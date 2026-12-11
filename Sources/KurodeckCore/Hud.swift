@@ -193,7 +193,8 @@ final class Hud {
         case "music":
             let m = engine.music!
             guard let title = m.title else {
-                return HudRow("MUSIC", m.folder == nil ? "PICK A FOLDER" : "NO AUDIO", .muted, icon: "music.note")
+                let value = m.folder == nil ? "PICK A FOLDER" : m.loading ? "LOADING" : "NO AUDIO"
+                return HudRow("MUSIC", value, .muted, icon: "music.note")
             }
             let short = title.count > 32 ? title.prefix(31) + "…" : title
             let icon = !m.playing ? "pause.fill" : m.shuffle ? "shuffle" : "music.note"
@@ -318,7 +319,7 @@ final class Hud {
     }
 
     func rightClicked(_ i: Int) {
-        guard items.indices.contains(i), items[i].item == "music" else { return }
+        guard items.indices.contains(i), isBuiltIn("music", items[i]) else { return }
         engine.music.pick(under: i)
     }
 
@@ -340,7 +341,8 @@ final class Hud {
             let now = engine.scheduler.now
             guard now - lastTrackStep >= Self.trackStepGap else { return }
             lastTrackStep = now
-            return engine.music.step(-delta)
+            // Down for the next track, as a list reads.
+            return delta > 0 ? engine.music.previous() : engine.music.step(1)
         }
         if items[i].item == "volume", items[i].scroll == nil, let v = engine.platform.volume {
             // Unmuted first: a device without a mute unmutes by restoring its level.

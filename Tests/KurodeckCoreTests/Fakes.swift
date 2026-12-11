@@ -240,7 +240,14 @@ final class FakePlatform: Platform {
     var folders: [String: [URL]] = [:]
     func subfolders(of folder: URL) -> [URL] { folders[folder.path] ?? [] }
     var audio: [String: [URL]] = [:]
-    func audioFiles(in folder: URL) -> [URL] { audio[folder.path] ?? [] }
+    // Answered at once unless held, for a test of a slow listing.
+    var holdListing = false
+    private(set) var heldListings: [@MainActor ([URL]) -> Void] = []
+    func audioFiles(in folder: URL, _ done: @escaping @MainActor ([URL]) -> Void) {
+        let files = audio[folder.path] ?? []
+        if holdListing { heldListings.append { _ in done(files) } } else { done(files) }
+    }
+    var audioPosition: Double?
     // Files that fail to play.
     var unplayable: Set<URL> = []
     private(set) var playing: URL?
@@ -254,6 +261,8 @@ final class FakePlatform: Platform {
     func pauseAudio() { paused = true }
     func resumeAudio() { paused = false }
     func stopAudio() { playing = nil }
+    // As the platform's player is gone once a track ends.
+    func endTrack() { playing = nil }
     var apps: [(name: String, url: URL)] = []
     func installedApps() -> [(name: String, url: URL)] { apps }
     private(set) var opened: [URL] = []

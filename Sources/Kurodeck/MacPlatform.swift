@@ -644,15 +644,21 @@ final class MacPlatform: Platform {
     func subfolders(of folder: URL) -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
                                                                  options: .skipsHiddenFiles)) ?? []
-        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && $0.pathExtension != "app" }
+        // Resolved first: for a symlink, isDirectory describes the link, not the folder.
+        return urls.filter { url in
+            (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && url.pathExtension != "app"
+        }
     }
 
-    private static let audioTypes: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "caf", "alac", "mp4"]
+    private nonisolated static let audioTypes: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "caf"]
 
-    func audioFiles(in folder: URL) -> [URL] {
-        let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
-                                                  options: [.skipsHiddenFiles, .skipsPackageDescendants])
-        return (walk?.allObjects as? [URL] ?? []).filter { Self.audioTypes.contains($0.pathExtension.lowercased()) }
+    func audioFiles(in folder: URL, _ done: @escaping @MainActor ([URL]) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            let files = (walk?.allObjects as? [URL] ?? []).filter { Self.audioTypes.contains($0.pathExtension.lowercased()) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(files) } }
+        }
     }
 
     private lazy var player = AudioPlayer { [weak self] in self?.onEvent?(.audioEnded) }
@@ -661,6 +667,7 @@ final class MacPlatform: Platform {
     func pauseAudio() { player.pause() }
     func resumeAudio() { player.resume() }
     func stopAudio() { player.stop() }
+    var audioPosition: Double? { player.position }
 
     func installedApps() -> [(name: String, url: URL)] {
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path

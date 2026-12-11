@@ -260,19 +260,21 @@ Longer commands are easier to keep as scripts beside the config, as above.
 
 ## Music
 
-`music` plays a folder of audio files (MP3, AAC/M4A, FLAC, ALAC, WAV, AIFF),
+`music` plays a folder of audio files (MP3, AAC and ALAC in M4A, FLAC, WAV, AIFF, CAF),
 one after another, and stops after the last. Pick the folder from a list of the
 folders in `root`, typed to filter like the launcher; the first row plays
 everything under `root`. Files play in path order, so an album keeps its track
 order, and subfolders such as discs follow each other.
 
 ```json5
-"music": { "root": "~/Music", "shuffle": false },   // both optional
+"music": { "root": "~/Music", "shuffle": false },   // both optional; root is a full path or starts with ~
 "keys": { "ctrl+alt": { "m": "music", "p": "music toggle", "[": "music previous", "]": "music next" } },
 ```
 
 `music` picks a folder, `music toggle` plays or pauses (asking for a folder if
-there's none yet), `music next` and `music previous` skip, and `music shuffle`
+there's none yet, and starting over after the last track), `music next` and
+`music previous` skip (previous starts the track over if it's more than 3
+seconds in), and `music shuffle`
 shuffles what comes after the current track, or puts it back in order. On the
 HUD, the `music` item shows the track: click it to play or pause, scroll it to
 skip, and right-click it to pick another folder. Saving the config doesn't stop
