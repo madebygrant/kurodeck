@@ -156,8 +156,8 @@ public protocol Platform: AnyObject {
     func updateHudPopup(item: Int, lines: [String])
     // The dropdown as a list to click; a click closes it and posts `hudPicked`.
     func toggleHudPicker(item: Int, title: String, choices: [String])
-    // The `.app` bundles in /Applications, /System/Applications and their
-    // Utilities folders, one per name, sorted by name.
+    // The `.app` bundles in ~/Applications, and /Applications and
+    // /System/Applications with their Utilities folders; one per name, sorted.
     func installedApps() -> [(name: String, url: URL)]
     var wallClock: Date { get }
     // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.

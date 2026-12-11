@@ -222,8 +222,8 @@ mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 `launcher`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's. Click `launcher` for a
-list of the apps in `/Applications`, `/System/Applications` and their
-`Utilities` folders. Type to filter it (every word must match, names starting
+list of the apps in `~/Applications`, and in `/Applications` and
+`/System/Applications` with their `Utilities` folders. Type to filter it (every word must match, names starting
 with what you typed first), then click an app or pick one with the arrows and
 Return; Esc closes it.
 `meeting` is the event on now or next today, from the accounts in the

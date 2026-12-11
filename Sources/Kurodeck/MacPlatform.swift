@@ -642,7 +642,8 @@ final class MacPlatform: Platform {
     }
 
     func installedApps() -> [(name: String, url: URL)] {
-        let folders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities"]
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
+        let folders = ["/Applications", "/Applications/Utilities", home, "/System/Applications", "/System/Applications/Utilities"]
         var seen: Set<String> = []
         var apps: [(name: String, url: URL)] = []
         for folder in folders {
