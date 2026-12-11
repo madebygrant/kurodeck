@@ -27,9 +27,7 @@ final class NowPlaying {
         if let album = state.album { now[MPMediaItemPropertyAlbumTitle] = album }
         if let elapsed { now[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
         if let duration { now[MPMediaItemPropertyPlaybackDuration] = duration }
-        if let artwork {
-            now[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
-        }
+        if let artwork { now[MPMediaItemPropertyArtwork] = Self.artwork(artwork) }
         info.nowPlayingInfo = now
         info.playbackState = state.stopped ? .stopped : state.playing ? .playing : .paused
     }
@@ -45,11 +43,20 @@ final class NowPlaying {
         taking = true
         for (command, key) in commands {
             command.isEnabled = true
-            command.addTarget { [weak self] _ in
-                // Documented as the main thread, but not promised to the compiler.
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.send(key) } }
-                return .success
-            }
+            Self.handle(command) { [weak self] in self?.send(key) }
+        }
+    }
+
+    // MediaPlayer calls these closures on its own queue. Made here, outside the
+    // class's main-actor isolation, so Swift doesn't trap on entering them there.
+    private nonisolated static func artwork(_ image: NSImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    private nonisolated static func handle(_ command: MPRemoteCommand, _ act: @escaping @MainActor () -> Void) {
+        command.addTarget { _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { act() } }
+            return .success
         }
     }
 
