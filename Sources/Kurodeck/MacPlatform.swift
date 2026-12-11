@@ -672,19 +672,26 @@ final class MacPlatform: Platform {
     private lazy var nowPlaying = NowPlaying { [weak self] in self?.onEvent?(.mediaKey($0)) }
 
     // No API for this: the setting sharingd reads, then a restart of sharingd so it
-    // takes effect. Unset is Contacts Only, macOS's default.
+    // takes effect.
     private static let sharing = "com.apple.sharingd" as CFString
     private static let discoverable = "DiscoverableMode" as CFString
+    // The bar asks every second; a read goes to cfprefsd, so a change made in
+    // Control Center shows within this many seconds.
+    private static let airDropFresh = 5.0
+    private var airDropRead: (mode: AirDropMode, at: Date)?
 
     var airDropMode: AirDropMode {
+        if let r = airDropRead, Date().timeIntervalSince(r.at) < Self.airDropFresh { return r.mode }
         CFPreferencesAppSynchronize(Self.sharing)
-        let value = CFPreferencesCopyAppValue(Self.discoverable, Self.sharing) as? String
-        return value.flatMap(AirDropMode.init) ?? .contacts
+        let mode = AirDropMode(setting: CFPreferencesCopyAppValue(Self.discoverable, Self.sharing) as? String)
+        airDropRead = (mode, Date())
+        return mode
     }
 
     func setAirDropMode(_ mode: AirDropMode) {
-        CFPreferencesSetAppValue(Self.discoverable, mode.rawValue as CFString, Self.sharing)
+        CFPreferencesSetAppValue(Self.discoverable, mode.setting as CFString, Self.sharing)
         CFPreferencesAppSynchronize(Self.sharing)
+        airDropRead = (mode, Date())
         run("/usr/bin/killall", ["sharingd"])
     }
 

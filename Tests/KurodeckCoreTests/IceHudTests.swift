@@ -507,14 +507,59 @@ struct HudTests {
         let (s, engine) = try scene(#"{ "items": ["airdrop"] }"#)
         #expect(values(s) == ["AIRDROP=CONTACTS"])
         engine.handle(.hudClicked(0))
-        #expect(s.platform.airDropMode == .everyone)
+        // Shown at once, written once the clicks stop.
         #expect(values(s) == ["AIRDROP=EVERYONE"])
+        #expect(s.platform.airDropMode == .contacts)
+        s.clock.advance(1)
+        #expect(s.platform.airDropMode == .everyone)
         #expect(s.platform.hud?.rows.first?.tone == .accent)
         engine.handle(.hudClicked(0))
+        s.clock.advance(1)
         #expect(s.platform.airDropMode == .contacts)
         s.platform.airDropMode = .off
         engine.handle(.hudClicked(0))
+        s.clock.advance(1)
         #expect(s.platform.airDropMode == .everyone)
+    }
+
+    @Test func quickAirDropClicksWriteOnce() throws {
+        let (s, engine) = try scene(#"{ "items": ["airdrop"] }"#)
+        engine.handle(.hudClicked(0))
+        engine.handle(.hudClicked(0))
+        engine.handle(.hudClicked(0))
+        s.clock.advance(1)
+        #expect(s.platform.airDropWrites == [.everyone])
+        // Back where it started: nothing to write.
+        engine.handle(.hudClicked(0))
+        engine.handle(.hudClicked(0))
+        s.clock.advance(1)
+        #expect(s.platform.airDropWrites == [.everyone])
+    }
+
+    @Test func hidingTheHudWritesAPendingAirDropClick() throws {
+        let (s, engine) = try scene(#"{ "items": ["airdrop"] }"#)
+        engine.handle(.hudClicked(0))
+        _ = try engine.run(.hud)
+        #expect(s.platform.airDropMode == .everyone)
+    }
+
+    @Test func anUnknownAirDropSettingShowsAsItIs() throws {
+        let (s, engine) = try scene(#"{ "items": ["airdrop"] }"#)
+        s.platform.airDropMode = AirDropMode(setting: "Everyone For 10 Minutes")
+        // Anything that refreshes the bar.
+        engine.handle(.volumeChanged)
+        #expect(values(s) == ["AIRDROP=EVERYONE FOR 10 MINUTES"])
+        #expect(s.platform.hud?.rows.first?.tone == .muted)
+        #expect(AirDropMode(setting: nil) == .contacts)
+        #expect(AirDropMode(setting: "Everyone For 10 Minutes").setting == "Everyone For 10 Minutes")
+    }
+
+    @Test func aCustomisedAirDropItemRunsItsOwnClick() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "item": "airdrop", "click": "true" }] }"#)
+        engine.handle(.hudClicked(0))
+        s.clock.advance(1)
+        #expect(s.platform.airDropMode == .contacts)
+        #expect(s.platform.airDropWrites.isEmpty)
     }
 
     @Test func pickerMatchesPutPrefixesFirst() {

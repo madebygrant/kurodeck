@@ -96,6 +96,8 @@ final class Hud {
     }
 
     func hide() {
+        // A click waiting to be written still counts.
+        writeAirDrop()
         tick?.cancel()
         tick = nil
         drawn = nil
@@ -192,10 +194,11 @@ final class Hud {
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
         case "airdrop":
             let icon = "dot.radiowaves.left.and.right"
-            switch engine.platform.airDropMode {
+            switch airDropPending ?? engine.platform.airDropMode {
             case .everyone: return HudRow("AIRDROP", "EVERYONE", .accent, icon: icon)
             case .contacts: return HudRow("AIRDROP", "CONTACTS", icon: icon)
             case .off: return HudRow("AIRDROP", "OFF", .muted, icon: icon)
+            case let .other(s): return HudRow("AIRDROP", s.uppercased(), .muted, icon: icon)
             }
         case "music":
             let m = engine.music!
@@ -311,7 +314,9 @@ final class Hud {
         if isBuiltIn("music", item) { engine.music.toggle(under: i) }
         // Everyone and back to Contacts Only; from Off it goes straight to Everyone.
         if isBuiltIn("airdrop", item) {
-            engine.platform.setAirDropMode(engine.platform.airDropMode == .everyone ? .contacts : .everyone)
+            airDropPending = (airDropPending ?? engine.platform.airDropMode) == .everyone ? .contacts : .everyone
+            airDropWrite?.cancel()
+            airDropWrite = engine.scheduler.after(Self.airDropDelay) { [weak self] in self?.writeAirDrop() }
             refresh()
         }
         if let popup = item.popup {
@@ -319,6 +324,21 @@ final class Hud {
                                            timeout: Self.actionTimeout)
         }
         if let click = item.click { act(i, click) }
+    }
+
+    // Each write restarts sharingd, dropping AirDrop and Handoff for a moment, so
+    // clicks in quick succession are written once, as where they ended up.
+    private var airDropPending: AirDropMode?
+    private var airDropWrite: Cancellable?
+    static let airDropDelay = 0.5
+
+    private func writeAirDrop() {
+        airDropWrite?.cancel()
+        airDropWrite = nil
+        guard let mode = airDropPending else { return }
+        airDropPending = nil
+        if mode != engine.platform.airDropMode { engine.platform.setAirDropMode(mode) }
+        refresh()
     }
 
     // One of these with its own `click` or `popup` does that instead.

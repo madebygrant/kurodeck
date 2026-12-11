@@ -83,9 +83,30 @@ public enum PlatformEvent: Sendable {
     case volumeChanged
 }
 
-// Who can AirDrop to this Mac, as System Settings names them.
-public enum AirDropMode: String, Sendable {
-    case off = "Off", contacts = "Contacts Only", everyone = "Everyone"
+// Who can AirDrop to this Mac. `other` keeps a value a newer macOS might
+// write, so it shows as it is rather than as one of these.
+public enum AirDropMode: Sendable, Equatable {
+    case off, contacts, everyone
+    case other(String)
+
+    // Unset is Contacts Only, macOS's default.
+    public init(setting: String?) {
+        switch setting {
+        case nil, "Contacts Only": self = .contacts
+        case "Off": self = .off
+        case "Everyone": self = .everyone
+        case let s?: self = .other(s)
+        }
+    }
+
+    public var setting: String {
+        switch self {
+        case .off: "Off"
+        case .contacts: "Contacts Only"
+        case .everyone: "Everyone"
+        case let .other(s): s
+        }
+    }
 }
 
 // Everything the engine needs from macOS, so tests can swap in a fake.

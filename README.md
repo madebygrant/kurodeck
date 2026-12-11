@@ -226,8 +226,9 @@ mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
 `airdrop` shows who can AirDrop to you; click it to switch between Everyone
-and Contacts Only (from Off, it goes to Everyone). It restarts macOS's
-`sharingd` to apply the change, which briefly interrupts AirDrop and Handoff,
+and Contacts Only (from Off, it goes to Everyone). Half a second after your
+last click it restarts macOS's `sharingd` to apply the change, once however
+many times you clicked, which briefly interrupts AirDrop and Handoff,
 and it doesn't turn Wi-Fi or Bluetooth on. Click `launcher` for a
 list of the apps in `~/Applications`, and in `/Applications` and
 `/System/Applications` with their `Utilities` folders. Type to filter it (every word must match, names starting

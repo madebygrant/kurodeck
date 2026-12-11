@@ -249,7 +249,11 @@ final class FakePlatform: Platform {
     }
     var audioPosition: Double?
     var airDropMode: AirDropMode = .contacts
-    func setAirDropMode(_ mode: AirDropMode) { airDropMode = mode }
+    private(set) var airDropWrites: [AirDropMode] = []
+    func setAirDropMode(_ mode: AirDropMode) {
+        airDropMode = mode
+        airDropWrites.append(mode)
+    }
     private(set) var nowPlaying: NowPlayingState?
     func showNowPlaying(_ state: NowPlayingState?) { nowPlaying = state }
     var tags: [URL: AudioTags] = [:]
