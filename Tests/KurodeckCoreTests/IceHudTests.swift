@@ -386,6 +386,17 @@ struct HudTests {
         #expect(s.platform.frame(w) == CGRect(x: 100, y: 28, width: 600, height: 472))
     }
 
+    @Test func aBarsScreenGoingAwayGivesBackOnlyItsSpace() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)
+        let gone = CGRect(x: 2000, y: 0, width: 1440, height: 28)
+        let under = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 28, width: 600, height: 472))
+        let underGone = s.platform.addWindow("Notes", frame: CGRect(x: 2100, y: 28, width: 600, height: 472))
+        engine.handle(.hudSpaceChanged(from: [bar, gone], to: [bar]))
+        #expect(s.platform.frame(under) == CGRect(x: 100, y: 28, width: 600, height: 472))
+        #expect(s.platform.frame(underGone) == CGRect(x: 2100, y: 0, width: 600, height: 500))
+    }
+
     @Test func aReloadKeepsItHidden() throws {
         let (s, engine) = try scene("{}")
         _ = try engine.run(.hud)
@@ -456,6 +467,15 @@ struct HudTests {
             var s = Scene()
             s.extra = #""hud": \#(hud),"#
             #expect(throws: ConfigError(message)) { try s.config() }
+        }
+    }
+
+    @Test func allCantAlsoBeAScreenName() throws {
+        var s = Scene()
+        s.extra = #""hud": { "screen": "all" },"#
+        s.edits = [(#""main": "Built-in""#, #""main": "Built-in", "all": "LF32""#)]
+        #expect(throws: ConfigError("hud.screen 'all' means every screen; rename the screens entry 'all' to use it as a screen")) {
+            try s.config()
         }
     }
 

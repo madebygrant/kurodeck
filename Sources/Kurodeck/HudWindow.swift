@@ -152,10 +152,11 @@ enum HudWindow {
     static var onEvent: ((PlatformEvent) -> Void)?
     private(set) static var barTop = true
 
-    // Where an item sits, in screen (top-left) coordinates, for its popup.
-    static func frame(ofItem item: Int) -> CGRect? {
+    // Where an item sits on `bar` (or the first bar shown), in screen (top-left)
+    // coordinates, for its popup.
+    static func frame(ofItem item: Int, on bar: NSWindow?) -> CGRect? {
         let shown = bars.filter(\.isVisible)
-        guard let bar = shown.first(where: { $0 === activeBar }) ?? shown.first, let view = bar.contentView as? BarView,
+        guard let bar = shown.first(where: { $0 === bar }) ?? shown.first, let view = bar.contentView as? BarView,
               let local = view.regions.first(where: { $0.item == item && $0.tab == nil })?.rect
         else { return nil }
         let screen = bar.convertToScreen(view.convert(local, to: nil))
@@ -520,7 +521,7 @@ enum HudPopup {
 
     static func toggle(item: Int, title: String, command: String, timeout: Double, run: (String, Double, @escaping @MainActor (String) -> Void) -> Void) {
         if open == item, openOn === HudWindow.activeBar { return close() }
-        guard let anchor = HudWindow.frame(ofItem: item) else { return }
+        guard let anchor = HudWindow.frame(ofItem: item, on: HudWindow.activeBar) else { return }
         open = item
         openOn = HudWindow.activeBar
         generation += 1
@@ -528,7 +529,7 @@ enum HudPopup {
         let mine = generation
         show(title: title, lines: ["…"], anchor: anchor)
         run(command, timeout) { output in
-            guard generation == mine, open == item, let anchor = HudWindow.frame(ofItem: item) else { return }
+            guard generation == mine, open == item, let anchor = HudWindow.frame(ofItem: item, on: openOn) else { return }
             show(title: title, lines: output.isEmpty ? ["(nothing)"] : output.components(separatedBy: "\n"), anchor: anchor)
         }
         closeOnClicks()
@@ -536,7 +537,7 @@ enum HudPopup {
 
     static func toggle(item: Int, title: String, lines: [String]) {
         if open == item, openOn === HudWindow.activeBar { return close() }
-        guard let anchor = HudWindow.frame(ofItem: item) else { return }
+        guard let anchor = HudWindow.frame(ofItem: item, on: HudWindow.activeBar) else { return }
         open = item
         openOn = HudWindow.activeBar
         generation += 1
@@ -549,7 +550,7 @@ enum HudPopup {
     private static var shown: (title: String, lines: [String])?
 
     static func update(item: Int, lines: [String]) {
-        guard open == item, let shown, shown.lines != lines, let anchor = HudWindow.frame(ofItem: item) else { return }
+        guard open == item, let shown, shown.lines != lines, let anchor = HudWindow.frame(ofItem: item, on: openOn) else { return }
         self.shown = (shown.title, lines)
         show(title: shown.title, lines: lines, anchor: anchor)
     }

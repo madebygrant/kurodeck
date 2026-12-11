@@ -92,6 +92,9 @@ extension Config {
         }
         if hud.screen == HudBlock.allScreens {
             if case .corner = hud.placement { throw ConfigError("hud.screen 'all' only applies to a bar (position top or bottom)") }
+            if screens[HudBlock.allScreens] != nil {
+                throw ConfigError("hud.screen 'all' means every screen; rename the screens entry 'all' to use it as a screen")
+            }
         } else if let ref = hud.screen, screens[ref] == nil {
             throw ConfigError("hud.screen names unknown screen '\(ref)'")
         }

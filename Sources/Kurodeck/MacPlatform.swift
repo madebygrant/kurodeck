@@ -498,7 +498,12 @@ final class MacPlatform: Platform {
             return CGRect(x: ns.visibleFrame.minX, y: primaryHeight - ns.visibleFrame.maxY,
                           width: ns.visibleFrame.width, height: ns.visibleFrame.height)
         }
-        guard let first = areas.first else { return }
+        // No screen to draw on, as mid-reconfiguration: nothing left up on a stale frame.
+        guard let first = areas.first else {
+            HudPopup.close()
+            HudWindow.hide()
+            return reserveHud([])
+        }
         switch placement {
         case let .corner(corner):
             HudWindow.showPanel(left + right, corner: corner, in: first)
