@@ -671,8 +671,19 @@ final class MacPlatform: Platform {
 
     private lazy var nowPlaying = NowPlaying { [weak self] in self?.onEvent?(.mediaKey($0)) }
 
-    func showNowPlaying(title: String?, album: String?, playing: Bool) {
-        nowPlaying.show(title: title, album: album, playing: playing, elapsed: player.position, duration: player.duration)
+    // By file, from `audioTags`; one album's worth is small.
+    private var artwork: [URL: NSImage] = [:]
+
+    func showNowPlaying(_ state: NowPlayingState?) {
+        nowPlaying.show(state, elapsed: player.position, duration: player.duration, artwork: state?.track.flatMap { artwork[$0] })
+    }
+
+    func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void) {
+        Task { @MainActor [weak self] in
+            let (tags, image) = await readAudioTags(url)
+            if let image { self?.artwork[url] = image }
+            done(tags)
+        }
     }
 
     func installedApps() -> [(name: String, url: URL)] {

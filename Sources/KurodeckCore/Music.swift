@@ -9,6 +9,29 @@ public enum MediaKey: Sendable {
     case play, pause, toggle, next, previous
 }
 
+// A file's own title, artist and album, any of which it may lack.
+public struct AudioTags: Sendable, Equatable {
+    public var title: String?
+    public var artist: String?
+    public var album: String?
+
+    public init(title: String? = nil, artist: String? = nil, album: String? = nil) {
+        self.title = title
+        self.artist = artist
+        self.album = album
+    }
+}
+
+// What Control Center shows; `track` is the file, for its artwork.
+public struct NowPlayingState: Sendable, Equatable {
+    public let title: String
+    public let artist: String?
+    public let album: String?
+    public let track: URL?
+    public let playing: Bool
+    public let stopped: Bool
+}
+
 public struct MusicBlock: Decodable, Sendable {
     public var root: String?
     public var shuffle: Bool?
@@ -45,6 +68,8 @@ final class Music {
     private(set) var loading = false
     private var listing = 0
     private(set) var shuffle: Bool
+    // By file, filled in as each track first plays.
+    private var tags: [URL: AudioTags] = [:]
 
     init(engine: Engine, block: MusicBlock?) {
         self.engine = engine
@@ -53,7 +78,7 @@ final class Music {
     }
 
     var current: URL? { tracks.indices.contains(index) ? tracks[index] : nil }
-    var title: String? { current?.deletingPathExtension().lastPathComponent }
+    var title: String? { current.map { tags[$0]?.title ?? $0.deletingPathExtension().lastPathComponent } }
 
     // The root itself first, to play everything under it, then its folders.
     func pick(under item: Int?) {
@@ -90,6 +115,7 @@ final class Music {
             if engine.platform.playAudio(tracks[index]) {
                 playing = true
                 stopped = false
+                loadTags(tracks[index])
                 return changed()
             }
             index = (index + 1) % tracks.count
@@ -158,14 +184,30 @@ final class Music {
         changed()
     }
 
+    private func loadTags(_ url: URL) {
+        guard tags[url] == nil else { return }
+        engine.platform.audioTags(url) { [weak self] found in
+            guard let self else { return }
+            self.tags[url] = found
+            if self.current == url { self.changed() }
+        }
+    }
+
     private func changed() {
         publish()
         engine.stateChanged()
     }
 
-    // To Now Playing, which is what routes the media keys here.
+    // To Now Playing, which is what routes the media keys here. They're held
+    // while a folder loads too, or a key pressed then would open Apple Music;
+    // a folder with nothing playable lets them go.
     func publish() {
-        engine.platform.showNowPlaying(title: title, album: current?.deletingLastPathComponent().lastPathComponent, playing: playing)
+        guard let folder, loading || !tracks.isEmpty else { return engine.platform.showNowPlaying(nil) }
+        let found = current.flatMap { tags[$0] }
+        engine.platform.showNowPlaying(NowPlayingState(
+            title: title ?? folder.lastPathComponent, artist: found?.artist,
+            album: found?.album ?? (current ?? folder).deletingLastPathComponent().lastPathComponent,
+            track: current, playing: playing, stopped: stopped))
     }
 
     // A reload makes a new Music; the sound carries on, so the queue must too.
@@ -176,9 +218,12 @@ final class Music {
         let playing: Bool
         let stopped: Bool
         let shuffle: Bool
+        let tags: [URL: AudioTags]
     }
 
-    var carry: Carry { Carry(folder: folder, tracks: tracks, index: index, playing: playing, stopped: stopped, shuffle: shuffle) }
+    var carry: Carry {
+        Carry(folder: folder, tracks: tracks, index: index, playing: playing, stopped: stopped, shuffle: shuffle, tags: tags)
+    }
 
     // With nothing queued there's nothing to keep, and the config's `shuffle` stands.
     func adopt(_ c: Carry) {
@@ -189,5 +234,6 @@ final class Music {
         playing = c.playing
         stopped = c.stopped
         shuffle = c.shuffle
+        tags = c.tags
     }
 }

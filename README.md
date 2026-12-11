@@ -280,9 +280,11 @@ HUD, the `music` item shows the track: click it to play or pause, scroll it to
 skip, and right-click it to pick another folder. Saving the config doesn't stop
 the music.
 
-While a folder is queued, the track shows in Control Center's Now Playing and
-the keyboard's media keys (and headphone buttons) play, pause and skip it.
-Before you pick a folder they stay with whichever player had them.
+While a folder is queued, the track shows in Control Center's Now Playing,
+with the title, artist, album and cover from the file's own tags (or the file
+and folder names), and the keyboard's media keys (and headphone buttons) play,
+pause and skip it. Before you pick a folder, or after one with nothing to play,
+they stay with whichever player had them.
 
 ## Development
 

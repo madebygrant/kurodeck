@@ -1,4 +1,6 @@
+import AppKit
 import AVFoundation
+import KurodeckCore
 
 // One track at a time for `music`; the queue lives in KurodeckCore.
 @MainActor
@@ -44,4 +46,20 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
             }
         }
     }
+}
+
+// Title, artist, album and cover from the file's own metadata, whichever it has.
+@MainActor
+func readAudioTags(_ url: URL) async -> (AudioTags, NSImage?) {
+    let items = (try? await AVURLAsset(url: url).load(.commonMetadata)) ?? []
+    func text(_ key: AVMetadataKey) async -> String? {
+        guard let item = items.first(where: { $0.commonKey == key }), let s = try? await item.load(.stringValue) else { return nil }
+        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+    var image: NSImage?
+    if let item = items.first(where: { $0.commonKey == .commonKeyArtwork }), let data = try? await item.load(.dataValue) {
+        image = NSImage(data: data)
+    }
+    return (AudioTags(title: await text(.commonKeyTitle), artist: await text(.commonKeyArtist), album: await text(.commonKeyAlbumName)), image)
 }

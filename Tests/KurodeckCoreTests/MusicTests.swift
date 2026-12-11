@@ -194,13 +194,47 @@ struct MusicTests {
         #expect(s.platform.nowPlaying?.title == "1 One")
         #expect(s.platform.nowPlaying?.album == "Album")
         #expect(s.platform.nowPlaying?.playing == true)
+        engine.handle(.audioEnded)
+        #expect(s.platform.nowPlaying?.title == "2 Two")
         _ = try engine.run(.music(.toggle))
         #expect(s.platform.nowPlaying?.playing == false)
-        // A new pick clears it while the folder loads.
+        #expect(s.platform.nowPlaying?.stopped == false)
+    }
+
+    @Test func theKeysStayWhileAFolderLoads() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
         s.platform.holdListing = true
         _ = try engine.run(.music(.pick))
         engine.handle(.picked(2))
-        #expect(s.platform.nowPlaying?.title == nil)
+        #expect(s.platform.nowPlaying?.title == "Zed")
+        // Zed has no audio, so once listed there's nothing to hold them for.
+        s.platform.heldListings[0]([])
+        #expect(s.platform.nowPlaying == nil)
+    }
+
+    @Test func theEndOfTheAlbumShowsStopped() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        for _ in 0..<3 { engine.handle(.audioEnded) }
+        #expect(s.platform.nowPlaying?.stopped == true)
+        #expect(s.platform.nowPlaying?.playing == false)
+    }
+
+    @Test func aFilesOwnTagsNameIt() throws {
+        let (s, engine) = try scene()
+        s.platform.tags[file("Album/1 One.flac")] = AudioTags(title: "Opening", artist: "Band", album: "Debut")
+        try playAlbum(s, engine)
+        #expect(row(s)?.value == "OPENING")
+        #expect(s.platform.nowPlaying?.title == "Opening")
+        #expect(s.platform.nowPlaying?.artist == "Band")
+        #expect(s.platform.nowPlaying?.album == "Debut")
+        #expect(s.platform.nowPlaying?.track == file("Album/1 One.flac"))
+        // Untagged, it's the file name and the folder.
+        engine.handle(.audioEnded)
+        #expect(s.platform.nowPlaying?.title == "2 Two")
+        #expect(s.platform.nowPlaying?.artist == nil)
+        #expect(s.platform.nowPlaying?.album == "Album")
     }
 
     @Test func mediaKeysControlTheQueue() throws {

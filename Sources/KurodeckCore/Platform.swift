@@ -174,9 +174,11 @@ public protocol Platform: AnyObject {
     func stopAudio()
     // Seconds into the track loaded, playing or paused; nil with none.
     var audioPosition: Double? { get }
-    // The track in Control Center's Now Playing, which also brings the media
-    // keys here as `mediaKey`; a nil title clears it and lets them go.
-    func showNowPlaying(title: String?, album: String?, playing: Bool)
+    // Control Center's Now Playing, which also brings the media keys here as
+    // `mediaKey`; nil clears it and lets them go.
+    func showNowPlaying(_ state: NowPlayingState?)
+    // Read off the main thread; `done` gets them on main.
+    func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)
     // The `.app` bundles in ~/Applications, and /Applications and
     // /System/Applications with their Utilities folders; one per name, sorted.
     func installedApps() -> [(name: String, url: URL)]

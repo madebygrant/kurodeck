@@ -1,8 +1,9 @@
+import AppKit
 import KurodeckCore
 import MediaPlayer
 
 // Control Center's Now Playing entry. macOS sends the media keys to whichever
-// app holds it, so the commands are taken only while there's a track.
+// app holds it, so the commands are taken only while there's something to play.
 @MainActor
 final class NowPlaying {
     private let send: @MainActor (MediaKey) -> Void
@@ -12,20 +13,25 @@ final class NowPlaying {
         self.send = send
     }
 
-    func show(title: String?, album: String?, playing: Bool, elapsed: Double?, duration: Double?) {
+    func show(_ state: NowPlayingState?, elapsed: Double?, duration: Double?, artwork: NSImage?) {
         let info = MPNowPlayingInfoCenter.default()
-        guard let title else {
+        guard let state else {
             info.nowPlayingInfo = nil
             info.playbackState = .stopped
             return release()
         }
         take()
-        var now: [String: Any] = [MPMediaItemPropertyTitle: title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0]
-        if let album { now[MPMediaItemPropertyAlbumTitle] = album }
+        var now: [String: Any] = [MPMediaItemPropertyTitle: state.title,
+                                  MPNowPlayingInfoPropertyPlaybackRate: state.playing ? 1.0 : 0.0]
+        if let artist = state.artist { now[MPMediaItemPropertyArtist] = artist }
+        if let album = state.album { now[MPMediaItemPropertyAlbumTitle] = album }
         if let elapsed { now[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
         if let duration { now[MPMediaItemPropertyPlaybackDuration] = duration }
+        if let artwork {
+            now[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
+        }
         info.nowPlayingInfo = now
-        info.playbackState = playing ? .playing : .paused
+        info.playbackState = state.stopped ? .stopped : state.playing ? .playing : .paused
     }
 
     private var commands: [(MPRemoteCommand, MediaKey)] {

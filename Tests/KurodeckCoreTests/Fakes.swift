@@ -248,8 +248,10 @@ final class FakePlatform: Platform {
         if holdListing { heldListings.append { _ in done(files) } } else { done(files) }
     }
     var audioPosition: Double?
-    private(set) var nowPlaying: (title: String?, album: String?, playing: Bool)?
-    func showNowPlaying(title: String?, album: String?, playing: Bool) { nowPlaying = (title, album, playing) }
+    private(set) var nowPlaying: NowPlayingState?
+    func showNowPlaying(_ state: NowPlayingState?) { nowPlaying = state }
+    var tags: [URL: AudioTags] = [:]
+    func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void) { done(tags[url] ?? AudioTags()) }
     // Files that fail to play.
     var unplayable: Set<URL> = []
     private(set) var playing: URL?
