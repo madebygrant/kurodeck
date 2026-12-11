@@ -235,6 +235,10 @@ final class FakePlatform: Platform {
     func writeConfig(_ text: String) throws { configText = text }
     var meetingFeed: MeetingFeed = .waiting
     func meetings() -> MeetingFeed { meetingFeed }
+    private(set) var pickers: [(item: Int, title: String, choices: [String])] = []
+    func toggleHudPicker(item: Int, title: String, choices: [String]) { pickers.append((item, title, choices)) }
+    var apps: [(name: String, url: URL)] = []
+    func installedApps() -> [(name: String, url: URL)] { apps }
     private(set) var opened: [URL] = []
     func open(url: URL) { opened.append(url) }
     private(set) var keySheets: [[KeyGroup]] = []

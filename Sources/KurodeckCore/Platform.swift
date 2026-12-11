@@ -69,6 +69,8 @@ public enum PlatformEvent: Sendable {
     case hudScrolled(Int, delta: Int)
     // On one of the `apps` item's tabs, numbered from 0.
     case hudTabClicked(Int, tab: Int)
+    // A row picked in an item's picker dropdown, numbered from 0.
+    case hudPicked(Int, choice: Int)
     // The HUD bars took space (`to`) or gave it back (`from`); usable areas have
     // already changed.
     case hudSpaceChanged(from: [CGRect], to: [CGRect])
@@ -152,6 +154,11 @@ public protocol Platform: AnyObject {
     func toggleHudPopup(item: Int, title: String, lines: [String])
     // New lines for that dropdown if it's still open; otherwise nothing.
     func updateHudPopup(item: Int, lines: [String])
+    // The dropdown as a list to click; a click closes it and posts `hudPicked`.
+    func toggleHudPicker(item: Int, title: String, choices: [String])
+    // The `.app` bundles in /Applications, /System/Applications and their
+    // Utilities folders, one per name, sorted by name.
+    func installedApps() -> [(name: String, url: URL)]
     var wallClock: Date { get }
     // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.
     var volume: (level: Double, muted: Bool)? { get }

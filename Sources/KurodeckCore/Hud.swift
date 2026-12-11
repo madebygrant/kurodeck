@@ -35,6 +35,16 @@ public struct HudRow: Sendable, Equatable {
     }
 }
 
+// A picker's rows for typed `query`, as indices into `choices`: every word must
+// appear, and names starting with the query come first. Order is kept otherwise.
+public func pickerMatches(_ choices: [String], _ query: String) -> [Int] {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    let words = q.split(separator: " ")
+    let hits = choices.indices.filter { i in words.allSatisfy { choices[i].lowercased().contains($0) } }
+    let starts = hits.filter { choices[$0].lowercased().hasPrefix(q) }
+    return starts + hits.filter { !choices[$0].lowercased().hasPrefix(q) }
+}
+
 public enum HudCorner: String, Sendable {
     case topLeft, topRight, bottomLeft, bottomRight
 }
@@ -60,6 +70,8 @@ final class Hud {
     private var shellOutput: [Int: String] = [:]
     private var shellRan: [Int: Double] = [:]
     private var shellBusy: Set<Int> = []
+    // What a `launcher` picker listed when it opened, by item index.
+    private var launchable: [Int: [URL]] = [:]
     private var formatters: [String: DateFormatter] = [:]
 
     static let defaultEvery = 10.0
@@ -128,7 +140,7 @@ final class Hud {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil
-                || ["volume", "apps", "meeting", "date"].contains(item.item ?? "")
+                || ["volume", "apps", "meeting", "date", "launcher"].contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
@@ -178,6 +190,8 @@ final class Hud {
             return HudRow("UPTIME", Self.duration(engine.platform.systemUptime), icon: "timer")
         case "meeting":
             return meetingRow(item)
+        case "launcher":
+            return HudRow("LAUNCH", "", icon: "square.grid.2x2")
         default:
             return nil
         }
@@ -279,11 +293,21 @@ final class Hud {
         if item.item == "meeting", item.click == nil, item.popup == nil {
             if let link = shownMeeting(soon: item.alertBefore ?? Self.defaultAlertBefore)?.link { engine.platform.open(url: link) } else { engine.platform.open("Calendar") }
         }
+        if item.item == "launcher", item.click == nil, item.popup == nil {
+            let apps = engine.platform.installedApps()
+            launchable[i] = apps.map(\.url)
+            engine.platform.toggleHudPicker(item: i, title: "APPLICATIONS", choices: apps.map(\.name))
+        }
         if let popup = item.popup {
             engine.platform.toggleHudPopup(item: i, title: (item.label ?? item.item ?? "").uppercased(), command: popup,
                                            timeout: Self.actionTimeout)
         }
         if let click = item.click { act(i, click) }
+    }
+
+    func picked(_ i: Int, _ choice: Int) {
+        guard let urls = launchable[i], urls.indices.contains(choice) else { return }
+        engine.platform.open(url: urls[choice])
     }
 
     // A tab on `apps` switches to that app.

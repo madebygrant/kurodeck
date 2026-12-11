@@ -153,6 +153,8 @@ public final class Engine {
             hud?.scrolled(i, delta)
         case let .hudTabClicked(i, tab):
             hud?.tabClicked(i, tab: tab)
+        case let .hudPicked(i, choice):
+            hud?.picked(i, choice)
         case .volumeChanged:
             hud?.refresh()
         case let .hudSpaceChanged(old, new):

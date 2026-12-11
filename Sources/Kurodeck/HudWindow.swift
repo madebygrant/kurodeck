@@ -509,10 +509,14 @@ final class BarView: NSView {
 }
 
 // The dropdown under a bar item: a command's output, `key: value` lines in
-// two columns. Click the item again, or anywhere else, to close it.
+// two columns, or a list to pick from. Click the item again, or anywhere else,
+// to close it.
 @MainActor
 enum HudPopup {
     private static var panel: NSPanel?
+    // A picker's panel, which takes typing for its filter.
+    private static var keyPanel: KeyPanel?
+    private static var picker: Picker?
     private static var open: Int?
     // The bar it hangs from: the same item clicked on another screen's bar moves it there.
     private static weak var openOn: NSWindow?
@@ -546,6 +550,27 @@ enum HudPopup {
         closeOnClicks()
     }
 
+    static func toggle(item: Int, title: String, choices: [String]) {
+        if open == item, openOn === HudWindow.activeBar { return close() }
+        guard let anchor = HudWindow.frame(ofItem: item, on: HudWindow.activeBar) else { return }
+        open = item
+        openOn = HudWindow.activeBar
+        generation += 1
+        shown = nil
+        guard !choices.isEmpty else {
+            show(title: title, lines: ["(nothing)"], anchor: anchor)
+            return closeOnClicks()
+        }
+        let picker = Picker(title: title, choices: choices) { choice in
+            close()
+            HudWindow.onEvent?(.hudPicked(item, choice: choice))
+        }
+        self.picker = picker
+        place(picker.view, anchor: anchor, key: true)
+        picker.focus()
+        closeOnClicks()
+    }
+
     // What a `lines` popup is showing, so an update that changes nothing redraws nothing.
     private static var shown: (title: String, lines: [String])?
 
@@ -566,14 +591,27 @@ enum HudPopup {
     static func close() {
         open = nil
         panel?.orderOut(nil)
+        keyPanel?.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
     }
 
     private static func show(title: String, lines: [String], anchor: CGRect) {
-        let panel = self.panel ?? clickThroughPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1))
-        self.panel = panel
-        let view = content(title: title, lines: lines)
+        place(content(title: title, lines: lines), anchor: anchor, key: false)
+    }
+
+    private static func place(_ view: NSView, anchor: CGRect, key: Bool) {
+        let level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        let panel: NSPanel
+        if key {
+            panel = keyPanel ?? KeyPanel(level: level)
+            keyPanel = panel as? KeyPanel
+            self.panel?.orderOut(nil)
+        } else {
+            panel = self.panel ?? clickThroughPanel(level: level)
+            self.panel = panel
+            keyPanel?.orderOut(nil)
+        }
         let size = view.frame.size
         panel.contentView = view
         let screen = NSScreen.screens.map { s -> CGRect in
@@ -583,21 +621,24 @@ enum HudPopup {
         let x = min(max(anchor.minX, screen.minX + 8), screen.maxX - size.width - 8)
         let y = HudWindow.barTop ? anchor.maxY + 6 : anchor.minY - size.height - 6
         panel.setFrame(cocoa(CGRect(x: x, y: y, width: size.width, height: size.height)), display: true)
-        panel.orderFrontRegardless()
+        if key { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }
 
     static let maxLines = 24
+    static let pad: CGFloat = 14
+    static let headerH: CGFloat = 28
+
+    fileprivate static func field(_ s: String, _ font: NSFont, _ color: NSColor) -> NSTextField {
+        let f = NSTextField(labelWithString: s)
+        f.font = font
+        f.textColor = color
+        f.lineBreakMode = .byTruncatingTail
+        f.sizeToFit()
+        return f
+    }
 
     static func content(title: String, lines: [String]) -> NSView {
-        let pad: CGFloat = 14, rowH: CGFloat = 20, headerH: CGFloat = 28
-        func field(_ s: String, _ font: NSFont, _ color: NSColor) -> NSTextField {
-            let f = NSTextField(labelWithString: s)
-            f.font = font
-            f.textColor = color
-            f.lineBreakMode = .byTruncatingTail
-            f.sizeToFit()
-            return f
-        }
+        let rowH: CGFloat = 20
         let shown = lines.count > maxLines ? Array(lines.prefix(maxLines - 1)) + ["… \(lines.count - maxLines + 1) more lines"] : lines
         let rows: [(NSTextField?, NSTextField)] = shown.map { line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -616,7 +657,23 @@ enum HudPopup {
         let valueW = min(rows.map { $0.0 == nil ? $0.1.frame.width - col : $0.1.frame.width }.max() ?? 0, 460)
         let width = ceil(max(pad * 2 + col + valueW, header.frame.width + 20 + pad * 2, 220))
         let height = ceil(headerH + CGFloat(rows.count) * rowH + pad - 2)
+        let root = chrome(width: width, height: height, header: header)
+        for (i, (label, value)) in rows.enumerated() {
+            let y = height - headerH - 6 - CGFloat(i + 1) * rowH + 2
+            value.frame = NSRect(x: pad + (label == nil ? 0 : col), y: y, width: label == nil ? width - pad * 2 : valueW,
+                                 height: value.frame.height)
+            root.addSubview(value)
+            if let label {
+                let baseline = y + value.lastBaselineOffsetFromBottom
+                label.setFrameOrigin(NSPoint(x: pad, y: (baseline - label.lastBaselineOffsetFromBottom).rounded()))
+                root.addSubview(label)
+            }
+        }
+        return root
+    }
 
+    // The panel's cut-corner frame, mark and title, with its rule under them.
+    fileprivate static func chrome(width: CGFloat, height: CGFloat, header: NSTextField) -> NSView {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         root.wantsLayer = true
         // Corners cut like the bar's pills.
@@ -644,17 +701,163 @@ enum HudPopup {
         rule.wantsLayer = true
         rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.2).cgColor
         root.addSubview(rule)
-        for (i, (label, value)) in rows.enumerated() {
-            let y = height - headerH - 6 - CGFloat(i + 1) * rowH + 2
-            value.frame = NSRect(x: pad + (label == nil ? 0 : col), y: y, width: label == nil ? width - pad * 2 : valueW,
-                                 height: value.frame.height)
-            root.addSubview(value)
-            if let label {
-                let baseline = y + value.lastBaselineOffsetFromBottom
-                label.setFrameOrigin(NSPoint(x: pad, y: (baseline - label.lastBaselineOffsetFromBottom).rounded()))
-                root.addSubview(label)
-            }
-        }
         return root
+    }
+}
+
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+// Takes typing without activating Kurodeck, as the prompt does, so the app
+// you were in stays frontmost.
+private final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+
+    init(level: NSWindow.Level) {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        self.level = level
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+    }
+}
+
+// A filter field over a list. Typing narrows it, the arrows move the
+// selection, Return picks it and Esc closes; a click picks a row too.
+@MainActor
+private final class Picker: NSObject, NSTextFieldDelegate {
+    let view: NSView
+    private let field = NSTextField()
+    private let list = FlippedView()
+    private let scroll: NSScrollView
+    private let choices: [String]
+    private let pick: (Int) -> Void
+    private var shown: [Int] = []
+    private var rows: [PickerRow] = []
+    private var selected = 0
+    private let rowH: CGFloat = 22
+
+    init(title: String, choices: [String], pick: @escaping (Int) -> Void) {
+        self.choices = choices
+        self.pick = pick
+        let pad = HudPopup.pad, headerH = HudPopup.headerH, fieldH: CGFloat = 28
+        let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+        let widest = choices.map { HudPopup.field($0, Theme.mono(12), Theme.soft).frame.width }.max() ?? 0
+        let width = ceil(min(max(widest + pad * 2, header.frame.width + 20 + pad * 2, 240), 360))
+        // Sized for the whole list, so it doesn't jump as the filter narrows.
+        let listH = CGFloat(min(choices.count, HudPopup.maxLines)) * rowH
+        let height = headerH + fieldH + listH + 6
+        view = HudPopup.chrome(width: width, height: height, header: header)
+        scroll = NSScrollView(frame: NSRect(x: 1, y: 6, width: width - 2, height: listH))
+        super.init()
+
+        field.frame = NSRect(x: pad - 2, y: height - headerH - fieldH + 4, width: width - pad * 2, height: 20)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = Theme.mono(12)
+        field.textColor = Theme.bright
+        field.placeholderAttributedString = NSAttributedString(
+            string: "type to filter", attributes: [.font: Theme.mono(12), .foregroundColor: Theme.muted])
+        field.delegate = self
+        view.addSubview(field)
+        let rule = NSView(frame: NSRect(x: pad, y: height - headerH - fieldH, width: width - pad * 2, height: 1))
+        rule.wantsLayer = true
+        rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
+        view.addSubview(rule)
+
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = choices.count > HudPopup.maxLines
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = list
+        view.addSubview(scroll)
+        refilter()
+    }
+
+    func focus() {
+        field.window?.makeFirstResponder(field)
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = Theme.accent
+    }
+
+    private func refilter() {
+        shown = pickerMatches(choices, field.stringValue)
+        selected = 0
+        rows.forEach { $0.removeFromSuperview() }
+        let width = scroll.frame.width
+        // At least the scroll's height: a shorter list would sit at its bottom.
+        list.frame = NSRect(x: 0, y: 0, width: width, height: max(CGFloat(shown.count) * rowH, scroll.frame.height))
+        rows = shown.enumerated().map { n, choice in
+            let row = PickerRow(frame: NSRect(x: 0, y: CGFloat(n) * rowH, width: width, height: rowH)) { [weak self] in
+                self?.pick(choice)
+            }
+            let label = HudPopup.field(choices[choice], Theme.mono(12), Theme.soft)
+            label.frame = NSRect(x: HudPopup.pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
+                                 width: width - HudPopup.pad * 2, height: label.frame.height)
+            row.addSubview(label)
+            list.addSubview(row)
+            return row
+        }
+        list.scroll(.zero)
+        highlight()
+    }
+
+    private func highlight() {
+        for (n, row) in rows.enumerated() { row.selected = n == selected }
+        if rows.indices.contains(selected) { list.scrollToVisible(rows[selected].frame) }
+    }
+
+    func controlTextDidChange(_ obj: Notification) { refilter() }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)):
+            selected = min(selected + 1, rows.count - 1)
+        case #selector(NSResponder.moveUp(_:)):
+            selected = max(selected - 1, 0)
+        case #selector(NSResponder.insertNewline(_:)):
+            if shown.indices.contains(selected) { pick(shown[selected]) }
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            HudPopup.close()
+            return true
+        default:
+            return false
+        }
+        highlight()
+        return true
+    }
+}
+
+// One row of a picker: washes gold under the pointer, stronger while selected,
+// and picks on click.
+private final class PickerRow: NSView {
+    private let pick: () -> Void
+    private var hovered = false { didSet { paint() } }
+    var selected = false { didSet { paint() } }
+
+    init(frame: NSRect, pick: @escaping () -> Void) {
+        self.pick = pick
+        super.init(frame: frame)
+        wantsLayer = true
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func paint() {
+        let alpha: CGFloat = selected ? 0.18 : hovered ? 0.08 : 0
+        layer?.backgroundColor = alpha > 0 ? Theme.accent.withAlphaComponent(alpha).cgColor : nil
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { pick() }
     }
 }

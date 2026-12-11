@@ -637,6 +637,26 @@ final class MacPlatform: Platform {
 
     func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
 
+    func toggleHudPicker(item: Int, title: String, choices: [String]) {
+        HudPopup.toggle(item: item, title: title, choices: choices)
+    }
+
+    func installedApps() -> [(name: String, url: URL)] {
+        let folders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities"]
+        var seen: Set<String> = []
+        var apps: [(name: String, url: URL)] = []
+        for folder in folders {
+            let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder, isDirectory: true),
+                                                                     includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+            // The first folder's copy wins, so an installed app shadows a system one of the same name.
+            for url in urls where url.pathExtension == "app" {
+                let name = url.deletingPathExtension().lastPathComponent
+                if seen.insert(name).inserted { apps.append((name, url)) }
+            }
+        }
+        return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     func hideHud() {
         HudPopup.close()
         HudWindow.hide()

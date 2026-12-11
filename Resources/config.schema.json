@@ -751,7 +751,8 @@
         "time",
         "date",
         "uptime",
-        "meeting"
+        "meeting",
+        "launcher"
       ]
     },
     "hudItem": {

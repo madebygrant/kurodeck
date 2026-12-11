@@ -470,6 +470,31 @@ struct HudTests {
         }
     }
 
+    @Test func theLauncherListsAppsAndOpensThePick() throws {
+        let (s, engine) = try scene(#"{ "items": ["launcher"] }"#)
+        let notes = URL(fileURLWithPath: "/Applications/Notes.app")
+        s.platform.apps = [("Ghostty", URL(fileURLWithPath: "/Applications/Ghostty.app")), ("Notes", notes)]
+        #expect(s.platform.hud?.rows.first?.actionItem == 0)
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.pickers.last?.choices == ["Ghostty", "Notes"])
+        // Picks are by what was listed, even if /Applications changed since.
+        s.platform.apps = []
+        engine.handle(.hudPicked(0, choice: 1))
+        #expect(s.platform.opened == [notes])
+        engine.handle(.hudPicked(0, choice: 5))
+        #expect(s.platform.opened == [notes])
+    }
+
+    @Test func pickerMatchesPutPrefixesFirst() {
+        let apps = ["Activity Monitor", "Calendar", "Notes", "Photo Booth", "Photos", "Terminal"]
+        #expect(pickerMatches(apps, "") == Array(apps.indices))
+        #expect(pickerMatches(apps, "ot") == [2, 3, 4])
+        #expect(pickerMatches(apps, "pho") == [3, 4])
+        #expect(pickerMatches(apps, "t") == [5, 0, 2, 3, 4])
+        #expect(pickerMatches(apps, "act mon") == [0])
+        #expect(pickerMatches(apps, "zz").isEmpty)
+    }
+
     @Test func allCantAlsoBeAScreenName() throws {
         var s = Scene()
         s.extra = #""hud": { "screen": "all" },"#

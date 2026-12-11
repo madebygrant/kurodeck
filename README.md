@@ -218,9 +218,14 @@ hiding a reserving bar moves only the windows it overlaps. A corner panel lists
 Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
-mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`.
+mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
+`launcher`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
-`date` for the rest of today's events and tomorrow's.
+`date` for the rest of today's events and tomorrow's. Click `launcher` for a
+list of the apps in `/Applications`, `/System/Applications` and their
+`Utilities` folders. Type to filter it (every word must match, names starting
+with what you typed first), then click an app or pick one with the arrows and
+Return; Esc closes it.
 `meeting` is the event on now or next today, from the accounts in the
 Calendar app (macOS asks for access once): it counts down and turns red
 `alertBefore` minutes out (5 unless set), and a click joins its Zoom, Meet
@@ -279,6 +284,10 @@ after changing it, check these by hand on the installed app:
 - HUD with `"reserve": false`: clicks on empty bar reach the window beneath.
 - Reload: with ICE armed and the HUD hidden, save the config; both stay so.
 - HUD tabs: clicking a tab switches to it; scrolling over the tabs cycles.
+- HUD launcher: typing filters straight away without the frontmost app
+  losing focus, the arrows move the selection and keep it in view, Return or a
+  click opens the app and closes the list, Esc closes it, and it scrolls past
+  24 apps.
 - Agenda: clicking the date lists today's and tomorrow's events, all-day ones
   included; a second click closes it.
 - Meeting: first run asks for calendar access; with an event on today, it
