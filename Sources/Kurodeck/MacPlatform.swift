@@ -637,9 +637,30 @@ final class MacPlatform: Platform {
 
     func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
 
-    func toggleHudPicker(item: Int, title: String, choices: [String]) {
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
         HudPopup.toggle(item: item, title: title, choices: choices)
     }
+
+    func subfolders(of folder: URL) -> [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
+                                                                 options: .skipsHiddenFiles)) ?? []
+        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && $0.pathExtension != "app" }
+    }
+
+    private static let audioTypes: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "caf", "alac", "mp4"]
+
+    func audioFiles(in folder: URL) -> [URL] {
+        let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                                  options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        return (walk?.allObjects as? [URL] ?? []).filter { Self.audioTypes.contains($0.pathExtension.lowercased()) }
+    }
+
+    private lazy var player = AudioPlayer { [weak self] in self?.onEvent?(.audioEnded) }
+
+    func playAudio(_ url: URL) -> Bool { player.play(url) }
+    func pauseAudio() { player.pause() }
+    func resumeAudio() { player.resume() }
+    func stopAudio() { player.stop() }
 
     func installedApps() -> [(name: String, url: URL)] {
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 public struct Binding {
     public let modifiers: [String]
@@ -24,6 +25,13 @@ public final class Engine {
     private(set) var dive: Dive!
     private(set) var ice: Ice?
     private(set) var hud: Hud?
+    private(set) var music: Music!
+    // What the open picker listed; a pick is an index into it, so a change to
+    // the folders since doesn't shift it.
+    enum Picking {
+        case launcher([URL]), music([URL])
+    }
+    private var picking: Picking?
     private var rules: Rules?
     public private(set) var profile: String?
 
@@ -77,6 +85,7 @@ public final class Engine {
         let start = config.bestProfile(saved: savedProfile, connected: screenNames)
         if config.isOn(config.ice) { ice = Ice(engine: self) }
         switcher = Switcher(engine: self, startProfile: start)
+        music = Music(engine: self, block: config.music)
         if let block = config.hud, config.isOn(block) {
             hud = Hud(engine: self, block: block)
             if block.hidden != true { hud?.show() }
@@ -94,12 +103,15 @@ public final class Engine {
     public struct Carry {
         let ice: Ice.Carry?
         let hudVisible: Bool?
+        // Playback isn't stopped by a reload, so neither is its queue.
+        let music: Music.Carry
     }
 
-    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible) }
+    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible, music: music.carry) }
 
     public func adopt(_ c: Carry) {
         if let state = c.ice { ice?.adopt(state) }
+        music.adopt(c.music)
         if let visible = c.hudVisible, let hud, visible != hud.visible { hud.toggle() }
         hud?.refresh()
     }
@@ -153,8 +165,16 @@ public final class Engine {
             hud?.scrolled(i, delta)
         case let .hudTabClicked(i, tab):
             hud?.tabClicked(i, tab: tab)
-        case let .hudPicked(i, choice):
-            hud?.picked(i, choice)
+        case let .picked(i):
+            switch picking {
+            case let .launcher(urls) where urls.indices.contains(i): platform.open(url: urls[i])
+            case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
+            default: break
+            }
+        case let .hudRightClicked(i):
+            hud?.rightClicked(i)
+        case .audioEnded:
+            music.ended()
         case .volumeChanged:
             hud?.refresh()
         case let .hudSpaceChanged(old, new):
@@ -304,8 +324,29 @@ public final class Engine {
         case let .save(name): return try save(name)
         case .keys: showKeys()
         case .prompt: platform.showPrompt()
+        case .launcher: toggleLauncher(under: hud?.barItem("launcher"))
+        case let .music(action):
+            let item = hud?.barItem("music")
+            switch action {
+            case .pick: music.pick(under: item)
+            case .toggle: music.toggle(under: item)
+            case .next: music.step(1)
+            case .previous: music.step(-1)
+            case .shuffle: music.toggleShuffle()
+            }
         }
         return ""
+    }
+
+    // Under the bar's `launcher` item if it's showing, else near the top of the screen.
+    func toggleLauncher(under item: Int?) {
+        let apps = platform.installedApps()
+        togglePicker(.launcher(apps.map(\.url)), title: "APPLICATIONS", apps.map(\.name), under: item)
+    }
+
+    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?) {
+        picking = what
+        platform.togglePicker(title, names, under: item)
     }
 
     // Checks names and counts without acting, so the prompt can keep a typo

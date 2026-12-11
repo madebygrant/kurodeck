@@ -17,7 +17,7 @@ extension Engine {
         switching += [row(.maximize, "Fill the screen"), row(.previous, "Back to the last app")].compactMap { $0 }
         if config.isOn(config.peek), config.switchModifiers != nil { switching.append(Row(chord: held + "1 held", what: "Peek, back on release")) }
 
-        var tools = [row(.prompt, "Command prompt"), row(.undo, "Undo, again to redo")].compactMap { $0 }
+        var tools = [row(.prompt, "Command prompt"), row(.launcher, "Open an app"), row(.undo, "Undo, again to redo")].compactMap { $0 }
         if splitLine(profile) != nil { tools += pair(.split(-1), .split(1), "Move the split") }
         tools += [row(.dive, "Deep dive"), row(.ice, "ICE"), row(.hud, "HUD"), row(.keys, "This sheet")].compactMap { $0 }
         // Anything else bound, by the command it runs.
@@ -36,9 +36,14 @@ extension Engine {
             if config.dragsToSlots, let mods = config.moveModifiers { moving.append(Row(chord: KeyNames.glyphs(mods) + " drag", what: "Drop in a slot")) }
         }
 
+        var music = [row(.music(.pick), "Pick a folder"), row(.music(.toggle), "Play, pause")].compactMap { $0 }
+        music += pair(.music(.previous), .music(.next), "Previous, next track")
+        if let r = row(.music(.shuffle), "Shuffle") { music.append(r) }
+
         return [
             KeyGroup(title: "Switcher", rows: switching),
             KeyGroup(title: "Tools", rows: tools),
+            KeyGroup(title: "Music", rows: music),
             KeyGroup(title: "Profiles", rows: profiles),
             KeyGroup(title: "Send to slot", rows: moving),
         ].filter { !$0.rows.isEmpty }
@@ -47,8 +52,8 @@ extension Engine {
     // The commands the sheet gives a row of their own.
     private static func sheetCovers(_ c: Command) -> Bool {
         switch c {
-        case .show, .move, .apply, .cycle(-1), .cycle(1), .maximize, .previous, .prompt, .undo, .split(-1), .split(1),
-             .dive, .ice, .hud, .keys: true
+        case .show, .move, .apply, .cycle(-1), .cycle(1), .maximize, .previous, .prompt, .launcher, .undo, .split(-1), .split(1),
+             .dive, .ice, .hud, .keys, .music: true
         default: false
         }
     }

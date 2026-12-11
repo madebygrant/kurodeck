@@ -235,8 +235,25 @@ final class FakePlatform: Platform {
     func writeConfig(_ text: String) throws { configText = text }
     var meetingFeed: MeetingFeed = .waiting
     func meetings() -> MeetingFeed { meetingFeed }
-    private(set) var pickers: [(item: Int, title: String, choices: [String])] = []
-    func toggleHudPicker(item: Int, title: String, choices: [String]) { pickers.append((item, title, choices)) }
+    private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?) { pickers.append((title, choices, item)) }
+    var folders: [String: [URL]] = [:]
+    func subfolders(of folder: URL) -> [URL] { folders[folder.path] ?? [] }
+    var audio: [String: [URL]] = [:]
+    func audioFiles(in folder: URL) -> [URL] { audio[folder.path] ?? [] }
+    // Files that fail to play.
+    var unplayable: Set<URL> = []
+    private(set) var playing: URL?
+    private(set) var paused = false
+    func playAudio(_ url: URL) -> Bool {
+        guard !unplayable.contains(url) else { return false }
+        playing = url
+        paused = false
+        return true
+    }
+    func pauseAudio() { paused = true }
+    func resumeAudio() { paused = false }
+    func stopAudio() { playing = nil }
     var apps: [(name: String, url: URL)] = []
     func installedApps() -> [(name: String, url: URL)] { apps }
     private(set) var opened: [URL] = []

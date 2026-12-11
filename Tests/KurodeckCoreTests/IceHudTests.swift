@@ -477,12 +477,30 @@ struct HudTests {
         #expect(s.platform.hud?.rows.first?.actionItem == 0)
         engine.handle(.hudClicked(0))
         #expect(s.platform.pickers.last?.choices == ["Ghostty", "Notes"])
+        #expect(s.platform.pickers.last?.item == 0)
         // Picks are by what was listed, even if /Applications changed since.
         s.platform.apps = []
-        engine.handle(.hudPicked(0, choice: 1))
+        engine.handle(.picked(1))
         #expect(s.platform.opened == [notes])
-        engine.handle(.hudPicked(0, choice: 5))
+        engine.handle(.picked(5))
         #expect(s.platform.opened == [notes])
+    }
+
+    @Test func theLauncherCommandHangsFromTheBarOnlyWhileItShows() throws {
+        let (s, engine) = try scene(#"{ "right": ["time", "launcher"] }"#)
+        _ = try engine.run(.launcher)
+        // The default left items come first: profile, app, ice.
+        #expect(s.platform.pickers.last?.item == 4)
+        _ = try engine.run(.hud)
+        _ = try engine.run(.launcher)
+        #expect(s.platform.pickers.count == 2)
+        #expect(s.platform.pickers.last?.item == nil)
+    }
+
+    @Test func theLauncherCommandWorksWithoutTheItem() throws {
+        let (s, engine) = try scene(#"{ "position": "topLeft", "items": ["launcher"] }"#)
+        _ = try engine.run(.launcher)
+        #expect(s.platform.pickers.last?.item == nil)
     }
 
     @Test func pickerMatchesPutPrefixesFirst() {

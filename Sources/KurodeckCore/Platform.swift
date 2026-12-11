@@ -69,8 +69,12 @@ public enum PlatformEvent: Sendable {
     case hudScrolled(Int, delta: Int)
     // On one of the `apps` item's tabs, numbered from 0.
     case hudTabClicked(Int, tab: Int)
-    // A row picked in an item's picker dropdown, numbered from 0.
-    case hudPicked(Int, choice: Int)
+    // A row picked in a `togglePicker` list, numbered from 0 in the list it was given.
+    case picked(Int)
+    // A right click on a HUD item.
+    case hudRightClicked(Int)
+    // The track playing reached its end.
+    case audioEnded
     // The HUD bars took space (`to`) or gave it back (`from`); usable areas have
     // already changed.
     case hudSpaceChanged(from: [CGRect], to: [CGRect])
@@ -154,8 +158,18 @@ public protocol Platform: AnyObject {
     func toggleHudPopup(item: Int, title: String, lines: [String])
     // New lines for that dropdown if it's still open; otherwise nothing.
     func updateHudPopup(item: Int, lines: [String])
-    // The dropdown as a list to click; a click closes it and posts `hudPicked`.
-    func toggleHudPicker(item: Int, title: String, choices: [String])
+    // A list to type-filter and pick from, under that bar item or, when nil, near
+    // the top of the screen with the pointer. A pick closes it and posts `picked`.
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?)
+    func subfolders(of folder: URL) -> [URL]
+    // Audio files anywhere under `folder`, in any order.
+    func audioFiles(in folder: URL) -> [URL]
+    // From the start, replacing whatever played; false if it can't be played.
+    // The end posts `audioEnded`.
+    func playAudio(_ url: URL) -> Bool
+    func pauseAudio()
+    func resumeAudio()
+    func stopAudio()
     // The `.app` bundles in ~/Applications, and /Applications and
     // /System/Applications with their Utilities folders; one per name, sorted.
     func installedApps() -> [(name: String, url: URL)]

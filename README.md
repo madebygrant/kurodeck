@@ -20,6 +20,8 @@ second region.
   region under the pointer.
 - Rules that send new windows of other apps to a region as they open.
 - A command prompt (`prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
+- A launcher (`launcher`): your installed apps in a list you can type to filter; Return opens one.
+- A music player (`music`): pick a folder under `~/Music` and it plays, in track order or shuffled. See [Music](#music).
 - Find (`find slack`): every open window by its app and title, from the prompt; Return brings it up, minimized or not.
 - Split keys (`split left`, `split right`): move the line between the anchor
   and the cycle left and right, kept per profile. The windows on both sides follow.
@@ -166,7 +168,8 @@ The CLI and `kurodeck://` URLs take the same commands:
 | `kurodeck apply netrunner` | `kurodeck://apply/netrunner` |
 | `kurodeck switch 2` or `switch zed` | `kurodeck://switch/2` |
 | `kurodeck move 1` or `move left` | `kurodeck://move/1` |
-| `kurodeck dive`, `ice`, `hud` | `kurodeck://dive` and so on |
+| `kurodeck dive`, `ice`, `hud`, `launcher` | `kurodeck://dive` and so on |
+| `kurodeck music`, `music toggle`, `next`, `previous`, `shuffle` | `kurodeck://music/next` |
 | `kurodeck find slack general` | `kurodeck://find/slack` |
 | `kurodeck split left`, `right`, `reset` | `kurodeck://split/left` |
 | `kurodeck save research` | |
@@ -219,13 +222,15 @@ Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
 mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
-`launcher`.
+`launcher`, `music` (see [Music](#music)).
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's. Click `launcher` for a
 list of the apps in `~/Applications`, and in `/Applications` and
 `/System/Applications` with their `Utilities` folders. Type to filter it (every word must match, names starting
 with what you typed first), then click an app or pick one with the arrows and
-Return; Esc closes it.
+Return; Esc closes it. Bind `launcher` to a key to open the same list
+without the mouse: under the bar's `launcher` item while the HUD shows it,
+otherwise near the top of the screen with the pointer.
 `meeting` is the event on now or next today, from the accounts in the
 Calendar app (macOS asks for access once): it counts down and turns red
 `alertBefore` minutes out (5 unless set), and a click joins its Zoom, Meet
@@ -252,6 +257,26 @@ columns; click the item again or anywhere else to close it. After a `click` or
 ```
 
 Longer commands are easier to keep as scripts beside the config, as above.
+
+## Music
+
+`music` plays a folder of audio files (MP3, AAC/M4A, FLAC, ALAC, WAV, AIFF),
+one after another, and stops after the last. Pick the folder from a list of the
+folders in `root`, typed to filter like the launcher; the first row plays
+everything under `root`. Files play in path order, so an album keeps its track
+order, and subfolders such as discs follow each other.
+
+```json5
+"music": { "root": "~/Music", "shuffle": false },   // both optional
+"keys": { "ctrl+alt": { "m": "music", "p": "music toggle", "[": "music previous", "]": "music next" } },
+```
+
+`music` picks a folder, `music toggle` plays or pauses (asking for a folder if
+there's none yet), `music next` and `music previous` skip, and `music shuffle`
+shuffles what comes after the current track, or puts it back in order. On the
+HUD, the `music` item shows the track: click it to play or pause, scroll it to
+skip, and right-click it to pick another folder. Saving the config doesn't stop
+the music.
 
 ## Development
 
@@ -287,7 +312,12 @@ after changing it, check these by hand on the installed app:
 - HUD launcher: typing filters straight away without the frontmost app
   losing focus, the arrows move the selection and keep it in view, Return or a
   click opens the app and closes the list, Esc closes it, and it scrolls past
-  24 apps.
+  24 apps. Its key opens it under the bar item with typing in the filter
+  straight away, again closes it, and with the HUD hidden it opens near the
+  top of the screen with the pointer.
+- Music: a picked folder plays and the bar shows the track; it moves on at the
+  end of each, a click pauses, a swipe skips one track, a right-click opens the
+  folder list, and saving the config keeps it playing.
 - Agenda: clicking the date lists today's and tomorrow's events, all-day ones
   included; a second click closes it.
 - Meeting: first run asks for calendar access; with an event on today, it

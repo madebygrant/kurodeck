@@ -113,6 +113,9 @@
     "hud": {
       "$ref": "#/definitions/hud"
     },
+    "music": {
+      "$ref": "#/definitions/music"
+    },
     "features": {
       "$ref": "#/definitions/features"
     },
@@ -651,6 +654,12 @@
             "hud",
             "keys",
             "prompt",
+            "launcher",
+            "music",
+            "music toggle",
+            "music next",
+            "music previous",
+            "music shuffle",
             "cycle",
             "cycle -1",
             "split left",
@@ -752,7 +761,8 @@
         "date",
         "uptime",
         "meeting",
-        "launcher"
+        "launcher",
+        "music"
       ]
     },
     "hudItem": {
@@ -903,6 +913,20 @@
           ]
         }
       ]
+    },
+    "music": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string",
+          "description": "The folder whose folders `music` lists to play; ~ is your home. ~/Music unless set."
+        },
+        "shuffle": {
+          "type": "boolean",
+          "description": "Start each folder shuffled."
+        }
+      },
+      "additionalProperties": false
     },
     "features": {
       "type": "object",

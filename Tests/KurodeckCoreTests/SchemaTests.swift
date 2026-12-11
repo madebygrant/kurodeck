@@ -51,6 +51,7 @@ struct SchemaTests {
         #expect(properties("definitions.theme.anyOf.1") == ThemeSpec.keys)
         #expect(properties("definitions.hudItem.anyOf.1") == HudItem.keys)
         #expect(properties("definitions.hud") == fields(of: HudBlock()))
+        #expect(properties("definitions.music") == MusicBlock.keys)
         #expect(properties("definitions.app") == fields(of: AppEntry(app: "")))
         #expect(properties("definitions.slot") == fields(of: Slot(screen: "")))
         #expect(properties("properties.rules.items") == fields(of: Rule(app: "", slot: "")))
@@ -112,7 +113,7 @@ struct SchemaTests {
         let samples = [
             "switch": "switch 2", "find": "find slack general", "apply": "apply netrunner", "move": "move left",
             "maximize": "maximize", "previous": "previous", "undo": "undo", "split": "split down", "save": "save research",
-            "dive": "dive", "ice": "ice", "hud": "hud", "keys": "keys", "cycle": "cycle -1", "prompt": "prompt",
+            "dive": "dive", "ice": "ice", "hud": "hud", "keys": "keys", "cycle": "cycle -1", "prompt": "prompt", "launcher": "launcher", "music": "music next",
             "status": "status",
         ]
         #expect(Set(samples.keys) == Set(Command.verbs))

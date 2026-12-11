@@ -74,7 +74,8 @@ enum HudWindow {
     private static var panel: NSPanel?
     // One per screen it's on, kept for reuse when the count drops.
     private static var bars: [NSPanel] = []
-    // The bar last clicked or scrolled, which a popup hangs from.
+    // The bar the click or scroll being handled came from, which a popup it
+    // opens hangs from; nil outside one, as for a key.
     private(set) static weak var activeBar: NSWindow?
     static let margin: CGFloat = 12
     static let barHeight: CGFloat = 28
@@ -146,7 +147,16 @@ enum HudWindow {
         }
     }
 
-    static func acted(in bar: NSWindow?) { activeBar = bar }
+    static func send(_ event: PlatformEvent, from bar: NSWindow?) {
+        activeBar = bar
+        onEvent?(event)
+        activeBar = nil
+    }
+
+    // The bar on the screen with the pointer, for a popup opened by a key.
+    static var barUnderPointer: NSWindow? {
+        bars.first { $0.isVisible && $0.screen.map { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } == true }
+    }
 
     // Sent clicks and scroll steps; set by MacPlatform.
     static var onEvent: ((PlatformEvent) -> Void)?
@@ -485,24 +495,28 @@ final class BarView: NSView {
     override func mouseUp(with event: NSEvent) {
         // A click on the bar but not an item closes a popup, as one elsewhere does.
         guard let hit = region(event) else { return HudPopup.close() }
-        HudWindow.acted(in: window)
-        HudWindow.onEvent?(hit.tab.map { .hudTabClicked(hit.item, tab: $0) } ?? .hudClicked(hit.item))
+        HudWindow.send(hit.tab.map { .hudTabClicked(hit.item, tab: $0) } ?? .hudClicked(hit.item), from: window)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {}
+    override func rightMouseUp(with event: NSEvent) {
+        guard let i = region(event)?.item else { return }
+        HudWindow.send(.hudRightClicked(i), from: window)
     }
 
     override func scrollWheel(with event: NSEvent) {
         guard let i = region(event)?.item else { return }
-        HudWindow.acted(in: window)
         // Physical direction: up is up, whatever natural scrolling says.
         let dy = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
         guard event.hasPreciseScrollingDeltas else {
-            if dy != 0 { HudWindow.onEvent?(.hudScrolled(i, delta: dy > 0 ? 1 : -1)) }
+            if dy != 0 { HudWindow.send(.hudScrolled(i, delta: dy > 0 ? 1 : -1), from: window) }
             return
         }
         pending += dy
         while abs(pending) >= Self.pointsPerStep {
             let step = pending > 0 ? 1 : -1
             pending -= CGFloat(step) * Self.pointsPerStep
-            HudWindow.onEvent?(.hudScrolled(i, delta: step))
+            HudWindow.send(.hudScrolled(i, delta: step), from: window)
         }
         if event.phase == .ended || event.momentumPhase == .ended { pending = 0 }
     }
@@ -518,6 +532,8 @@ enum HudPopup {
     private static var keyPanel: KeyPanel?
     private static var picker: Picker?
     private static var open: Int?
+    // A picker's title, so the launcher's key doesn't close music's list.
+    private static var openTitle: String?
     // The bar it hangs from: the same item clicked on another screen's bar moves it there.
     private static weak var openOn: NSWindow?
     private static var monitor: Any?
@@ -527,6 +543,7 @@ enum HudPopup {
         if open == item, openOn === HudWindow.activeBar { return close() }
         guard let anchor = HudWindow.frame(ofItem: item, on: HudWindow.activeBar) else { return }
         open = item
+        openTitle = nil
         openOn = HudWindow.activeBar
         generation += 1
         shown = nil
@@ -543,6 +560,7 @@ enum HudPopup {
         if open == item, openOn === HudWindow.activeBar { return close() }
         guard let anchor = HudWindow.frame(ofItem: item, on: HudWindow.activeBar) else { return }
         open = item
+        openTitle = nil
         openOn = HudWindow.activeBar
         generation += 1
         shown = (title, lines)
@@ -550,20 +568,28 @@ enum HudPopup {
         closeOnClicks()
     }
 
-    static func toggle(item: Int, title: String, choices: [String]) {
-        if open == item, openOn === HudWindow.activeBar { return close() }
-        guard let anchor = HudWindow.frame(ofItem: item, on: HudWindow.activeBar) else { return }
-        open = item
-        openOn = HudWindow.activeBar
+    // What `open` holds for a picker that hangs from no bar item.
+    private static let floating = -1
+
+    // Under `item` on the bar clicked, or for a key the bar under the pointer;
+    // without one, near the top of the screen with the pointer.
+    static func toggle(item: Int?, title: String, choices: [String]) {
+        let bar = HudWindow.activeBar ?? HudWindow.barUnderPointer
+        let anchor = item.flatMap { HudWindow.frame(ofItem: $0, on: bar) }
+        let key = anchor == nil ? floating : item!
+        if open == key, openTitle == title, anchor == nil || openOn === bar { return close() }
+        open = key
+        openTitle = title
+        openOn = anchor == nil ? nil : bar
         generation += 1
         shown = nil
         guard !choices.isEmpty else {
-            show(title: title, lines: ["(nothing)"], anchor: anchor)
+            place(content(title: title, lines: ["(nothing)"]), anchor: anchor, key: false)
             return closeOnClicks()
         }
         let picker = Picker(title: title, choices: choices) { choice in
             close()
-            HudWindow.onEvent?(.hudPicked(item, choice: choice))
+            HudWindow.onEvent?(.picked(choice))
         }
         self.picker = picker
         place(picker.view, anchor: anchor, key: true)
@@ -590,6 +616,7 @@ enum HudPopup {
 
     static func close() {
         open = nil
+        openTitle = nil
         panel?.orderOut(nil)
         keyPanel?.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
@@ -600,7 +627,7 @@ enum HudPopup {
         place(content(title: title, lines: lines), anchor: anchor, key: false)
     }
 
-    private static func place(_ view: NSView, anchor: CGRect, key: Bool) {
+    private static func place(_ view: NSView, anchor: CGRect?, key: Bool) {
         let level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         let panel: NSPanel
         if key {
@@ -614,12 +641,20 @@ enum HudPopup {
         }
         let size = view.frame.size
         panel.contentView = view
-        let screen = NSScreen.screens.map { s -> CGRect in
-            let ph = NSScreen.screens.first?.frame.height ?? 0
-            return CGRect(x: s.frame.minX, y: ph - s.frame.maxY, width: s.frame.width, height: s.frame.height)
-        }.first { $0.intersects(anchor) } ?? anchor
-        let x = min(max(anchor.minX, screen.minX + 8), screen.maxX - size.width - 8)
-        let y = HudWindow.barTop ? anchor.maxY + 6 : anchor.minY - size.height - 6
+        let ph = NSScreen.screens.first?.frame.height ?? 0
+        let x: CGFloat, y: CGFloat
+        if let anchor {
+            let screen = NSScreen.screens.map { s -> CGRect in
+                CGRect(x: s.frame.minX, y: ph - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+            }.first { $0.intersects(anchor) } ?? anchor
+            x = min(max(anchor.minX, screen.minX + 8), screen.maxX - size.width - 8)
+            y = HudWindow.barTop ? anchor.maxY + 6 : anchor.minY - size.height - 6
+        } else {
+            // A fifth of the way down the screen with the pointer, as Spotlight sits.
+            let s = (NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main)?.visibleFrame ?? .zero
+            x = (s.midX - size.width / 2).rounded()
+            y = (ph - s.maxY + s.height / 5).rounded()
+        }
         panel.setFrame(cocoa(CGRect(x: x, y: y, width: size.width, height: size.height)), display: true)
         if key { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }

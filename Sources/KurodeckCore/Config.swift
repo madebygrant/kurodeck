@@ -171,7 +171,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     // For `meeting`: minutes before the start that it turns red; 5 unless set.
     public var alertBefore: Double?
 
-    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher"]
+    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music"]
     static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
@@ -244,6 +244,7 @@ public struct Config: Decodable, Sendable {
     public var launchAtLoad: Bool?
     public var rules: [Rule]?
     public var hud: HudBlock?
+    public var music: MusicBlock?
     // From `features`: off is no block.
     public var slotMove: SlotMoveBlock?
     public var peek: PeekBlock?
@@ -273,6 +274,7 @@ public struct Config: Decodable, Sendable {
         launchAtLoad = try c.decodeIfPresent(Bool.self, forKey: .launchAtLoad)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules)
         hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
+        music = try c.decodeIfPresent(MusicBlock.self, forKey: .music)
         palette = try c.decodeIfPresent(ThemeSpec.self, forKey: .theme)?.palette ?? .standard
         profiles = [:]
         if let f = try c.decodeIfPresent(FeaturesSpec.self, forKey: .features) { try lower(f) }
@@ -299,7 +301,7 @@ public struct Config: Decodable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad, rules, hud, features, theme
+        case screens, screenInsets, gap, slots, apps, keys, profiles, defaultProfile, launchAtLoad, rules, hud, music, features, theme
     }
 
     public static func decode(_ data: Data) throws -> Config {

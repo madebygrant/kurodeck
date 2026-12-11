@@ -3,7 +3,7 @@ import Foundation
 // What the CLI and kurodeck:// URLs can ask for, spelled the same way in both:
 // `kurodeck apply netrunner` and kurodeck://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, maximize, previous, undo, dive, ice, hud, keys, prompt
+    case status, maximize, previous, undo, dive, ice, hud, keys, prompt, launcher
     case apply(String)
     // Any window, by words of its app name and title.
     case find(String)
@@ -17,14 +17,15 @@ public enum Command: Equatable, Sendable {
     // By name: a switcher app's ref, or a slot of the active profile.
     case showApp(String), moveTo(String)
     case cycle(Int)
+    case music(MusicAction)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | music [toggle|next|previous|shuffle]"
 
     // In the order the prompt offers them.
     public static let verbs = [
         "switch", "find", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
-        "cycle", "prompt", "status",
+        "cycle", "prompt", "launcher", "music", "status",
     ]
 
 
@@ -44,6 +45,14 @@ public enum Command: Equatable, Sendable {
         case "hud": try none(); self = .hud
         case "keys": try none(); self = .keys
         case "prompt": try none(); self = .prompt
+        case "launcher": try none(); self = .launcher
+        case "music":
+            // Bare `music` picks a folder; `pick` is only its name inside.
+            guard args.count <= 1, let action = args.first.map({ MusicAction(rawValue: $0.lowercased()) }) ?? .pick,
+                  args.first?.lowercased() != "pick" else {
+                throw CommandError("music takes nothing (pick a folder), toggle, next, previous or shuffle")
+            }
+            self = .music(action)
         case "find":
             guard !args.isEmpty else { throw CommandError("find takes words of a window's app or title, e.g. `find slack`") }
             self = .find(args.joined(separator: " "))
@@ -102,6 +111,7 @@ extension Command {
         case .hud: "hud"
         case .keys: "keys"
         case .prompt: "prompt"
+        case .launcher: "launcher"
         case let .apply(p): "apply \(p)"
         case let .find(q): "find \(q)"
         case let .split(s): "split " + (s < 0 ? "left" : s > 0 ? "right" : "reset")
@@ -111,6 +121,7 @@ extension Command {
         case let .showApp(a): "switch \(a)"
         case let .moveTo(s): "move \(s)"
         case let .cycle(n): "cycle \(n)"
+        case let .music(a): a == .pick ? "music" : "music \(a.rawValue)"
         }
     }
 

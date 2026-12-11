@@ -70,8 +70,6 @@ final class Hud {
     private var shellOutput: [Int: String] = [:]
     private var shellRan: [Int: Double] = [:]
     private var shellBusy: Set<Int> = []
-    // What a `launcher` picker listed when it opened, by item index.
-    private var launchable: [Int: [URL]] = [:]
     private var formatters: [String: DateFormatter] = [:]
 
     static let defaultEvery = 10.0
@@ -140,7 +138,7 @@ final class Hud {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil
-                || ["volume", "apps", "meeting", "date", "launcher"].contains(item.item ?? "")
+                || ["volume", "apps", "meeting", "date", "launcher", "music"].contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
@@ -192,6 +190,14 @@ final class Hud {
             return meetingRow(item)
         case "launcher":
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
+        case "music":
+            let m = engine.music!
+            guard let title = m.title else {
+                return HudRow("MUSIC", m.folder == nil ? "PICK A FOLDER" : "NO AUDIO", .muted, icon: "music.note")
+            }
+            let short = title.count > 32 ? title.prefix(31) + "…" : title
+            let icon = !m.playing ? "pause.fill" : m.shuffle ? "shuffle" : "music.note"
+            return HudRow("MUSIC", short.uppercased(), m.playing ? .plain : .muted, icon: icon)
         default:
             return nil
         }
@@ -293,11 +299,8 @@ final class Hud {
         if item.item == "meeting", item.click == nil, item.popup == nil {
             if let link = shownMeeting(soon: item.alertBefore ?? Self.defaultAlertBefore)?.link { engine.platform.open(url: link) } else { engine.platform.open("Calendar") }
         }
-        if item.item == "launcher", item.click == nil, item.popup == nil {
-            let apps = engine.platform.installedApps()
-            launchable[i] = apps.map(\.url)
-            engine.platform.toggleHudPicker(item: i, title: "APPLICATIONS", choices: apps.map(\.name))
-        }
+        if isBuiltIn("launcher", item) { engine.toggleLauncher(under: i) }
+        if isBuiltIn("music", item) { engine.music.toggle(under: i) }
         if let popup = item.popup {
             engine.platform.toggleHudPopup(item: i, title: (item.label ?? item.item ?? "").uppercased(), command: popup,
                                            timeout: Self.actionTimeout)
@@ -305,10 +308,23 @@ final class Hud {
         if let click = item.click { act(i, click) }
     }
 
-    func picked(_ i: Int, _ choice: Int) {
-        guard let urls = launchable[i], urls.indices.contains(choice) else { return }
-        engine.platform.open(url: urls[choice])
+    // One of these with its own `click` or `popup` does that instead.
+    private func isBuiltIn(_ name: String, _ item: HudItem) -> Bool { item.item == name && item.click == nil && item.popup == nil }
+
+    // That built-in's index while the bar shows it; a corner panel's items don't take clicks.
+    func barItem(_ name: String) -> Int? {
+        guard visible, case .bar = block.placement else { return nil }
+        return items.firstIndex { isBuiltIn(name, $0) }
     }
+
+    func rightClicked(_ i: Int) {
+        guard items.indices.contains(i), items[i].item == "music" else { return }
+        engine.music.pick(under: i)
+    }
+
+    // A trackpad sends a burst of steps per swipe; one track per swipe.
+    private var lastTrackStep = -Double.infinity
+    static let trackStepGap = 0.4
 
     // A tab on `apps` switches to that app.
     func tabClicked(_ i: Int, tab: Int) {
@@ -320,6 +336,12 @@ final class Hud {
         guard items.indices.contains(i) else { return }
         // Down for the next app, as a list reads.
         if items[i].item == "apps", items[i].scroll == nil { return engine.cycle(-delta) }
+        if items[i].item == "music", items[i].scroll == nil {
+            let now = engine.scheduler.now
+            guard now - lastTrackStep >= Self.trackStepGap else { return }
+            lastTrackStep = now
+            return engine.music.step(-delta)
+        }
         if items[i].item == "volume", items[i].scroll == nil, let v = engine.platform.volume {
             // Unmuted first: a device without a mute unmutes by restoring its level.
             if v.muted { engine.platform.setMuted(false) }
