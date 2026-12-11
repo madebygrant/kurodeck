@@ -248,6 +248,8 @@ final class FakePlatform: Platform {
         if holdListing { heldListings.append { _ in done(files) } } else { done(files) }
     }
     var audioPosition: Double?
+    var airDropMode: AirDropMode = .contacts
+    func setAirDropMode(_ mode: AirDropMode) { airDropMode = mode }
     private(set) var nowPlaying: NowPlayingState?
     func showNowPlaying(_ state: NowPlayingState?) { nowPlaying = state }
     var tags: [URL: AudioTags] = [:]

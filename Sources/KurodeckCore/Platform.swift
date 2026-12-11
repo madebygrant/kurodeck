@@ -83,6 +83,11 @@ public enum PlatformEvent: Sendable {
     case volumeChanged
 }
 
+// Who can AirDrop to this Mac, as System Settings names them.
+public enum AirDropMode: String, Sendable {
+    case off = "Off", contacts = "Contacts Only", everyone = "Everyone"
+}
+
 // Everything the engine needs from macOS, so tests can swap in a fake.
 @MainActor
 public protocol Platform: AnyObject {
@@ -177,6 +182,8 @@ public protocol Platform: AnyObject {
     // Control Center's Now Playing, which also brings the media keys here as
     // `mediaKey`; nil clears it and lets them go.
     func showNowPlaying(_ state: NowPlayingState?)
+    var airDropMode: AirDropMode { get }
+    func setAirDropMode(_ mode: AirDropMode)
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)
     // The `.app` bundles in ~/Applications, and /Applications and

@@ -138,7 +138,7 @@ final class Hud {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil
-                || ["volume", "apps", "meeting", "date", "launcher", "music"].contains(item.item ?? "")
+                || ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop"].contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
@@ -190,6 +190,13 @@ final class Hud {
             return meetingRow(item)
         case "launcher":
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
+        case "airdrop":
+            let icon = "dot.radiowaves.left.and.right"
+            switch engine.platform.airDropMode {
+            case .everyone: return HudRow("AIRDROP", "EVERYONE", .accent, icon: icon)
+            case .contacts: return HudRow("AIRDROP", "CONTACTS", icon: icon)
+            case .off: return HudRow("AIRDROP", "OFF", .muted, icon: icon)
+            }
         case "music":
             let m = engine.music!
             guard let title = m.title else {
@@ -302,6 +309,11 @@ final class Hud {
         }
         if isBuiltIn("launcher", item) { engine.toggleLauncher(under: i) }
         if isBuiltIn("music", item) { engine.music.toggle(under: i) }
+        // Everyone and back to Contacts Only; from Off it goes straight to Everyone.
+        if isBuiltIn("airdrop", item) {
+            engine.platform.setAirDropMode(engine.platform.airDropMode == .everyone ? .contacts : .everyone)
+            refresh()
+        }
         if let popup = item.popup {
             engine.platform.toggleHudPopup(item: i, title: (item.label ?? item.item ?? "").uppercased(), command: popup,
                                            timeout: Self.actionTimeout)

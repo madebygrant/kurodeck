@@ -671,6 +671,23 @@ final class MacPlatform: Platform {
 
     private lazy var nowPlaying = NowPlaying { [weak self] in self?.onEvent?(.mediaKey($0)) }
 
+    // No API for this: the setting sharingd reads, then a restart of sharingd so it
+    // takes effect. Unset is Contacts Only, macOS's default.
+    private static let sharing = "com.apple.sharingd" as CFString
+    private static let discoverable = "DiscoverableMode" as CFString
+
+    var airDropMode: AirDropMode {
+        CFPreferencesAppSynchronize(Self.sharing)
+        let value = CFPreferencesCopyAppValue(Self.discoverable, Self.sharing) as? String
+        return value.flatMap(AirDropMode.init) ?? .contacts
+    }
+
+    func setAirDropMode(_ mode: AirDropMode) {
+        CFPreferencesSetAppValue(Self.discoverable, mode.rawValue as CFString, Self.sharing)
+        CFPreferencesAppSynchronize(Self.sharing)
+        run("/usr/bin/killall", ["sharingd"])
+    }
+
     // By file, from `audioTags`; one album's worth is small.
     private var artwork: [URL: NSImage] = [:]
 

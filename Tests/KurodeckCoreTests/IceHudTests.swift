@@ -503,6 +503,20 @@ struct HudTests {
         #expect(s.platform.pickers.last?.item == nil)
     }
 
+    @Test func airDropSwitchesBetweenEveryoneAndContacts() throws {
+        let (s, engine) = try scene(#"{ "items": ["airdrop"] }"#)
+        #expect(values(s) == ["AIRDROP=CONTACTS"])
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.airDropMode == .everyone)
+        #expect(values(s) == ["AIRDROP=EVERYONE"])
+        #expect(s.platform.hud?.rows.first?.tone == .accent)
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.airDropMode == .contacts)
+        s.platform.airDropMode = .off
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.airDropMode == .everyone)
+    }
+
     @Test func pickerMatchesPutPrefixesFirst() {
         let apps = ["Activity Monitor", "Calendar", "Notes", "Photo Booth", "Photos", "Terminal"]
         #expect(pickerMatches(apps, "") == Array(apps.indices))

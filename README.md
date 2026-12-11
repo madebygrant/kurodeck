@@ -222,9 +222,13 @@ Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
 mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
-`launcher`, `music` (see [Music](#music)).
+`launcher`, `music` (see [Music](#music)), `airdrop`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
-`date` for the rest of today's events and tomorrow's. Click `launcher` for a
+`date` for the rest of today's events and tomorrow's.
+`airdrop` shows who can AirDrop to you; click it to switch between Everyone
+and Contacts Only (from Off, it goes to Everyone). It restarts macOS's
+`sharingd` to apply the change, which briefly interrupts AirDrop and Handoff,
+and it doesn't turn Wi-Fi or Bluetooth on. Click `launcher` for a
 list of the apps in `~/Applications`, and in `/Applications` and
 `/System/Applications` with their `Utilities` folders. Type to filter it (every word must match, names starting
 with what you typed first), then click an app or pick one with the arrows and

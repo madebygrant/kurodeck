@@ -171,7 +171,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     // For `meeting`: minutes before the start that it turns red; 5 unless set.
     public var alertBefore: Double?
 
-    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music"]
+    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop"]
     static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
