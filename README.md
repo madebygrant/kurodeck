@@ -227,7 +227,7 @@ mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
-`bluetooth` shows what's connected (the first name, then `+1` and so on). Click
+`bluetooth` shows how many devices are connected. Click
 it for your paired devices, connected ones first with a `●`, and pick one to
 connect or disconnect it; the bar shows CONNECTING until it's done, and FAILED
 for a few seconds if it couldn't. The first time, macOS asks to let Kurodeck

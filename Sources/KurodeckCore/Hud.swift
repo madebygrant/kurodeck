@@ -228,10 +228,9 @@ final class Hud {
             if bluetoothConnects > 0 { return HudRow("BT", "CONNECTING", .accent, icon: icon) }
             if bluetoothFailed != nil { return HudRow("BT", "FAILED", .alert, icon: icon) }
             guard let devices = engine.platform.bluetoothDevices else { return HudRow("BT", "OFF", .muted, icon: icon) }
-            let on = devices.filter(\.connected).map(\.name).sorted()
-            guard let first = on.first else { return HudRow("BT", "NONE", .muted, icon: icon) }
-            let name = first.count > Self.bluetoothNameLength ? first.prefix(Self.bluetoothNameLength - 1) + "…" : first
-            return HudRow("BT", (on.count > 1 ? "\(name) +\(on.count - 1)" : name).uppercased(), icon: icon)
+            // A count, as names crowd the bar; the click's list has them.
+            let on = devices.filter(\.connected).count
+            return HudRow("BT", "\(on)", on == 0 ? .muted : .plain, icon: icon)
         case "airdrop":
             let icon = "dot.radiowaves.left.and.right"
             switch airDropPending ?? engine.platform.airDropMode {
@@ -354,9 +353,6 @@ final class Hud {
         }
         refresh()
     }
-
-    // Past this a device name is cut, so "Grant's AirPods Pro" doesn't take the bar.
-    static let bluetoothNameLength = 16
 
     // Per scroll step; small, since a trackpad sends many.
     static let volumeStep = 0.02

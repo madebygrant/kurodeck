@@ -549,13 +549,13 @@ struct HudTests {
 
     @Test func bluetoothShowsWhatsConnected() throws {
         let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
-        #expect(values(s) == ["BT=NONE"])
+        #expect(values(s) == ["BT=0"])
         s.platform.bluetoothDevices = [
             BluetoothDevice(name: "Magic Keyboard", address: "a", connected: true),
             BluetoothDevice(name: "Grant's AirPods Pro", address: "b", connected: true),
         ]
         engine.handle(.bluetoothChanged)
-        #expect(values(s) == ["BT=GRANT'S AIRPODS… +1"])
+        #expect(values(s) == ["BT=2"])
         s.platform.bluetoothDevices = nil
         engine.handle(.bluetoothChanged)
         #expect(values(s) == ["BT=OFF"])
@@ -588,12 +588,12 @@ struct HudTests {
         #expect(values(s) == ["BT=FAILED"])
         #expect(s.platform.hud?.rows.first?.tone == .alert)
         s.clock.advance(Hud.bluetoothFailedFor + 1)
-        #expect(values(s) == ["BT=NONE"])
+        #expect(values(s) == ["BT=0"])
         // A disconnect has nothing to wait for.
         s.platform.bluetoothDevices = [BluetoothDevice(name: "AirPods", address: "p", connected: true)]
         engine.handle(.hudClicked(0))
         engine.handle(.picked(0))
-        #expect(values(s) == ["BT=AIRPODS"])
+        #expect(values(s) == ["BT=1"])
     }
 
     @Test func refusedBluetoothSaysSoAndOpensTheSetting() throws {
