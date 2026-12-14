@@ -465,6 +465,35 @@ struct HudTests {
         #expect(s.platform.frame(finder) == CGRect(x: 100, y: 0, width: 600, height: 500))
     }
 
+    @Test func aWindowOpeningUnderTheBarMovesClear() throws {
+        let (s, engine) = try scene("{}")
+        let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)
+        s.platform.hudSpace = [bar]
+        let usable = CGRect(x: 0, y: 28, width: 2000, height: 1172)
+        s.platform.screens = [ScreenInfo(name: "Built-in", frame: CGRect(x: 0, y: 0, width: 2000, height: 1200), usable: usable)]
+        let small = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 0, width: 600, height: 500))
+        let tall = s.platform.addWindow("Finder", frame: CGRect(x: 800, y: 0, width: 600, height: 1200))
+        let other = s.platform.addWindow("Notes", frame: CGRect(x: 100, y: 10, width: 600, height: 500))
+        engine.handle(.windowsChanged(s.platform.process("Finder")))
+        // Room below: it moves down whole. None: it's cut to fit.
+        #expect(s.platform.frame(small) == CGRect(x: 100, y: 28, width: 600, height: 500))
+        #expect(s.platform.frame(tall) == CGRect(x: 800, y: 28, width: 600, height: 1172))
+        // Only the app that opened one; another's left under the bar is its own.
+        #expect(s.platform.frame(other) == CGRect(x: 100, y: 10, width: 600, height: 500))
+        engine.handle(.appActivated(s.platform.process("Notes")))
+        #expect(s.platform.frame(other) == CGRect(x: 100, y: 28, width: 600, height: 500))
+    }
+
+    @Test func aDraggedWindowIsLeftUnderTheBar() throws {
+        let (s, engine) = try scene("{}")
+        s.platform.hudSpace = [CGRect(x: 0, y: 0, width: 2000, height: 28)]
+        let w = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 0, width: 600, height: 500))
+        s.platform.leftMouseDown = true
+        engine.handle(.windowsChanged(s.platform.process("Finder")))
+        s.clock.advance(1)
+        #expect(s.platform.frame(w) == CGRect(x: 100, y: 0, width: 600, height: 500))
+    }
+
     @Test func theBarsSpaceKeepsUndo() throws {
         let (s, engine) = try scene("{}")
         let dev = s.platform.windows(pid: s.platform.process("Helium").pid)[0].ref

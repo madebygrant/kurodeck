@@ -831,6 +831,8 @@ final class MacPlatform: Platform {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: release)
     }
 
+    var hudSpace: [CGRect] { hudReserved }
+
     private func reserveHud(_ rects: [CGRect]) {
         guard rects != hudReserved else { return }
         let old = hudReserved

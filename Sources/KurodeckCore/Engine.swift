@@ -144,15 +144,18 @@ public final class Engine {
         case let .appLaunched(p):
             switcher.appLaunched(p)
             waits.appChanged(p)
+            keepClearOfBars(p.pid)
         case let .appActivated(p):
             switcher.activated(p)
             dive.refresh()
+            keepClearOfBars(p.pid)
         case let .appQuit(pid):
             rules?.appQuit(pid)
             ice?.appQuit(pid)
         case let .windowsChanged(p):
             waits.appChanged(p)
             rules?.windowsChanged(p)
+            keepClearOfBars(p.pid)
         case let .windowResized(ref):
             if let at = placedAt[ref], scheduler.now - at <= Self.clampWindow { clamp(ref) }
         case .screensChanged:
@@ -734,6 +737,39 @@ public final class Engine {
             }
         }
         hud?.refresh()
+    }
+
+    // An app's window that opens under a bar (macOS gives a new window the
+    // top of the screen when the menu bar hides) moves clear of it. Again a
+    // moment later, as apps often place a window after showing it.
+    func keepClearOfBars(_ pid: Int32) {
+        guard !platform.hudSpace.isEmpty else { return }
+        clearOfBars(pid)
+        _ = scheduler.after(0.5) { [weak self] in self?.clearOfBars(pid) }
+    }
+
+    private func clearOfBars(_ pid: Int32) {
+        // A window being dragged is where the hand wants it, for now.
+        guard !platform.leftMouseDown else { return }
+        for bar in platform.hudSpace {
+            guard let usable = platform.screens.first(where: { $0.frame.intersects(bar) })?.usable else { continue }
+            for (ref, f) in platform.onScreenWindows(meeting: bar) where ref.pid == pid && !platform.isFullScreen(ref) {
+                guard let to = Self.clear(f, of: bar, within: usable) else { continue }
+                platform.setFrame(ref, to)
+                ice?.moved(ref, to: to)
+            }
+        }
+    }
+
+    // Moved off the bar if it fits below (or above) it, else cut down to the
+    // rest; nil if that leaves too little.
+    static func clear(_ f: CGRect, of bar: CGRect, within usable: CGRect) -> CGRect? {
+        let top = bar.midY < usable.midY
+        let moved = f.offsetBy(dx: 0, dy: top ? bar.maxY - f.minY : bar.minY - f.maxY)
+        if top ? moved.maxY <= usable.maxY : moved.minY >= usable.minY { return moved }
+        let cut = top ? CGRect(x: f.minX, y: bar.maxY, width: f.width, height: f.maxY - bar.maxY)
+                      : CGRect(x: f.minX, y: f.minY, width: f.width, height: bar.minY - f.minY)
+        return cut.height >= 100 ? cut : nil
     }
 
     public func previewOverlay() { overlay?.preview() }

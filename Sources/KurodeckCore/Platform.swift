@@ -229,6 +229,8 @@ public protocol Platform: AnyObject {
     // screen's usable area, and a change to that posts `hudSpaceChanged`.
     func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect])
     func hideHud()
+    // What the bars take off their screens now, as `hudSpaceChanged` last said.
+    var hudSpace: [CGRect] { get }
     // Whether a top bar moves aside for a menu bar that hides and shows.
     func followMenuBar(_ on: Bool)
     // `sh -c`, off the main thread; `done` gets its output, trimmed, on main,

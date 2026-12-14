@@ -37,7 +37,7 @@ second region.
   still work.
 - A HUD (`hud`): a bar across a screen, showing
   whatever you list, including your own shell commands. Windows keep clear of
-  it. See [HUD](#hud).
+  it, and one that opens under it moves down (or shrinks, without room). See [HUD](#hud).
 - Peek: hold a switcher number to look at that app; letting go returns to where you were.
 - Flip back to the previous app (`previous`) and undo the last move (`undo`, again to redo).
 - An overlay of the regions and their keys while you hold a modifier.

@@ -190,6 +190,7 @@ final class FakePlatform: Platform {
         return out
     }
     var leftMouseDown = false
+    var hudSpace: [CGRect] = []
     func onScreenWindows(meeting rect: CGRect) -> [(ref: WinID, frame: CGRect)] {
         order.filter { !offScreen.contains($0) && !minimized.contains($0) }
             .compactMap { ref in wins[ref].flatMap { $0.isStandard && $0.frame.intersects(rect) ? (ref, $0.frame) : nil } }
