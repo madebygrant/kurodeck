@@ -640,6 +640,8 @@ struct HudTests {
         #expect(s.platform.pickers.last?.title == Engine.confirmTitle(.restart))
         engine.handle(.picked(1))
         #expect(s.platform.powerLogs.last?.title == "KURODECK · RESTART")
+        #expect(s.platform.powerLogs.last?.lines == [BootLine("PAGES", "QUITTING"), BootLine("CANCEL", "CLICK THE MARK"),
+                                                     BootLine("STATUS", "RESTARTING")])
         engine.handle(.hudClicked(HudRows.markItem))
         #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.restart))
         s.platform.holdouts = []
@@ -669,7 +671,7 @@ struct HudTests {
         engine.handle(.picked(1))
         s.clock.advance(Engine.powerOffWait + 1)
         #expect(s.platform.shutDowns == 1)
-        #expect(s.platform.alerts.last == "Not shutting down")
+        #expect(s.platform.alerts.last != "Not shutting down")
         #expect(s.platform.powerLogs.last?.lines == [BootLine("PAGES", "STILL OPEN", ok: false),
                                                      BootLine("STATUS", "NOT SHUTTING DOWN", ok: false)])
         #expect(!engine.powerOffPending && s.platform.sweptOut == 1)
@@ -681,6 +683,8 @@ struct HudTests {
         s.platform.holdouts = ["Pages"]
         engine.quitAll(then: .shutDown)
         #expect(s.platform.alerts.last == "Shutting down once every app has quit" && s.platform.powerLogs.isEmpty)
+        s.clock.advance(Engine.powerOffWait + 1)
+        #expect(s.platform.alerts.last == "Not shutting down" && s.platform.powerLogs.isEmpty)
     }
 
     @Test func theMarkPicksATheme() throws {
@@ -692,6 +696,13 @@ struct HudTests {
         engine.handle(.picked(Palette.presetNames.firstIndex(of: "glacier")!))
         let saved = try Config.decode(Data(s.platform.configText!.utf8))
         #expect(saved.palette == Palette.presets["glacier"])
+
+        // A theme of its own keeps its colours over the new base.
+        s.platform.configText = s.json().replacingOccurrences(of: "{", with: ##"{ "theme": { "base": "kuro", "accent": "#00E5FF" },"##,
+                                                               options: [], range: s.json().range(of: "{"))
+        _ = try engine.setTheme("synth")
+        let mine = try Config.decode(Data(s.platform.configText!.utf8))
+        #expect(mine.palette.accent == RGB(hex: "#00E5FF") && mine.palette.danger == Palette.presets["synth"]!.danger)
     }
 
     @Test func rightClickingVolumePicksTheOutput() throws {

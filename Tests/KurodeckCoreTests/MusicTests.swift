@@ -37,12 +37,14 @@ struct MusicTests {
         try playAlbum(s, engine)
         #expect(s.platform.playing == file("Album/1 One.flac"))
         #expect(row(s)?.value == "1 ONE")
+        // The level bars move only while it plays.
+        #expect(row(s)?.levels == true)
         engine.handle(.audioEnded)
         #expect(s.platform.playing == file("Album/2 Two.mp3"))
         engine.handle(.audioEnded)
         engine.handle(.audioEnded)
         // After the last it stops, back at the first track.
-        #expect(row(s)?.tone == .muted)
+        #expect(row(s)?.tone == .muted && row(s)?.levels == false)
         #expect(row(s)?.value == "1 ONE")
     }
 

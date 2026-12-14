@@ -713,6 +713,7 @@ final class MacPlatform: Platform {
             let message = "\(error[NSAppleScript.errorMessage] ?? error)"
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    HudWindow.unsweep()
                     Toasts.show(Notice("Couldn't \(command)",
                                        "Allow Kurodeck to control System Events in System Settings > Privacy & Security > Automation.",
                                        code: message))

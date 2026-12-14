@@ -525,6 +525,7 @@ public final class Engine {
         guard scheduler.now < deadline else {
             pendingOff = nil
             showPowerLog(off, left: left, gaveUp: true)
+            if hudBoots { return }
             return platform.showAlert(Notice("Not \(off.doing.lowercased())", "Still open: \(left.joined(separator: ", ")). Quit it, then try again."))
         }
         showPowerLog(off, left: left, gaveUp: false)
@@ -540,10 +541,12 @@ public final class Engine {
                      under: HudRows.markItem, preselect: false)
     }
 
-    // Written to the config's `theme`, which the reload then applies.
+    // Written to the config's `theme`, which the reload then applies. A theme
+    // that's an object gets a new `base`, so its own colours stay on top.
     func setTheme(_ name: String) throws -> String {
         guard let text = platform.readConfig() else { throw CommandError("couldn't read the config file") }
-        let out = try ConfigText.set(text, ["theme"], to: ConfigText.quoted(name))
+        let out = try (try? ConfigText.set(text, ["theme", "base"], to: ConfigText.quoted(name)))
+            ?? ConfigText.set(text, ["theme"], to: ConfigText.quoted(name))
         _ = try Config.decode(Data(out.utf8))
         try platform.writeConfig(out)
         return "theme \(name)"

@@ -1004,11 +1004,12 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var rows: [PickerRow] = []
     private var selected = 0
     private let preselect: Bool
+    private let filters: Bool
     private static let rowH: CGFloat = 22, ruleH: CGFloat = 9
     private var rowH: CGFloat { Self.rowH }
     private var ruleH: CGFloat { Self.ruleH }
-    // A short list fits at a glance, so it has no filter to show; typing
-    // still narrows it.
+    // A short list fits at a glance, so it has no filter and ignores typing,
+    // which would narrow it with nothing to show why.
     private static let filterFrom = 9
 
     init(title: String, choices: [String], preselect: Bool, pick: @escaping (Int) -> Void) {
@@ -1016,7 +1017,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         self.preselect = preselect
         self.pick = pick
         let pad = HudPopup.pad, headerH = HudPopup.headerH
-        let filters = choices.filter { !$0.isEmpty }.count >= Self.filterFrom
+        filters = choices.filter { !$0.isEmpty }.count >= Self.filterFrom
         let fieldH: CGFloat = filters ? 28 : 4
         let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
         let widest = choices.map { choice in
@@ -1041,7 +1042,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         field.placeholderAttributedString = NSAttributedString(
             string: "type to filter", attributes: [.font: Theme.mono(12), .foregroundColor: Theme.muted])
         field.delegate = self
-        // Unseen without a filter, but still the one taking the keys.
+        // Unseen without a filter, but still the one taking the arrows and Return.
         field.alphaValue = filters ? 1 : 0
         view.addSubview(field)
         if filters {
@@ -1124,7 +1125,10 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         if rows.indices.contains(selected) { list.scrollToVisible(rows[selected].frame) }
     }
 
-    func controlTextDidChange(_ obj: Notification) { refilter() }
+    func controlTextDidChange(_ obj: Notification) {
+        guard filters else { return field.stringValue = "" }
+        refilter()
+    }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
@@ -1268,11 +1272,14 @@ extension HudWindow {
         logTitle = title
         let ok = lines.allSatisfy(\.ok)
         showLog(lines, under: first, ok: ok, title: title, animate: fresh, autoFold: false)
+        // Below the lists, so the mark's cancel stays on top of it.
+        bootLog?.level = .floating
         if !ok { watchForSkip(ok: false) }
     }
 
-    // Right to left from the rightmost bar, then `done`. If the Mac is still on
-    // a few seconds later the power-off didn't happen, so the bars come back.
+    // Right to left from the rightmost bar, then `done`. They come back on
+    // `unsweep`, when the power-off fails, or if the Mac is somehow still on
+    // a minute later.
     static func sweepOut(_ done: @escaping @MainActor () -> Void) {
         let shown = bars.filter(\.isVisible).sorted { $0.frame.minX < $1.frame.minX }
         guard Motion.allowed, let first = shown.first, let last = shown.last else { return done() }
@@ -1282,12 +1289,17 @@ extension HudWindow {
                                                    for: sweepFor * Double(bar.frame.width / total))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 + sweepFor + 0.1) { MainActor.assumeIsolated { done() } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            MainActor.assumeIsolated {
-                bars.forEach { ($0.contentView as? BarView)?.endSweep() }
-                endBoot()
-            }
-        }
+        sweptGen += 1
+        let gen = sweptGen
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { if sweptGen == gen { unsweep() } } }
+    }
+
+    private static var sweptGen = 0
+
+    static func unsweep() {
+        sweptGen += 1
+        bars.forEach { ($0.contentView as? BarView)?.endSweep() }
+        endBoot()
     }
 
     // A theme change runs every value on the bars through the scramble.
@@ -1321,6 +1333,7 @@ extension HudWindow {
             root.addSubview(value)
         }
         let panel = bootLog ?? clickThroughPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1))
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         bootLog = panel
         panel.contentView = root
         // One with a problem takes the click that closes it.
@@ -1453,6 +1466,7 @@ final class LevelsView: NSView {
     }
 
     @objc private func tick() {
+        guard window?.isVisible == true else { return }
         let level = CGFloat(Self.level?() ?? 0), t = CACurrentMediaTime()
         CATransaction.begin()
         CATransaction.setDisableActions(true)

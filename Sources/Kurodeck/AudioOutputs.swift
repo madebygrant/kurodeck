@@ -43,12 +43,15 @@ enum AudioOutputs {
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
         let now = current
+        // By name, so the list keeps its order as devices come and go.
         return ids.filter(playsSound).compactMap { id in name(id).map { AudioOutput(id: id, name: $0, current: id == now) } }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     static func setDefault(_ id: UInt32) {
         var value = AudioDeviceID(id)
         var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
-        AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &value)
+        let status = AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &value)
+        if status != noErr { log.error("couldn't switch the output to device \(id): \(status)") }
     }
 }

@@ -280,14 +280,15 @@ otherwise near the top of the screen with the pointer.
 Click the Kurodeck mark at the bar's left end for Lock, Sleep, Quit all apps,
 Quit all apps and restart, Quit all apps and shut down, and Theme; the
 restart and shutdown ask again first. Theme lists the presets and writes the
-one you pick to the config's `theme`, and the bar scrambles into the new colours. No row is picked until you use the arrows or click, so a stray
+one you pick to the config's `theme` (or its `base`, if `theme` sets colours of
+its own, which stay), and the bar scrambles into the new colours. No row is picked until you use the arrows or click, so a stray
 Return does nothing. Each app quits as with Cmd-Q, so one with unsaved work
 asks first; Finder and Kurodeck stay. A restart or shutdown waits until every
 app has gone, so none of them reopens at the next login (Finder's windows and
 Kurodeck itself may). On a bar, the boot log comes back listing each app as it
 closes, and the bar sweeps away before the Mac goes off. While it waits, the
-mark offers to cancel it; after 30 seconds it gives up with a note naming
-what's still open. macOS asks once to
+mark offers to cancel it; after 30 seconds it gives up, with the apps still
+open in red on the log (or a note naming them, without a bar). macOS asks once to
 let Kurodeck control System Events, which does the restart or shutdown.
 `meeting` is the event on now or next today, from the accounts in the
 Calendar app (macOS asks for access once): it counts down and turns red
