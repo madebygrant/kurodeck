@@ -277,7 +277,8 @@ seconds (10 by default) and given up on after 5. Output starting with `!` shows
 red, without the `!`, so a command can flag MUTED or OFF; empty output shows
 just the icon. `tone` is `plain` (the default), `bright`, `accent`, `alert` or
 `muted`. On the bar, `icon` (an [SF Symbol](https://developer.apple.com/sf-symbols/)
-name, such as `wifi`) replaces the label; the built-ins have their own. Without
+name, such as `wifi`, or one Kurodeck draws: `kurodeck.bluetooth`,
+`kurodeck.airdrop` or `kurodeck.slack`) replaces the label; the built-ins have their own. Without
 `items` it shows profile, app and ice, with date and time on the right.
 
 Bar items can act. `click` runs a command on a click, `scroll` runs one per

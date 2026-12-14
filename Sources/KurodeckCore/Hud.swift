@@ -2,6 +2,12 @@ import CoreGraphics
 import Foundation
 
 public struct HudRow: Sendable, Equatable {
+    // SF Symbols has none of these, so the bar draws them itself; a config's
+    // `icon` can name them too.
+    public static let bluetoothIcon = "kurodeck.bluetooth"
+    public static let airDropIcon = "kurodeck.airdrop"
+    public static let slackIcon = "kurodeck.slack"
+
     public enum Tone: String, Sendable, CaseIterable {
         case plain, bright, accent, alert, muted
     }
@@ -234,7 +240,7 @@ final class Hud {
         case "launcher":
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
         case "bluetooth":
-            let icon = "headphones"
+            let icon = HudRow.bluetoothIcon
             if engine.platform.bluetoothDenied { return HudRow("BT", "NO ACCESS", .alert, icon: icon) }
             if bluetoothConnects > 0 { return HudRow("BT", "CONNECTING", .accent, icon: icon) }
             if bluetoothFailed != nil { return HudRow("BT", "FAILED", .alert, icon: icon) }
@@ -243,7 +249,7 @@ final class Hud {
             let on = devices.filter(\.connected).count
             return HudRow("BT", "\(on)", on == 0 ? .muted : .plain, icon: icon)
         case "airdrop":
-            let icon = "dot.radiowaves.left.and.right"
+            let icon = HudRow.airDropIcon
             switch airDropPending ?? engine.platform.airDropMode {
             case .everyone: return HudRow("AIRDROP", "EVERYONE", .accent, icon: icon)
             case .contacts: return HudRow("AIRDROP", "CONTACTS", icon: icon)

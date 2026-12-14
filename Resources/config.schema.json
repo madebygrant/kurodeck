@@ -816,7 +816,7 @@
             },
             "icon": {
               "type": "string",
-              "description": "An SF Symbol shown in place of the label."
+              "description": "An SF Symbol shown in place of the label, or one Kurodeck draws: kurodeck.bluetooth, kurodeck.airdrop, kurodeck.slack."
             },
             "click": {
               "type": "string",

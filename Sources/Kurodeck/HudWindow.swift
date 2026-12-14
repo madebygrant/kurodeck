@@ -237,6 +237,12 @@ enum HudWindow {
             root.addSubview(f)
         }
         func symbol(_ name: String?, _ color: NSColor) -> NSImageView? {
+            if let drawn = name.flatMap(StatusIcon.drawn) {
+                let v = NSImageView(image: drawn)
+                v.contentTintColor = color
+                v.setFrameSize(drawn.size)
+                return v
+            }
             guard let name, let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 11, weight: .medium)) else { return nil }
             let v = NSImageView(image: image)
