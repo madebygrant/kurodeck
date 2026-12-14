@@ -834,6 +834,10 @@
               "type": "number",
               "description": "meeting: minutes before the start it turns red; 5 unless set.",
               "minimum": 0
+            },
+            "meter": {
+              "type": "boolean",
+              "description": "Show a percentage (18% or 18) as a segmented meter; anything else stays text."
             }
           },
           "additionalProperties": false,

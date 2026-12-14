@@ -317,10 +317,32 @@ enum HudWindow {
                         x += tabW + gap
                     }
                 })
+            case let .meter(level):
+                let segs = 10, segW: CGFloat = 3, segGap: CGFloat = 2, segH: CGFloat = 10
+                let meterW = CGFloat(segs) * segW + CGFloat(segs - 1) * segGap
+                let on = Int((level * Double(segs)).rounded())
+                let lit = row.tone == .alert ? Theme.danger : Theme.accent
+                let v = field(row.value, Theme.mono(11), row.tone == .alert ? tint : Theme.muted)
+                let icon = symbol(row.icon, row.tone == .alert ? tint : Theme.muted)
+                let l = icon == nil && !row.label.isEmpty ? field(row.label.uppercased(), Theme.mono(10, .medium), Theme.muted, kern: 0.5) : nil
+                let lead = (icon?.frame.width ?? l?.frame.width ?? -6) + 6
+                return (lead + meterW + 6 + v.frame.width, { x in
+                    if let icon { putIcon(icon, x) }
+                    if let l { put(l, x) }
+                    let y = ((h - segH) / 2).rounded()
+                    for i in 0..<segs {
+                        let r = NSRect(x: x + lead + CGFloat(i) * (segW + segGap), y: y, width: segW, height: segH)
+                        let seg = fill(root, r, i < on ? lit : NSColor(white: 1, alpha: 0.1))
+                        // The top lit segment glows, as the needle would.
+                        if i == on - 1 { glow(seg) }
+                    }
+                    put(v, x + lead + meterW + 6)
+                })
             case .text:
                 let valueColor = row.tone == .plain ? Theme.soft : tint
                 let weight: NSFont.Weight = row.tone == .plain || row.tone == .muted ? .regular : .semibold
                 let v = field(row.value, Theme.mono(12, weight), valueColor)
+                if row.flicker, let key = row.actionItem { root.changed(v, key: key, to: row.value) }
                 // An alert tints its icon too, so a red MUTED reads from across the room.
                 let iconColor = row.tone == .alert ? tint : Theme.muted
                 if let icon = symbol(row.icon, iconColor) {
@@ -471,6 +493,17 @@ final class BarView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // Each flickering item's last value, kept across redraws to see a change.
+    private var lastValues: [Int: String] = [:]
+
+    // Scrambles `field` in when `key`'s value differs from the last drawn; not
+    // on the first, so a launch doesn't scramble everything.
+    func changed(_ field: NSTextField, key: Int, to value: String) {
+        defer { lastValues[key] = value }
+        guard let last = lastValues[key], last != value, Motion.allowed else { return }
+        Scramble.run(field)
+    }
 
     // Clears the last drawing; the wash and the scroll leftover stay.
     func reset() {
@@ -637,10 +670,37 @@ enum HudPopup {
     static func close() {
         open = nil
         openTitle = nil
-        panel?.orderOut(nil)
-        keyPanel?.orderOut(nil)
+        for p in [panel, keyPanel as NSPanel?].compactMap({ $0 }) where p.isVisible { collapse(p) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+
+    // Folds to a line, then goes; a popup opened meanwhile keeps its panel.
+    private static var collapsing: Set<ObjectIdentifier> = []
+    private static func collapse(_ p: NSPanel) {
+        guard Motion.allowed, let layer = p.contentView?.layer else { return p.orderOut(nil) }
+        let id = ObjectIdentifier(p)
+        collapsing.insert(id)
+        let fold = CABasicAnimation(keyPath: "transform")
+        fold.fromValue = CATransform3DIdentity
+        let mid = layer.bounds.height / 2
+        // About the middle: a layer-backed view's anchor is its corner.
+        fold.toValue = CATransform3DConcat(CATransform3DConcat(CATransform3DMakeTranslation(0, -mid, 0), CATransform3DMakeScale(1, 0.02, 1)),
+                                           CATransform3DMakeTranslation(0, mid, 0))
+        fold.duration = 0.09
+        fold.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        fold.fillMode = .forwards
+        fold.isRemovedOnCompletion = false
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated {
+                guard collapsing.remove(id) != nil else { return }
+                p.orderOut(nil)
+                layer.removeAnimation(forKey: "fold")
+            }
+        }
+        layer.add(fold, forKey: "fold")
+        CATransaction.commit()
     }
 
     private static func show(title: String, lines: [String], anchor: CGRect) {
@@ -660,6 +720,8 @@ enum HudPopup {
             keyPanel?.orderOut(nil)
         }
         let size = view.frame.size
+        // Opening, not refreshing what's up, nor taking over one mid-fold.
+        let opening = !panel.isVisible || collapsing.remove(ObjectIdentifier(panel)) != nil
         panel.contentView = view
         let ph = NSScreen.screens.first?.frame.height ?? 0
         let x: CGFloat, y: CGFloat
@@ -677,6 +739,42 @@ enum HudPopup {
         }
         panel.setFrame(cocoa(CGRect(x: x, y: y, width: size.width, height: size.height)), display: true)
         if key { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
+        if opening, Motion.allowed { drawIn(view) }
+    }
+
+    // The frame traces itself, then the rows appear top down.
+    private static func drawIn(_ view: NSView) {
+        let now = CACurrentMediaTime()
+        if let frame = view.layer?.sublayers?.first(where: { $0 is CAShapeLayer }) as? CAShapeLayer {
+            let trace = CABasicAnimation(keyPath: "strokeEnd")
+            trace.fromValue = 0
+            trace.toValue = 1
+            trace.duration = 0.14
+            frame.add(trace, forKey: "trace")
+            let fill = CABasicAnimation(keyPath: "fillColor")
+            fill.fromValue = NSColor.clear.cgColor
+            fill.toValue = frame.fillColor
+            fill.duration = 0.1
+            fill.beginTime = now + 0.08
+            fill.fillMode = .backwards
+            frame.add(fill, forKey: "fill")
+        }
+        // A list's rows are inside its scroll view; each is a step of its own.
+        var parts: [NSView] = []
+        for v in view.subviews {
+            if let scroll = v as? NSScrollView, let doc = scroll.documentView { parts += doc.subviews.prefix(maxLines) } else { parts.append(v) }
+        }
+        let top = parts.sorted { $0.convert($0.bounds, to: view).maxY > $1.convert($1.bounds, to: view).maxY }
+        for (i, v) in top.enumerated() {
+            v.wantsLayer = true
+            let show = CABasicAnimation(keyPath: "opacity")
+            show.fromValue = 0
+            show.toValue = 1
+            show.duration = 0.08
+            show.beginTime = now + 0.1 + min(Double(i) * 0.02, 0.3)
+            show.fillMode = .backwards
+            v.layer?.add(show, forKey: "show")
+        }
     }
 
     static let maxLines = 24
@@ -916,3 +1014,47 @@ private final class PickerRow: NSView {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { pick() }
     }
 }
+
+// Reduce Motion in Accessibility turns the HUD's animations off.
+@MainActor
+enum Motion {
+    static var allowed: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+}
+
+// A value decoding into place: random glyphs settling left to right. The
+// font's mono, so the width holds while it runs.
+@MainActor
+private final class Scramble: NSObject {
+    private static let glyphs = Array("ABCDEFGHJKLMNPRSTUVWXYZ0123456789#%&*+/<>=")
+    private static let steps = 8
+    private weak var field: NSTextField?
+    private let final: NSAttributedString
+    private var step = 0
+
+    private init(_ field: NSTextField) {
+        self.field = field
+        final = field.attributedStringValue
+    }
+
+    static func run(_ field: NSTextField) {
+        let s = Scramble(field)
+        // The timer holds it until it's done.
+        Timer.scheduledTimer(timeInterval: 0.02, target: s, selector: #selector(tick(_:)), userInfo: nil, repeats: true)
+        s.tick(nil)
+    }
+
+    @objc private func tick(_ timer: Timer?) {
+        step += 1
+        guard let field, step < Self.steps else {
+            field?.attributedStringValue = final
+            timer?.invalidate()
+            return
+        }
+        let chars = Array(final.string)
+        let settled = chars.count * step / Self.steps
+        let text = String(chars.enumerated().map { i, c in i < settled || c == " " ? c : Self.glyphs.randomElement()! })
+        let attrs = final.length > 0 ? final.attributes(at: 0, effectiveRange: nil) : [:]
+        field.attributedStringValue = NSAttributedString(string: text, attributes: attrs)
+    }
+}
+

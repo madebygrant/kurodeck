@@ -549,6 +549,23 @@ struct HudTests {
         #expect(s.platform.pickers.last?.item == nil)
     }
 
+    @Test func aMeterItemShowsItsPercentageAsALevel() throws {
+        let (s, _) = try scene(#"{ "items": [{ "text": "18%", "label": "CPU", "meter": true }, { "text": "n/a", "meter": true }, { "text": "40%" }] }"#)
+        let rows = try #require(s.platform.hud?.left)
+        #expect(rows[0].style == .meter(0.18))
+        #expect(rows[0].value == "18%")
+        // Not a number: text, as without `meter`.
+        #expect(rows[1].style == .text)
+        #expect(rows[2].style == .text)
+        #expect(Hud.meterLevel("!95%") == nil)
+        #expect(Hud.meterLevel("250") == 1)
+    }
+
+    @Test func onlyTheTrackAirDropAndMeetingFlicker() throws {
+        let (s, _) = try scene(#"{ "items": ["airdrop", "time", { "item": "music" }] }"#)
+        #expect(s.platform.hud?.left.map(\.flicker) == [true, false, true])
+    }
+
     @Test func bluetoothShowsWhatsConnected() throws {
         let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
         #expect(values(s) == ["BT=0"])

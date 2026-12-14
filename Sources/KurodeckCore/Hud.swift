@@ -14,6 +14,8 @@ public struct HudRow: Sendable, Equatable {
         case chip
         // Numbered names, `current` marked: the switcher's apps.
         case tabs([String], current: Int)
+        // A 0...1 level as segments, the value after it: an item with `meter`.
+        case meter(Double)
     }
     public let label: String
     public let value: String
@@ -24,14 +26,17 @@ public struct HudRow: Sendable, Equatable {
     // The index of the `hud` item it came from, for clicks and scrolls to name;
     // nil if it has no click, scroll or popup.
     public let actionItem: Int?
+    // The bar scrambles the value through other glyphs as it changes.
+    public let flicker: Bool
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
-                actionItem: Int? = nil) {
+                actionItem: Int? = nil, flicker: Bool = false) {
         self.label = label
         self.value = value
         self.tone = tone
         self.icon = icon
         self.style = style
         self.actionItem = actionItem
+        self.flicker = flicker
     }
 }
 
@@ -172,8 +177,10 @@ final class Hud {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
-            let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
-                             actionItem: acts ? i : nil)
+            var style = row.style
+            if item.meter == true, case .text = style, let level = Self.meterLevel(row.value) { style = .meter(level) }
+            let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: style,
+                             actionItem: acts ? i : nil, flicker: Self.flickers.contains(item.item ?? ""))
             if i < leftCount { rows.left.append(out) } else if i < leftCount + middleCount { rows.middle.append(out) } else { rows.right.append(out) }
         }
         return rows
@@ -407,6 +414,16 @@ final class Hud {
     }
 
     // One of these with its own `click` or `popup` does that instead.
+    // Values that change seldom enough for a scramble to read as news, not noise.
+    static let flickers: Set<String> = ["music", "airdrop", "meeting"]
+
+    // "18%" or "18" as 0.18; nil for anything else, which then shows as text.
+    static func meterLevel(_ value: String) -> Double? {
+        let n = value.trimmingCharacters(in: .whitespaces)
+        guard let level = Double(n.hasSuffix("%") ? String(n.dropLast()) : n) else { return nil }
+        return min(max(level, 0), 100) / 100
+    }
+
     // Built-ins the bar sends clicks or scrolls for; `clicked` handles only these.
     static let clickable: Set<String> = ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth"]
 

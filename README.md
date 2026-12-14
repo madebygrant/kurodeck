@@ -230,6 +230,12 @@ mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
+Give an item `"meter": true` and a percentage it shows (`18%` or `18`) draws as a
+ten-segment meter with the number after it; anything else stays text. The
+track, AirDrop and the next meeting scramble through other glyphs for a moment
+as they change, and dropdowns and lists trace their frame and fill in top down
+as they open, folding to a line as they close. Reduce Motion in Accessibility
+turns those animations off.
 `bluetooth` shows how many devices are connected. Click
 it for your paired devices, connected ones first with a `●`, and pick one to
 connect or disconnect it; the bar shows CONNECTING until it's done, and FAILED
