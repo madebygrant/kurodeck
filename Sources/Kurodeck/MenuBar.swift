@@ -1,4 +1,5 @@
 import AppKit
+import KurodeckCore
 
 // With the menu bar set to hide, a top bar sits flush with its screen's top,
 // and the menu bar slides in over it when the pointer touches the edge. This
@@ -13,17 +14,36 @@ enum MenuBar {
     private static var monitors: [Any] = []
     private static var timer: Timer?
     private static var ids: [CGWindowID] = []
+    private static var lastSearch = Date.distantPast
+    private static var warned = false
+    // When a menu bar last showed, or the watch began; the watch ends `giveUp`
+    // seconds after, so a pointer resting at the top with no menu bar coming costs nothing.
+    private static var lastShown = Date.distantPast
     // How near the top the pointer is before the menu bar is worth watching.
     private static let band: CGFloat = 4
+    // macOS takes up to about a second to start sliding the menu bar in.
+    private static let giveUp = 2.0
 
-    // From `showBars`, after it frames each bar; keeps a bar that's down, down.
-    static func layout(_ bars: [NSWindow], top: Bool) {
-        flush = !follows || !top ? [] : bars.compactMap { bar in
-            guard bar.isVisible, let screen = bar.screen?.frame, bar.frame.maxY >= screen.maxY - 0.5 else { return nil }
-            return (bar, bar.frame)
+    // Where `showBars` puts a bar laid out at `frame`: already down if it is,
+    // so a redraw never puts it back under the menu bar for a frame.
+    static func placed(_ bar: NSWindow, _ frame: NSRect) -> NSRect {
+        frame.offsetBy(dx: 0, dy: -(drops[ObjectIdentifier(bar)] ?? 0))
+    }
+
+    // From `showBars`, with each bar and the frame it was laid out at.
+    static func layout(_ bars: [(NSWindow, NSRect)], top: Bool) {
+        let next: [(bar: NSWindow, frame: NSRect)] = !follows || !top ? [] : bars.compactMap { bar, frame in
+            guard bar.isVisible, let screen = bar.screen?.frame, frame.maxY >= screen.maxY - 0.5 else { return nil }
+            return (bar, frame)
         }
-        guard !flush.isEmpty else { return stop() }
-        apply()
+        // Stopped with the old list, so a bar that's down comes back up.
+        guard !next.isEmpty else {
+            flush = flush.map { old in (old.bar, bars.first { $0.0 === old.bar }?.1 ?? old.frame) }
+            return stop()
+        }
+        flush = next
+        let kept = Set(flush.map { ObjectIdentifier($0.bar) })
+        drops = drops.filter { kept.contains($0.key) }
         guard monitors.isEmpty else { return }
         // Over Kurodeck's own bar the moves come to it, not to other apps.
         if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { _ in
@@ -40,7 +60,7 @@ enum MenuBar {
         monitors = []
         timer?.invalidate()
         timer = nil
-        flush.forEach { $0.bar.setFrame($0.frame, display: false) }
+        for (bar, frame) in flush where (drops[ObjectIdentifier(bar)] ?? 0) != 0 { move(bar, frame, by: 0) }
         flush = []
         drops = [:]
     }
@@ -54,6 +74,7 @@ enum MenuBar {
     // window list isn't read all day.
     private static func pointerMoved() {
         guard timer == nil, nearTop else { return }
+        lastShown = Date()
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in MainActor.assumeIsolated { tick() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -64,27 +85,25 @@ enum MenuBar {
         let bounds = menuBars()
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         for (bar, frame) in flush {
-            let top = primaryHeight - frame.maxY
-            // The menu bar on this bar's screen: the one across its top.
-            let shown = bounds.first { $0.minX < frame.maxX && $0.maxX > frame.minX && abs($0.minY - top) <= $0.height + 1 }
-            drops[ObjectIdentifier(bar)] = shown.map { min(max($0.maxY - top, 0), $0.height) } ?? 0
+            let drop = MenuBarFollow.drop(menuBars: bounds, screenTop: primaryHeight - frame.maxY, minX: frame.minX, maxX: frame.maxX)
+            if drop != (drops[ObjectIdentifier(bar)] ?? 0) { move(bar, frame, by: drop) }
         }
-        apply()
-        if drops.values.allSatisfy({ $0 == 0 }) && !nearTop {
+        if drops.values.contains(where: { $0 > 0 }) { lastShown = Date() }
+        if Date().timeIntervalSince(lastShown) > Self.giveUp || (!nearTop && drops.values.allSatisfy { $0 == 0 }) {
             timer?.invalidate()
             timer = nil
         }
     }
 
-    private static func apply() {
-        for (bar, frame) in flush {
-            let y = frame.minY - (drops[ObjectIdentifier(bar)] ?? 0)
-            if bar.frame.minY != y { bar.setFrameOrigin(NSPoint(x: frame.minX, y: y)) }
-        }
+    private static func move(_ bar: NSWindow, _ frame: NSRect, by drop: CGFloat) {
+        let was = drops[ObjectIdentifier(bar)] ?? 0
+        drops[ObjectIdentifier(bar)] = drop
+        bar.setFrameOrigin(NSPoint(x: frame.minX, y: frame.minY - drop))
+        HudPopup.barMoved(bar, by: was - drop)
     }
 
-    // The window server's "Menubar" windows, found once by name and then read
-    // by id, which is cheap enough for every frame.
+    // The window server's "Menubar" windows, found by name at most once a
+    // second and then read by id, which is cheap enough for every frame.
     private static func menuBars() -> [CGRect] {
         func read() -> [CGRect] {
             ids.compactMap { id in
@@ -93,10 +112,15 @@ enum MenuBar {
             }
         }
         let found = read()
-        if found.count == ids.count, !found.isEmpty { return found }
+        if (found.count == ids.count && !found.isEmpty) || Date().timeIntervalSince(lastSearch) < 1 { return found }
+        lastSearch = Date()
         let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
         ids = all.filter { ($0[kCGWindowName as String] as? String) == "Menubar" && ($0[kCGWindowOwnerName as String] as? String) == "Window Server" }
             .compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
+        if ids.isEmpty && !warned {
+            warned = true
+            log.notice("no Menubar window found; the HUD won't follow the menu bar")
+        }
         return read()
     }
 }

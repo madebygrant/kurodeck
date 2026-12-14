@@ -116,7 +116,7 @@ enum HudWindow {
             // One view kept across redraws, so a scroll gesture's leftover and the
             // hover survive the clock's tick.
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
-            bar.setFrame(cocoa(rect), display: false)
+            bar.setFrame(MenuBar.placed(bar, cocoa(rect)), display: false)
             _ = barContent(left: content.left, right: content.right, size: rect.size, top: top,
                            mark: content.mark, into: view)
             if bar.contentView !== view { bar.contentView = view }
@@ -136,7 +136,7 @@ enum HudWindow {
             if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
             moveMonitor = nil
         }
-        MenuBar.layout(Array(bars.prefix(rects.count)), top: top)
+        MenuBar.layout(zip(bars, rects).map { ($0, cocoa($1)) }, top: top)
     }
 
     private static var moveMonitor: Any?
@@ -650,6 +650,14 @@ final class BarView: NSView {
 // to close it.
 @MainActor
 enum HudPopup {
+    // The bar it hangs from moved, as for the menu bar; it goes along.
+    static func barMoved(_ bar: NSWindow, by dy: CGFloat) {
+        guard openOn === bar, dy != 0 else { return }
+        for p in [panel, keyPanel as NSPanel?].compactMap({ $0 }) where p.isVisible {
+            p.setFrameOrigin(NSPoint(x: p.frame.minX, y: p.frame.minY + dy))
+        }
+    }
+
     private static var panel: NSPanel?
     // A picker's panel, which takes typing for its filter.
     private static var keyPanel: KeyPanel?

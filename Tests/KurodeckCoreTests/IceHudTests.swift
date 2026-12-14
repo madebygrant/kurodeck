@@ -774,6 +774,18 @@ struct HudTests {
         #expect(throws: ConfigError.self) { try self.scene(#"{ "position": "bottom", "followMenuBar": false }"#) }
     }
 
+    @Test func theBarDropsByWhatOfTheMenuBarShows() {
+        let top = CGFloat(0), (minX, maxX) = (CGFloat(0), CGFloat(1440))
+        func drop(_ bars: [CGRect]) -> CGFloat { MenuBarFollow.drop(menuBars: bars, screenTop: top, minX: minX, maxX: maxX) }
+        #expect(drop([CGRect(x: 0, y: -30, width: 1440, height: 30)]) == 0)
+        #expect(drop([CGRect(x: 0, y: -8, width: 1440, height: 30)]) == 22)
+        #expect(drop([CGRect(x: 0, y: 0, width: 1440, height: 30)]) == 30)
+        // Another screen's menu bar, beside or far above, isn't this one's.
+        #expect(drop([CGRect(x: -3008, y: -792, width: 3008, height: 30)]) == 0)
+        #expect(drop([CGRect(x: 0, y: -900, width: 1440, height: 30)]) == 0)
+        #expect(drop([]) == 0)
+    }
+
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {
         let (_, corner) = try scene(#"{ "position": "topLeft" }"#)
         #expect(!corner.hudBoots)
