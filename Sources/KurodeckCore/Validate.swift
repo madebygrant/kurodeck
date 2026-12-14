@@ -96,10 +96,10 @@ extension Config {
         if hud.reserve != nil, case .corner = hud.placement {
             throw ConfigError("hud.reserve only applies to a bar (position top or bottom)")
         }
-        if hud.screen == HudBlock.allScreens {
-            if case .corner = hud.placement { throw ConfigError("hud.screen 'all' only applies to a bar (position top or bottom)") }
-            if screens[HudBlock.allScreens] != nil {
-                throw ConfigError("hud.screen 'all' means every screen; rename the screens entry 'all' to use it as a screen")
+        if let ref = hud.screen, [HudBlock.allScreens, HudBlock.spanScreens].contains(ref) {
+            if case .corner = hud.placement { throw ConfigError("hud.screen '\(ref)' only applies to a bar (position top or bottom)") }
+            if screens[ref] != nil {
+                throw ConfigError("hud.screen '\(ref)' means every screen; rename the screens entry '\(ref)' to use it as a screen")
             }
         } else if let ref = hud.screen, screens[ref] == nil {
             throw ConfigError("hud.screen names unknown screen '\(ref)'")

@@ -126,7 +126,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     // top or bottom (the default) for a bar across the screen, or a corner
     // (topLeft, topRight, bottomLeft, bottomRight) for a panel.
     public var position: String?
-    // A `screens` ref, or "all" for a bar on every screen; unset is the first screen.
+    // A `screens` ref, "all" for a bar on every screen, or "span" for one bar's
+    // ends on the outer screens; unset is the first screen.
     public var screen: String?
     // A bar's left and right ends; a panel lists `right` after `items`.
     public var items: [HudItem]?
@@ -138,13 +139,14 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
 
     public static let positions = ["top", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight"]
     public static let allScreens = "all"
+    public static let spanScreens = "span"
     public static let defaultItems: [HudItem] = ["profile", "app", "ice"].map { HudItem(item: $0) }
     public static let defaultRight: [HudItem] = ["date", "time"].map { HudItem(item: $0) }
 
     public var placement: HudPlacement {
         let p = position ?? "bottom"
         if let corner = HudCorner(rawValue: p) { return .corner(corner) }
-        return .bar(top: p == "top", reserve: reserve != false)
+        return .bar(top: p == "top", reserve: reserve != false, split: screen == Self.spanScreens)
     }
 }
 

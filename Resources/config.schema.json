@@ -708,7 +708,7 @@
         },
         "screen": {
           "type": "string",
-          "description": "A `screens` name, or \"all\" for a bar on every screen; unset is the first screen."
+          "description": "A `screens` name, \"all\" for a bar on every screen, or \"span\" for bars on every screen with the left items on the leftmost and the right items on the rightmost; unset is the first screen."
         },
         "items": {
           "type": "array",

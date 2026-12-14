@@ -377,6 +377,15 @@ struct HudTests {
         #expect(s.platform.hud?.screens == [full, side])
     }
 
+    @Test func spanSplitsTheBarAcrossScreensLeftToRight() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "screen": "span" }"#)
+        let left = CGRect(x: -3008, y: 0, width: 3008, height: 1692)
+        s.platform.screens.append(ScreenInfo(name: "LF32TU87", frame: left, usable: left))
+        engine.handle(.screensChanged)
+        #expect(s.platform.hud?.screens == [left, full])
+        #expect(s.platform.hud?.placement == .bar(top: true, reserve: true, split: true))
+    }
+
     @Test func aBarThatStaysPutMovesNothing() throws {
         let (s, engine) = try scene("{}")
         let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)
@@ -462,6 +471,7 @@ struct HudTests {
             (#"{ "screen": "tv" }"#, "hud.screen names unknown screen 'tv'"),
             (#"{ "position": "topLeft", "reserve": true }"#, "hud.reserve only applies to a bar (position top or bottom)"),
             (#"{ "position": "topLeft", "screen": "all" }"#, "hud.screen 'all' only applies to a bar (position top or bottom)"),
+            (#"{ "position": "topLeft", "screen": "span" }"#, "hud.screen 'span' only applies to a bar (position top or bottom)"),
         ]
         for (hud, message) in cases {
             var s = Scene()

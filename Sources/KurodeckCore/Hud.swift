@@ -50,7 +50,9 @@ public enum HudCorner: String, Sendable {
 }
 
 public enum HudPlacement: Sendable, Equatable {
-    case bar(top: Bool, reserve: Bool)
+    // `split`: `screens` run left to right, the first bar taking the left items
+    // and the last the right ones.
+    case bar(top: Bool, reserve: Bool, split: Bool = false)
     case corner(HudCorner)
 }
 
@@ -128,6 +130,7 @@ final class Hud {
     private var screens: [CGRect] {
         let list = engine.platform.screens
         if block.screen == HudBlock.allScreens { return list.map(\.frame) }
+        if block.screen == HudBlock.spanScreens { return list.map(\.frame).sorted { $0.minX < $1.minX } }
         let spec = block.screen.flatMap { engine.config.screens[$0] }
         return [(spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero]
     }

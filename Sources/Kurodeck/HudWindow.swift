@@ -96,7 +96,8 @@ enum HudWindow {
 
     // With `passThrough` (a bar windows can go under), only the items take the
     // mouse; anywhere else a click reaches the window beneath.
-    static func showBars(left: [HudRow], right: [HudRow], in rects: [CGRect], top: Bool, passThrough: Bool) {
+    // With `split`, the first bar has the mark and left items, the last the right ones.
+    static func showBars(left: [HudRow], right: [HudRow], in rects: [CGRect], top: Bool, passThrough: Bool, split: Bool = false) {
         panel?.orderOut(nil)
         while bars.count < rects.count {
             let p = clickThroughPanel(level: .floating)
@@ -109,12 +110,14 @@ enum HudWindow {
         }
         bars.dropFirst(rects.count).forEach { $0.orderOut(nil) }
         barTop = top
-        for (bar, rect) in zip(bars, rects) {
+        for (i, (bar, rect)) in zip(bars, rects).enumerated() {
+            let first = !split || i == 0, last = !split || i == rects.count - 1
             // One view kept across redraws, so a scroll gesture's leftover and the
             // hover survive the clock's tick.
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
             bar.setFrame(cocoa(rect), display: false)
-            _ = barContent(left: left, right: right, size: rect.size, top: top, into: view)
+            _ = barContent(left: first ? left : [], right: last ? right : [], size: rect.size, top: top,
+                           mark: first, into: view)
             if bar.contentView !== view { bar.contentView = view }
             bar.orderFrontRegardless()
             view.passThrough = passThrough
@@ -165,10 +168,13 @@ enum HudWindow {
     // Where an item sits on `bar` (or the first bar shown), in screen (top-left)
     // coordinates, for its popup.
     static func frame(ofItem item: Int, on bar: NSWindow?) -> CGRect? {
-        let shown = bars.filter(\.isVisible)
-        guard let bar = shown.first(where: { $0 === bar }) ?? shown.first, let view = bar.contentView as? BarView,
-              let local = view.regions.first(where: { $0.item == item && $0.tab == nil })?.rect
-        else { return nil }
+        // A split bar has each item on one screen only.
+        let shown = bars.filter { $0.isVisible && $0 === bar } + bars.filter { $0.isVisible && $0 !== bar }
+        guard let (bar, view, local) = shown.lazy.compactMap({ b -> (NSWindow, BarView, NSRect)? in
+            guard let v = b.contentView as? BarView,
+                  let r = v.regions.first(where: { $0.item == item && $0.tab == nil })?.rect else { return nil }
+            return (b, v, r)
+        }).first else { return nil }
         let screen = bar.convertToScreen(view.convert(local, to: nil))
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return CGRect(x: screen.minX, y: primaryHeight - screen.maxY, width: screen.width, height: screen.height)
@@ -194,7 +200,8 @@ enum HudWindow {
 
     // The wordmark, then the left items; the right items pack in from the far
     // end. Spacing does the grouping, with one rule after the wordmark.
-    static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, into view: BarView? = nil) -> BarView {
+    static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark showMark: Bool = true,
+                           into view: BarView? = nil) -> BarView {
         let root = view ?? BarView(frame: NSRect(origin: .zero, size: size))
         root.reset()
         root.layer?.backgroundColor = Theme.panel.cgColor
@@ -324,17 +331,20 @@ enum HudWindow {
         }
 
         let pad: CGFloat = 14, gapLeft: CGFloat = 18, gapRight: CGFloat = 20
-        let mark = NSImageView(image: StatusIcon.mark(Theme.accent))
-        mark.setFrameSize(NSSize(width: 16, height: 16))
-        mark.imageScaling = .scaleProportionallyUpOrDown
-        mark.wantsLayer = true
-        glow(mark)
-        mark.layer?.shadowRadius = 3
-        mark.layer?.shadowOpacity = 0.6
-        putIcon(mark, pad)
-        var x = pad + mark.frame.width + 14
-        fill(root, NSRect(x: x, y: ((h - 12) / 2).rounded(), width: 1, height: 12), NSColor(white: 1, alpha: 0.1))
-        x += 1 + 14
+        var x = pad
+        if showMark {
+            let mark = NSImageView(image: StatusIcon.mark(Theme.accent))
+            mark.setFrameSize(NSSize(width: 16, height: 16))
+            mark.imageScaling = .scaleProportionallyUpOrDown
+            mark.wantsLayer = true
+            glow(mark)
+            mark.layer?.shadowRadius = 3
+            mark.layer?.shadowOpacity = 0.6
+            putIcon(mark, pad)
+            x += mark.frame.width + 14
+            fill(root, NSRect(x: x, y: ((h - 12) / 2).rounded(), width: 1, height: 12), NSColor(white: 1, alpha: 0.1))
+            x += 1 + 14
+        }
         // A little wider than the item, so it's an easy target.
         func region(_ row: HudRow, _ x: CGFloat, _ width: CGFloat) {
             guard let item = row.actionItem else { return }
