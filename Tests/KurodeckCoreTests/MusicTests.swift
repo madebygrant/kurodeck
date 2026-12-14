@@ -15,7 +15,7 @@ struct MusicTests {
         return (s, try s.start())
     }
 
-    private func row(_ s: Scene) -> HudRow? { s.platform.hud?.rows.first }
+    private func row(_ s: Scene) -> HudRow? { s.platform.hud?.left.first }
 
     private func playAlbum(_ s: Scene, _ engine: Engine) throws {
         _ = try engine.run(.music(.pick))

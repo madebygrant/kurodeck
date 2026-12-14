@@ -68,12 +68,13 @@ public enum HudPlacement: Sendable, Equatable {
     case corner(HudCorner)
 
     // What bar `index` of `count` shows; only a split bar differs from bar to bar.
-    // On one screen `middle` comes just ahead of `right`.
+    // `middle` is the leftmost screen's when there's another; on one screen it's
+    // left off, as that bar already has both ends.
     public func bar(_ index: Int, of count: Int, left: [HudRow], middle: [HudRow] = [], right: [HudRow])
         -> (left: [HudRow], right: [HudRow], mark: Bool) {
         guard case .bar(_, _, true) = self else { return (left, middle + right, true) }
         let first = index == 0, last = index == count - 1
-        return (first ? left : [], (first ? middle : []) + (last ? right : []), first)
+        return (first ? left : [], (first && !last ? middle : []) + (last ? right : []), first)
     }
 }
 

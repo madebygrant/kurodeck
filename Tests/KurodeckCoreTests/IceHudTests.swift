@@ -191,7 +191,7 @@ struct HudTests {
         return (s, try s.start())
     }
 
-    private func values(_ s: Scene) -> [String] { s.platform.hud?.rows.map { "\($0.label)=\($0.value)" } ?? [] }
+    private func values(_ s: Scene) -> [String] { s.platform.hud?.left.map { "\($0.label)=\($0.value)" } ?? [] }
 
     private func right(_ s: Scene) -> [String] { s.platform.hud?.right.map(\.label) ?? [] }
 
@@ -224,7 +224,7 @@ struct HudTests {
         ] }
         """)
         #expect(values(s) == ["APPS=[DEV] HERDR", "UPTIME=2d 03h 14m", "YR=2027", "=WAKE UP"])
-        #expect(s.platform.hud?.rows.last?.tone == .muted)
+        #expect(s.platform.hud?.left.last?.tone == .muted)
         #expect(s.platform.hud?.placement == .corner(.topLeft))
     }
 
@@ -239,28 +239,28 @@ struct HudTests {
         let (s, engine) = try scene(#"{ "items": ["ice"] }"#)
         #expect(values(s).isEmpty)
         _ = try engine.run(.ice)
-        let row = try #require(s.platform.hud?.rows.first)
+        let row = try #require(s.platform.hud?.left.first)
         #expect(row.style == .chip && row.tone == .alert && row.icon == "snowflake")
     }
 
     @Test func theProfileIsAPillAndTheAppsAreTabs() throws {
         let (s, engine) = try scene(#"{ "items": ["profile", "apps"] }"#)
         engine.switchTo(1)
-        #expect(s.platform.hud?.rows.map(\.style) == [.pill, .tabs(["DEV", "HERDR"], current: 1)])
+        #expect(s.platform.hud?.left.map(\.style) == [.pill, .tabs(["DEV", "HERDR"], current: 1)])
     }
 
     @Test func aBangMakesAShellValueAnAlertAndIconsOverride() throws {
         let (s, engine) = try scene(#"{ "items": [{ "shell": "x", "label": "VOL", "icon": "speaker" }] }"#)
         defer { withExtendedLifetime(engine) {} }
         s.platform.finishShell(0, "!MUTED")
-        let row = try #require(s.platform.hud?.rows.first)
+        let row = try #require(s.platform.hud?.left.first)
         #expect(row.value == "MUTED" && row.tone == .alert && row.icon == "speaker")
     }
 
     @Test func aClickOpensThePopup() throws {
         let (s, engine) = try scene(#"{ "items": ["profile"], "right": [{ "item": "time", "label": "Now", "popup": "cal" }] }"#)
         #expect(s.platform.hud?.right.first?.actionItem == 1)
-        #expect(s.platform.hud?.rows.first?.actionItem == nil)
+        #expect(s.platform.hud?.left.first?.actionItem == nil)
         engine.handle(.hudClicked(1))
         #expect(s.platform.popups.map(\.command) == ["cal"])
         #expect(s.platform.popups.first?.title == "NOW")
@@ -275,7 +275,7 @@ struct HudTests {
         s.platform.finishShell(1, "")
         #expect(s.platform.shells.map(\.command) == ["vol", "mute", "vol"])
         s.platform.finishShell(2, "!MUTED")
-        #expect(s.platform.hud?.rows.first?.value == "MUTED")
+        #expect(s.platform.hud?.left.first?.value == "MUTED")
     }
 
     @Test func scrollStepsPassTheirDirectionAndDontPileUp() throws {
@@ -289,13 +289,13 @@ struct HudTests {
     @Test func volumeScrollsAndMutesNatively() throws {
         let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
         #expect(values(s) == ["VOL=50%"])
-        #expect(s.platform.hud?.rows.first?.actionItem == 0)
+        #expect(s.platform.hud?.left.first?.actionItem == 0)
         engine.handle(.hudScrolled(0, delta: 3))
         #expect(values(s) == ["VOL=56%"])
-        #expect(s.platform.hud?.rows.first?.icon == "speaker.wave.2.fill")
+        #expect(s.platform.hud?.left.first?.icon == "speaker.wave.2.fill")
         engine.handle(.hudClicked(0))
         #expect(values(s) == ["VOL=MUTED"])
-        #expect(s.platform.hud?.rows.first?.tone == .alert)
+        #expect(s.platform.hud?.left.first?.tone == .alert)
         // Scrolling unmutes, and stops at the ends.
         engine.handle(.hudScrolled(0, delta: 100))
         #expect(values(s) == ["VOL=100%"])
@@ -395,20 +395,22 @@ struct HudTests {
         // One screen: the whole bar.
         #expect(split.bar(0, of: 1, left: l, right: r) == (l, r, true))
         #expect(HudPlacement.bar(top: true, reserve: true).bar(1, of: 2, left: l, right: r) == (l, r, true))
-        // Middle ends the first bar; on one screen it leads the right items.
+        // Middle ends the first bar; on one screen it's left off.
         let m = [HudRow("M", "3")]
         #expect(split.bar(0, of: 2, left: l, middle: m, right: r) == (l, m, true))
         #expect(split.bar(1, of: 2, left: l, middle: m, right: r) == ([], r, false))
-        #expect(split.bar(0, of: 1, left: l, middle: m, right: r) == (l, m + r, true))
+        #expect(split.bar(0, of: 1, left: l, middle: m, right: r) == (l, r, true))
     }
 
     @Test func middleItemsKeepTheirOwnPlaceAndIndex() throws {
         let (s, engine) = try scene(#"{ "screen": "span", "items": ["profile"], "middle": ["launcher"], "right": ["airdrop"] }"#)
-        #expect(s.platform.hudMiddle.map(\.label) == ["LAUNCH"])
-        #expect(s.platform.hudMiddle.first?.actionItem == 1)
+        #expect(s.platform.hud?.middle.map(\.label) == ["LAUNCH"])
+        #expect(s.platform.hud?.middle.first?.actionItem == 1)
         #expect(s.platform.hud?.right.first?.actionItem == 2)
         engine.handle(.hudClicked(1))
         #expect(s.platform.pickers.last?.title == "APPLICATIONS")
+        _ = try engine.run(.hud)
+        #expect(s.platform.hud == nil)
     }
 
     @Test func spanPutsTheHigherOfStackedScreensFirst() throws {
@@ -518,7 +520,7 @@ struct HudTests {
         let (s, engine) = try scene(#"{ "items": ["launcher"] }"#)
         let notes = URL(fileURLWithPath: "/Applications/Notes.app")
         s.platform.apps = [("Ghostty", URL(fileURLWithPath: "/Applications/Ghostty.app")), ("Notes", notes)]
-        #expect(s.platform.hud?.rows.first?.actionItem == 0)
+        #expect(s.platform.hud?.left.first?.actionItem == 0)
         engine.handle(.hudClicked(0))
         #expect(s.platform.pickers.last?.choices == ["Ghostty", "Notes"])
         #expect(s.platform.pickers.last?.item == 0)
@@ -568,7 +570,7 @@ struct HudTests {
             BluetoothDevice(name: "AirPods", address: "p", connected: false),
             BluetoothDevice(name: "Keyboard", address: "k", connected: true),
         ]
-        #expect(s.platform.hud?.rows.first?.actionItem == 0)
+        #expect(s.platform.hud?.left.first?.actionItem == 0)
         engine.handle(.hudClicked(0))
         #expect(s.platform.pickers.last?.title == "BLUETOOTH")
         #expect(s.platform.pickers.last?.choices == ["● Keyboard", "AirPods", "Mouse"])
@@ -586,7 +588,7 @@ struct HudTests {
         #expect(values(s) == ["BT=CONNECTING"])
         engine.handle(.bluetoothConnectEnded(ok: false))
         #expect(values(s) == ["BT=FAILED"])
-        #expect(s.platform.hud?.rows.first?.tone == .alert)
+        #expect(s.platform.hud?.left.first?.tone == .alert)
         s.clock.advance(Hud.bluetoothFailedFor + 1)
         #expect(values(s) == ["BT=0"])
         // A disconnect has nothing to wait for.
@@ -626,7 +628,7 @@ struct HudTests {
         #expect(s.platform.airDropMode == .contacts)
         s.clock.advance(1)
         #expect(s.platform.airDropMode == .everyone)
-        #expect(s.platform.hud?.rows.first?.tone == .accent)
+        #expect(s.platform.hud?.left.first?.tone == .accent)
         engine.handle(.hudClicked(0))
         s.clock.advance(1)
         #expect(s.platform.airDropMode == .contacts)
@@ -663,7 +665,7 @@ struct HudTests {
         // Anything that refreshes the bar.
         engine.handle(.volumeChanged)
         #expect(values(s) == ["AIRDROP=EVERYONE FOR 10 MINUTES"])
-        #expect(s.platform.hud?.rows.first?.tone == .muted)
+        #expect(s.platform.hud?.left.first?.tone == .muted)
         #expect(AirDropMode(setting: nil) == .contacts)
         #expect(AirDropMode(setting: "Everyone For 10 Minutes").setting == "Everyone For 10 Minutes")
     }

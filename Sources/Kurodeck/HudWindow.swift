@@ -359,9 +359,13 @@ enum HudWindow {
             region(row, x, p.width)
             x += p.width + gapLeft
         }
+        // Right items that would run into the left ones are left off, from the
+        // innermost, rather than drawn over them.
+        let leftEnd = x
         x = size.width - pad
         for row in right.reversed() {
             let p = piece(row)
+            guard x - p.width >= leftEnd else { break }
             x -= p.width
             p.place(x)
             region(row, x, p.width)

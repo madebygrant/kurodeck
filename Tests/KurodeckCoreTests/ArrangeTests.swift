@@ -292,7 +292,7 @@ struct HudActionTests {
         return (s, try s.start())
     }
 
-    private func row(_ s: Scene) -> HudRow? { s.platform.hud?.rows.first }
+    private func row(_ s: Scene) -> HudRow? { s.platform.hud?.left.first }
 
     @Test func aTabClickSwitchesAndAScrollCycles() throws {
         let (s, engine) = try scene(#"["apps"]"#)
@@ -366,7 +366,7 @@ struct HudActionTests {
         s.clock.advance(1)
         #expect(s.platform.popupUpdates.last?.contains("NOW: Crit") == false)
         // Tomorrow's events stay off the bar.
-        #expect(s.platform.hud?.rows.count == 1)
+        #expect(s.platform.hud?.left.count == 1)
     }
 
     @Test func aMeetingWithoutACallOpensCalendar() throws {

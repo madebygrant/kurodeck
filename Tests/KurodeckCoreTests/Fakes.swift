@@ -194,12 +194,10 @@ final class FakePlatform: Platform {
         order.filter { !offScreen.contains($0) && !minimized.contains($0) }
             .compactMap { ref in wins[ref].flatMap { $0.isStandard && $0.frame.intersects(rect) ? (ref, $0.frame) : nil } }
     }
-    private(set) var hud: (rows: [HudRow], right: [HudRow], placement: HudPlacement, screens: [CGRect])?
-    private(set) var hudMiddle: [HudRow] = []
+    private(set) var hud: (left: [HudRow], middle: [HudRow], right: [HudRow], placement: HudPlacement, screens: [CGRect])?
     private(set) var hudDraws = 0
     func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect]) {
-        hud = (rows.left, rows.right, placement, screens)
-        hudMiddle = rows.middle
+        hud = (rows.left, rows.middle, rows.right, placement, screens)
         hudDraws += 1
     }
     func hideHud() { hud = nil }
