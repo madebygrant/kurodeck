@@ -532,6 +532,43 @@ struct HudTests {
         #expect(s.platform.pickers.last?.item == nil)
     }
 
+    @Test func bluetoothShowsWhatsConnected() throws {
+        let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
+        #expect(values(s) == ["BT=NONE"])
+        s.platform.bluetoothDevices = [
+            BluetoothDevice(name: "Magic Keyboard", address: "a", connected: true),
+            BluetoothDevice(name: "Grant's AirPods Pro", address: "b", connected: true),
+        ]
+        engine.handle(.bluetoothChanged)
+        #expect(values(s) == ["BT=GRANT'S AIRPODS… +1"])
+        s.platform.bluetoothDevices = nil
+        engine.handle(.bluetoothChanged)
+        #expect(values(s) == ["BT=OFF"])
+    }
+
+    @Test func bluetoothListsConnectedFirstAndTogglesThePick() throws {
+        let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
+        s.platform.bluetoothDevices = [
+            BluetoothDevice(name: "Mouse", address: "m", connected: false),
+            BluetoothDevice(name: "AirPods", address: "p", connected: false),
+            BluetoothDevice(name: "Keyboard", address: "k", connected: true),
+        ]
+        #expect(s.platform.hud?.rows.first?.actionItem == 0)
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.pickers.last?.title == "BLUETOOTH")
+        #expect(s.platform.pickers.last?.choices == ["Keyboard · connected", "AirPods", "Mouse"])
+        engine.handle(.picked(0))
+        engine.handle(.picked(1))
+        #expect(s.platform.bluetoothSets.map(\.address) == ["k", "p"])
+        #expect(s.platform.bluetoothSets.map(\.connected) == [false, true])
+    }
+
+    @Test func aCustomisedBluetoothItemRunsItsOwnClick() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "item": "bluetooth", "click": "true" }] }"#)
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.pickers.isEmpty)
+    }
+
     @Test func airDropSwitchesBetweenEveryoneAndContacts() throws {
         let (s, engine) = try scene(#"{ "items": ["airdrop"] }"#)
         #expect(values(s) == ["AIRDROP=CONTACTS"])

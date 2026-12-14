@@ -248,6 +248,9 @@ final class FakePlatform: Platform {
         if holdListing { heldListings.append { _ in done(files) } } else { done(files) }
     }
     var audioPosition: Double?
+    var bluetoothDevices: [BluetoothDevice]? = []
+    private(set) var bluetoothSets: [(address: String, connected: Bool)] = []
+    func setBluetooth(_ address: String, connected: Bool) { bluetoothSets.append((address, connected)) }
     var airDropMode: AirDropMode = .contacts
     private(set) var airDropWrites: [AirDropMode] = []
     func setAirDropMode(_ mode: AirDropMode) {

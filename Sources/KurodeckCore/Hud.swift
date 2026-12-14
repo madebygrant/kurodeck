@@ -154,7 +154,7 @@ final class Hud {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil
-                || ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop"].contains(item.item ?? "")
+                || ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth"].contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
@@ -206,6 +206,13 @@ final class Hud {
             return meetingRow(item)
         case "launcher":
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
+        case "bluetooth":
+            let icon = "headphones"
+            guard let devices = engine.platform.bluetoothDevices else { return HudRow("BT", "OFF", .muted, icon: icon) }
+            let on = devices.filter(\.connected).map(\.name).sorted()
+            guard let first = on.first else { return HudRow("BT", "NONE", .muted, icon: icon) }
+            let name = first.count > Self.bluetoothNameLength ? first.prefix(Self.bluetoothNameLength - 1) + "…" : first
+            return HudRow("BT", (on.count > 1 ? "\(name) +\(on.count - 1)" : name).uppercased(), icon: icon)
         case "airdrop":
             let icon = "dot.radiowaves.left.and.right"
             switch airDropPending ?? engine.platform.airDropMode {
@@ -305,6 +312,9 @@ final class Hud {
     }
 
     // A slow command never stacks up: the next run waits for the last.
+    // Past this a device name is cut, so "Grant's AirPods Pro" doesn't take the bar.
+    static let bluetoothNameLength = 16
+
     // Per scroll step; small, since a trackpad sends many.
     static let volumeStep = 0.02
 
@@ -326,6 +336,7 @@ final class Hud {
         }
         if isBuiltIn("launcher", item) { engine.toggleLauncher(under: i) }
         if isBuiltIn("music", item) { engine.music.toggle(under: i) }
+        if isBuiltIn("bluetooth", item) { engine.toggleBluetooth(under: i) }
         // Everyone and back to Contacts Only; from Off it goes straight to Everyone.
         if isBuiltIn("airdrop", item) {
             airDropPending = (airDropPending ?? engine.platform.airDropMode) == .everyone ? .contacts : .everyone

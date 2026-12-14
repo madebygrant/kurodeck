@@ -763,7 +763,8 @@
         "meeting",
         "launcher",
         "music",
-        "airdrop"
+        "airdrop",
+        "bluetooth"
       ]
     },
     "hudItem": {

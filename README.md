@@ -223,9 +223,12 @@ Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
 mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
-`launcher`, `music` (see [Music](#music)), `airdrop`.
+`launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
+`bluetooth` shows what's connected (the first name, then `+1` and so on). Click
+it for your paired devices, connected ones first, and pick one to connect or
+disconnect it. The first time, macOS asks to let Kurodeck use Bluetooth.
 `airdrop` shows who can AirDrop to you; click it to switch between Everyone
 and Contacts Only (from Off, it goes to Everyone). Half a second after your
 last click it restarts macOS's `sharingd` to apply the change, once however

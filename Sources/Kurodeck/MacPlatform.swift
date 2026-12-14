@@ -680,6 +680,10 @@ final class MacPlatform: Platform {
     private static let airDropFresh = 5.0
     private var airDropRead: (mode: AirDropMode, at: Date)?
 
+    private lazy var bluetooth = Bluetooth { [weak self] in self?.onEvent?(.bluetoothChanged) }
+    var bluetoothDevices: [BluetoothDevice]? { bluetooth.devices }
+    func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
+
     var airDropMode: AirDropMode {
         if let r = airDropRead, Date().timeIntervalSince(r.at) < Self.airDropFresh { return r.mode }
         CFPreferencesAppSynchronize(Self.sharing)

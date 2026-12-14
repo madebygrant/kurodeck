@@ -29,7 +29,7 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL])
+        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice])
     }
     private var picking: Picking?
     private var rules: Rules?
@@ -170,6 +170,9 @@ public final class Engine {
             switch picking {
             case let .launcher(urls) where urls.indices.contains(i): platform.open(url: urls[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
+            case let .bluetooth(devices) where devices.indices.contains(i):
+                platform.setBluetooth(devices[i].address, connected: !devices[i].connected)
+                hud?.refresh()
             default: break
             }
         case let .hudRightClicked(i):
@@ -178,7 +181,7 @@ public final class Engine {
             music.ended()
         case let .mediaKey(key):
             music.media(key)
-        case .volumeChanged:
+        case .volumeChanged, .bluetoothChanged:
             hud?.refresh()
         case let .hudSpaceChanged(old, new):
             hudSpaceChanged(from: old, to: new)
@@ -345,6 +348,14 @@ public final class Engine {
     func toggleLauncher(under item: Int?) {
         let apps = platform.installedApps()
         togglePicker(.launcher(apps.map(\.url)), title: "APPLICATIONS", apps.map(\.name), under: item)
+    }
+
+    // Connected first, then by name.
+    func toggleBluetooth(under item: Int?) {
+        let devices = (platform.bluetoothDevices ?? [])
+            .sorted { ($0.connected ? 0 : 1, $0.name.lowercased()) < ($1.connected ? 0 : 1, $1.name.lowercased()) }
+        let title = platform.bluetoothDevices == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH"
+        togglePicker(.bluetooth(devices), title: title, devices.map { $0.connected ? "\($0.name) · connected" : $0.name }, under: item)
     }
 
     func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?) {

@@ -81,6 +81,20 @@ public enum PlatformEvent: Sendable {
     case hudSpaceChanged(from: [CGRect], to: [CGRect])
     // The output volume or mute changed, from anywhere.
     case volumeChanged
+    // A Bluetooth connect asked for here finished, made it or not.
+    case bluetoothChanged
+}
+
+public struct BluetoothDevice: Sendable, Equatable {
+    public let name: String
+    public let address: String
+    public let connected: Bool
+
+    public init(name: String, address: String, connected: Bool) {
+        self.name = name
+        self.address = address
+        self.connected = connected
+    }
 }
 
 // Who can AirDrop to this Mac. `other` keeps a value a newer macOS might
@@ -205,6 +219,10 @@ public protocol Platform: AnyObject {
     func showNowPlaying(_ state: NowPlayingState?)
     var airDropMode: AirDropMode { get }
     func setAirDropMode(_ mode: AirDropMode)
+    // Paired devices; nil while Bluetooth is off. Connecting is async and ends
+    // in `bluetoothChanged`.
+    var bluetoothDevices: [BluetoothDevice]? { get }
+    func setBluetooth(_ address: String, connected: Bool)
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)
     // The `.app` bundles in ~/Applications, and /Applications and
