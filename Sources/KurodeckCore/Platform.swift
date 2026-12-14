@@ -204,6 +204,8 @@ public protocol Platform: AnyObject {
     // A list to type-filter and pick from, under that bar item or, when nil, near
     // the top of the screen with the pointer. A pick closes it and posts `picked`.
     func togglePicker(_ title: String, _ choices: [String], under item: Int?)
+    // A list with this title is open, which a toggle would close.
+    func pickerShowing(_ title: String) -> Bool
     func subfolders(of folder: URL) -> [URL]
     // Audio files anywhere under `folder`, in any order, listed off the main
     // thread; `done` gets them on main.

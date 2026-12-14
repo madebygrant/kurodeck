@@ -551,6 +551,8 @@ enum HudPopup {
     private static var open: Int?
     // A picker's title, so the launcher's key doesn't close music's list.
     private static var openTitle: String?
+
+    static func showing(title: String) -> Bool { open != nil && openTitle == title }
     // The bar it hangs from: the same item clicked on another screen's bar moves it there.
     private static weak var openOn: NSWindow?
     private static var monitor: Any?

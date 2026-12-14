@@ -236,7 +236,12 @@ final class FakePlatform: Platform {
     var meetingFeed: MeetingFeed = .waiting
     func meetings() -> MeetingFeed { meetingFeed }
     private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?) { pickers.append((title, choices, item)) }
+    private(set) var pickerOpen: String?
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
+        pickers.append((title, choices, item))
+        pickerOpen = pickerOpen == title ? nil : title
+    }
+    func pickerShowing(_ title: String) -> Bool { pickerOpen == title }
     var folders: [String: [URL]] = [:]
     func subfolders(of folder: URL) -> [URL] { folders[folder.path] ?? [] }
     var audio: [String: [URL]] = [:]

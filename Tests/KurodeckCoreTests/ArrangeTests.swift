@@ -124,9 +124,30 @@ struct FindTests {
         #expect(picker.item == nil)
         #expect(picker.choices.count == 4)
         #expect(picker.choices.contains("Helium · x - Development"))
+        // Same-titled windows are told apart by count, not by number.
+        #expect(picker.choices.filter { $0.hasPrefix("Slack") } == ["Slack · general", "Slack · general (2)"])
         let i = try #require(picker.choices.firstIndex(of: "Helium · x - Development"))
         engine.handle(.picked(i))
         #expect(s.platform.focusLog.last == s.platform.windows(pid: s.platform.process("Helium").pid).first?.ref)
+    }
+
+    @Test func theWindowPickerLeavesOutTheWindowYoureIn() throws {
+        let (s, engine) = try scene()
+        let zed = s.platform.windows(pid: s.platform.process("Zed").pid)[0]
+        s.platform.frontmostPid = zed.ref.pid
+        s.platform.focused[zed.ref.pid] = zed.ref
+        _ = try engine.run(.windows)
+        #expect(s.platform.pickers.last?.choices.count == 3)
+        #expect(s.platform.pickers.last?.choices.contains("Zed") == false)
+    }
+
+    @Test func closingTheWindowPickerBuildsNoList() throws {
+        let (s, engine) = try scene()
+        _ = try engine.run(.windows)
+        #expect(s.platform.pickerShowing("WINDOWS"))
+        _ = try engine.run(.windows)
+        #expect(s.platform.pickers.last?.choices == [])
+        #expect(!s.platform.pickerShowing("WINDOWS"))
     }
 
     @Test func noMatchIsAnError() throws {

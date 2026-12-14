@@ -21,7 +21,7 @@ second region.
 - Rules that send new windows of other apps to a region as they open.
 - A command prompt (`prompt`): type `switch zed`, `apply netrunner` or `move left`, with tab completion.
 - A launcher (`launcher`): your installed apps in a list you can type to filter; Return opens one.
-- A window picker (`windows`): every open window as "App · title", frontmost first, typed to filter like the launcher; Return brings one up, minimized or not.
+- A window picker (`windows`): every window on this Space (minimized ones too) as "App · title", most recent first and leaving out the one you're in, typed to filter like the launcher; Return brings one up, minimized or not.
 - A music player (`music`): pick a folder under `~/Music` and it plays, in track order or shuffled. See [Music](#music).
 - Find (`find slack`): every open window by its app and title, from the prompt; Return brings it up, minimized or not.
 - Split keys (`split left`, `split right`): move the line between the anchor

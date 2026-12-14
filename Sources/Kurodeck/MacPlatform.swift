@@ -641,6 +641,8 @@ final class MacPlatform: Platform {
         HudPopup.toggle(item: item, title: title, choices: choices)
     }
 
+    func pickerShowing(_ title: String) -> Bool { HudPopup.showing(title: title) }
+
     func subfolders(of folder: URL) -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
                                                                  options: .skipsHiddenFiles)) ?? []

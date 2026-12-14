@@ -338,10 +338,21 @@ public final class Engine {
         case .prompt: platform.showPrompt()
         case .launcher: toggleLauncher(under: hud?.barItem("launcher"))
         case .windows:
-            // Fresh, as the list is what's open the moment it's asked for.
-            findCache = nil
-            let list = findables()
-            togglePicker(.windows(list.map(\.ref)), title: "WINDOWS", list.map(\.label), under: nil)
+            // Closing needs no list, and building one asks every app.
+            if platform.pickerShowing(Self.windowsTitle) {
+                platform.togglePicker(Self.windowsTitle, [], under: nil)
+                return ""
+            }
+            // Not the one you're in: Return straight away goes to the one before.
+            let current = platform.frontmostWindow()?.ref
+            let list = windowLabels().filter { $0.ref != current }
+            // Picked by row, so a repeat only needs telling apart by eye.
+            var seen: [String: Int] = [:]
+            let labels = list.map { w in
+                seen[w.label, default: 0] += 1
+                return seen[w.label]! > 1 ? "\(w.label) (\(seen[w.label]!))" : w.label
+            }
+            togglePicker(.windows(list.map(\.ref)), title: Self.windowsTitle, labels, under: nil)
         case let .music(action):
             let item = hud?.barItem("music")
             switch action {
@@ -372,6 +383,7 @@ public final class Engine {
                      devices.map { $0.connected ? "● \($0.name)" : $0.name }, under: item)
     }
 
+    static let windowsTitle = "WINDOWS"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
     func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?) {

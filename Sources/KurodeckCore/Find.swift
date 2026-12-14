@@ -3,13 +3,19 @@ import Foundation
 
 // `find`: any window, by words of its app and title.
 extension Engine {
-    // "App · title", numbered where two read the same, frontmost first.
-    func findables() -> [(label: String, ref: WinID)] {
-        if let c = findCache, scheduler.now - c.at < 2 { return c.list }
-        let base = platform.allWindows().map { app, w in
+    // "App · title", frontmost first.
+    func windowLabels() -> [(label: String, ref: WinID)] {
+        platform.allWindows().map { app, w in
             let title = w.title.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
             return (label: title.isEmpty || title == app ? app : "\(app) · \(title)", ref: w.ref)
         }
+    }
+
+    // As `windowLabels`, with the window's number where two read the same, so a
+    // typed line names one.
+    func findables() -> [(label: String, ref: WinID)] {
+        if let c = findCache, scheduler.now - c.at < 2 { return c.list }
+        let base = windowLabels()
         var counts: [String: Int] = [:]
         for w in base { counts[w.label.lowercased(), default: 0] += 1 }
         let list = base.map { w in counts[w.label.lowercased()]! > 1 ? (label: "\(w.label) \(w.ref)", ref: w.ref) : w }
