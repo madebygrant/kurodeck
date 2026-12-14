@@ -153,8 +153,7 @@ final class Hud {
         for (i, item) in items.enumerated() {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
-            let acts = item.click != nil || item.scroll != nil || item.popup != nil
-                || ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth"].contains(item.item ?? "")
+            let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
             if i < leftCount { left.append(out) } else { right.append(out) }
@@ -208,6 +207,9 @@ final class Hud {
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
         case "bluetooth":
             let icon = "headphones"
+            if engine.platform.bluetoothDenied { return HudRow("BT", "NO ACCESS", .alert, icon: icon) }
+            if bluetoothConnects > 0 { return HudRow("BT", "CONNECTING", .accent, icon: icon) }
+            if bluetoothFailed != nil { return HudRow("BT", "FAILED", .alert, icon: icon) }
             guard let devices = engine.platform.bluetoothDevices else { return HudRow("BT", "OFF", .muted, icon: icon) }
             let on = devices.filter(\.connected).map(\.name).sorted()
             guard let first = on.first else { return HudRow("BT", "NONE", .muted, icon: icon) }
@@ -279,7 +281,7 @@ final class Hud {
         return today.first { $0.start <= now && $0.end > now } ?? next
     }
 
-    private func showsAgenda(_ item: HudItem) -> Bool { item.item == "date" && item.click == nil && item.popup == nil }
+    private func showsAgenda(_ item: HudItem) -> Bool { isBuiltIn("date", item) }
 
     // What a click on the date shows: what's left of today, then tomorrow.
     func agenda() -> [String] {
@@ -312,6 +314,30 @@ final class Hud {
     }
 
     // A slow command never stacks up: the next run waits for the last.
+    // Connects asked for here and not yet ended; one that fails shows FAILED
+    // for `bluetoothFailedFor` seconds.
+    private var bluetoothConnects = 0
+    private var bluetoothFailed: Cancellable?
+    static let bluetoothFailedFor = 3.0
+
+    func bluetoothConnecting() {
+        bluetoothConnects += 1
+        bluetoothFailed?.cancel()
+        bluetoothFailed = nil
+    }
+
+    func bluetoothConnectEnded(ok: Bool) {
+        bluetoothConnects = max(0, bluetoothConnects - 1)
+        if !ok {
+            bluetoothFailed?.cancel()
+            bluetoothFailed = engine.scheduler.after(Self.bluetoothFailedFor) { [weak self] in
+                self?.bluetoothFailed = nil
+                self?.refresh()
+            }
+        }
+        refresh()
+    }
+
     // Past this a device name is cut, so "Grant's AirPods Pro" doesn't take the bar.
     static let bluetoothNameLength = 16
 
@@ -323,7 +349,7 @@ final class Hud {
         let item = items[i]
         // Volume is native, so it changes as fast as you scroll; a `click` or
         // `scroll` in the config still wins.
-        if item.item == "volume", item.click == nil, item.popup == nil, let v = engine.platform.volume {
+        if isBuiltIn("volume", item), let v = engine.platform.volume {
             engine.platform.setMuted(!v.muted)
             refresh()
         }
@@ -331,7 +357,7 @@ final class Hud {
             engine.platform.toggleHudPopup(item: i, title: "AGENDA", lines: agenda())
         }
         // A meeting joins its call, or opens Calendar without one.
-        if item.item == "meeting", item.click == nil, item.popup == nil {
+        if isBuiltIn("meeting", item) {
             if let link = shownMeeting(soon: item.alertBefore ?? Self.defaultAlertBefore)?.link { engine.platform.open(url: link) } else { engine.platform.open("Calendar") }
         }
         if isBuiltIn("launcher", item) { engine.toggleLauncher(under: i) }
@@ -367,7 +393,13 @@ final class Hud {
     }
 
     // One of these with its own `click` or `popup` does that instead.
-    private func isBuiltIn(_ name: String, _ item: HudItem) -> Bool { item.item == name && item.click == nil && item.popup == nil }
+    // Built-ins the bar sends clicks or scrolls for; `clicked` handles only these.
+    static let clickable: Set<String> = ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth"]
+
+    private func isBuiltIn(_ name: String, _ item: HudItem) -> Bool {
+        assert(Self.clickable.contains(name), "\(name) takes clicks but isn't in Hud.clickable")
+        return item.item == name && item.click == nil && item.popup == nil
+    }
 
     // That built-in's index while the bar shows it; a corner panel's items don't take clicks.
     func barItem(_ name: String) -> Int? {

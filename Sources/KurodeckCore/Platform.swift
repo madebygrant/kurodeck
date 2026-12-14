@@ -81,8 +81,10 @@ public enum PlatformEvent: Sendable {
     case hudSpaceChanged(from: [CGRect], to: [CGRect])
     // The output volume or mute changed, from anywhere.
     case volumeChanged
-    // A Bluetooth connect asked for here finished, made it or not.
+    // A disconnect asked for here is done.
     case bluetoothChanged
+    // A connect asked for here finished, made or not.
+    case bluetoothConnectEnded(ok: Bool)
 }
 
 public struct BluetoothDevice: Sendable, Equatable {
@@ -220,8 +222,10 @@ public protocol Platform: AnyObject {
     var airDropMode: AirDropMode { get }
     func setAirDropMode(_ mode: AirDropMode)
     // Paired devices; nil while Bluetooth is off. Connecting is async and ends
-    // in `bluetoothChanged`.
+    // in `bluetoothConnectEnded`.
     var bluetoothDevices: [BluetoothDevice]? { get }
+    // Turned down in Privacy & Security, which reads as no devices.
+    var bluetoothDenied: Bool { get }
     func setBluetooth(_ address: String, connected: Bool)
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)

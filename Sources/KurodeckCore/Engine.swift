@@ -171,6 +171,7 @@ public final class Engine {
             case let .launcher(urls) where urls.indices.contains(i): platform.open(url: urls[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
             case let .bluetooth(devices) where devices.indices.contains(i):
+                if !devices[i].connected { hud?.bluetoothConnecting() }
                 platform.setBluetooth(devices[i].address, connected: !devices[i].connected)
                 hud?.refresh()
             default: break
@@ -183,6 +184,8 @@ public final class Engine {
             music.media(key)
         case .volumeChanged, .bluetoothChanged:
             hud?.refresh()
+        case let .bluetoothConnectEnded(ok):
+            hud?.bluetoothConnectEnded(ok: ok)
         case let .hudSpaceChanged(old, new):
             hudSpaceChanged(from: old, to: new)
         }
@@ -351,12 +354,17 @@ public final class Engine {
     }
 
     // Connected first, then by name.
+    // Connected first, marked with a dot the filter's words never match.
     func toggleBluetooth(under item: Int?) {
-        let devices = (platform.bluetoothDevices ?? [])
+        if platform.bluetoothDenied { return platform.open(url: Self.bluetoothPrivacy) }
+        let paired = platform.bluetoothDevices
+        let devices = (paired ?? [])
             .sorted { ($0.connected ? 0 : 1, $0.name.lowercased()) < ($1.connected ? 0 : 1, $1.name.lowercased()) }
-        let title = platform.bluetoothDevices == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH"
-        togglePicker(.bluetooth(devices), title: title, devices.map { $0.connected ? "\($0.name) · connected" : $0.name }, under: item)
+        togglePicker(.bluetooth(devices), title: paired == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH",
+                     devices.map { $0.connected ? "● \($0.name)" : $0.name }, under: item)
     }
+
+    static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
     func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?) {
         picking = what

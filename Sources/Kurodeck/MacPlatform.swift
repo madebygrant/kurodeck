@@ -680,8 +680,11 @@ final class MacPlatform: Platform {
     private static let airDropFresh = 5.0
     private var airDropRead: (mode: AirDropMode, at: Date)?
 
-    private lazy var bluetooth = Bluetooth { [weak self] in self?.onEvent?(.bluetoothChanged) }
+    private lazy var bluetooth = Bluetooth(
+        onChange: { [weak self] in self?.onEvent?(.bluetoothChanged) },
+        onConnectEnded: { [weak self] in self?.onEvent?(.bluetoothConnectEnded(ok: $0)) })
     var bluetoothDevices: [BluetoothDevice]? { bluetooth.devices }
+    var bluetoothDenied: Bool { bluetooth.denied }
     func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
 
     var airDropMode: AirDropMode {

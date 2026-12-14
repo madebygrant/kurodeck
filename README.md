@@ -227,8 +227,10 @@ mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
 `bluetooth` shows what's connected (the first name, then `+1` and so on). Click
-it for your paired devices, connected ones first, and pick one to connect or
-disconnect it. The first time, macOS asks to let Kurodeck use Bluetooth.
+it for your paired devices, connected ones first with a `●`, and pick one to
+connect or disconnect it; the bar shows CONNECTING until it's done, and FAILED
+for a few seconds if it couldn't. The first time, macOS asks to let Kurodeck
+use Bluetooth; turned down, the item shows NO ACCESS and a click opens the setting.
 `airdrop` shows who can AirDrop to you; click it to switch between Everyone
 and Contacts Only (from Off, it goes to Everyone). Half a second after your
 last click it restarts macOS's `sharingd` to apply the change, once however

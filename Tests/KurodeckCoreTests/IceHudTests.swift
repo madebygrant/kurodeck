@@ -556,11 +556,44 @@ struct HudTests {
         #expect(s.platform.hud?.rows.first?.actionItem == 0)
         engine.handle(.hudClicked(0))
         #expect(s.platform.pickers.last?.title == "BLUETOOTH")
-        #expect(s.platform.pickers.last?.choices == ["Keyboard · connected", "AirPods", "Mouse"])
+        #expect(s.platform.pickers.last?.choices == ["● Keyboard", "AirPods", "Mouse"])
         engine.handle(.picked(0))
         engine.handle(.picked(1))
         #expect(s.platform.bluetoothSets.map(\.address) == ["k", "p"])
         #expect(s.platform.bluetoothSets.map(\.connected) == [false, true])
+    }
+
+    @Test func bluetoothShowsConnectingThenFailedForAMoment() throws {
+        let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
+        s.platform.bluetoothDevices = [BluetoothDevice(name: "AirPods", address: "p", connected: false)]
+        engine.handle(.hudClicked(0))
+        engine.handle(.picked(0))
+        #expect(values(s) == ["BT=CONNECTING"])
+        engine.handle(.bluetoothConnectEnded(ok: false))
+        #expect(values(s) == ["BT=FAILED"])
+        #expect(s.platform.hud?.rows.first?.tone == .alert)
+        s.clock.advance(Hud.bluetoothFailedFor + 1)
+        #expect(values(s) == ["BT=NONE"])
+        // A disconnect has nothing to wait for.
+        s.platform.bluetoothDevices = [BluetoothDevice(name: "AirPods", address: "p", connected: true)]
+        engine.handle(.hudClicked(0))
+        engine.handle(.picked(0))
+        #expect(values(s) == ["BT=AIRPODS"])
+    }
+
+    @Test func refusedBluetoothSaysSoAndOpensTheSetting() throws {
+        let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
+        s.platform.bluetoothDenied = true
+        engine.handle(.bluetoothChanged)
+        #expect(values(s) == ["BT=NO ACCESS"])
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.pickers.isEmpty)
+        #expect(s.platform.opened == [Engine.bluetoothPrivacy])
+    }
+
+    @Test func everyBuiltInIsClickableOrPlainlyNot() {
+        // A new built-in lands here first, so taking clicks is a choice.
+        #expect(Set(HudItem.builtIns).subtracting(Hud.clickable) == ["profile", "app", "ice", "dive", "time", "uptime"])
     }
 
     @Test func aCustomisedBluetoothItemRunsItsOwnClick() throws {
