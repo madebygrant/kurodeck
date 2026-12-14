@@ -247,7 +247,7 @@ final class Hud {
             return HudRow("AWAKE", Self.duration(engine.platform.wallClock.timeIntervalSince(since)), .accent, icon: "cup.and.saucer.fill")
         case "wifi":
             guard let state = engine.platform.wifi else { return HudRow("WIFI", "NONE", .muted, icon: "wifi.slash") }
-            if let note = wifiNote { return HudRow("WIFI", note, note == "FAILED" ? .alert : .accent, icon: "wifi") }
+            if let note = wifiNote { return HudRow("WIFI", note.rawValue, note == .failed ? .alert : .accent, icon: "wifi") }
             switch state {
             case .off: return HudRow("WIFI", "OFF", .alert, icon: "wifi.slash")
             case .disconnected: return HudRow("WIFI", "NONE", .muted, icon: "wifi.exclamationmark")
@@ -367,12 +367,13 @@ final class Hud {
     private var bluetoothFailed: Cancellable?
     static let bluetoothFailedFor = 3.0
 
-    // SCANNING or JOINING while the platform works; FAILED clears itself.
-    private(set) var wifiNote: String?
+    // Scanning or joining while the platform works; failed clears itself.
+    enum WiFiNote: String { case scanning = "SCANNING", joining = "JOINING", failed = "FAILED" }
+    private(set) var wifiNote: WiFiNote?
     private var wifiNoteClear: Cancellable?
     static let wifiFailedFor = 3.0
 
-    func wifiNote(_ note: String?, for seconds: Double? = nil) {
+    func wifiNote(_ note: WiFiNote?, for seconds: Double? = nil) {
         wifiNoteClear?.cancel()
         wifiNoteClear = nil
         wifiNote = note

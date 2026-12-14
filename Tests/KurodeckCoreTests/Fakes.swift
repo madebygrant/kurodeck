@@ -274,10 +274,10 @@ final class FakePlatform: Platform {
     var wifiDenied = false
     var networks: [WiFiNetwork] = []
     // Held until the test answers, as a real scan or join takes a while.
-    var wifiScans: [@MainActor ([WiFiNetwork]) -> Void] = []
+    var wifiScans: [@MainActor ([WiFiNetwork]?) -> Void] = []
     var wifiJoins: [(name: String, done: @MainActor (Bool) -> Void)] = []
     private(set) var wifiPower: [Bool] = []
-    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void) { wifiScans.append(done) }
+    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void) { wifiScans.append(done) }
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void) { wifiJoins.append((name, done)) }
     func setWiFiPower(_ on: Bool) { wifiPower.append(on) }
     // A slow app goes at the next check rather than at once.

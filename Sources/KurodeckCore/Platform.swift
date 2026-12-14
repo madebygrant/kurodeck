@@ -272,10 +272,11 @@ public protocol Platform: AnyObject {
     var awakeSince: Date? { get }
     func setAwake(_ on: Bool)
     // Nil with no Wi-Fi. Network names need Location, which `wifiDenied` says
-    // was turned down; the scan and the join run off main, `done` on main.
+    // was turned down; the scan and the join run off main, `done` on main. A
+    // scan gets nil when Location's prompt is turned down or goes unanswered.
     var wifi: WiFiState? { get }
     var wifiDenied: Bool { get }
-    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void)
+    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void)
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void)
     func setWiFiPower(_ on: Bool)
     // Read off the main thread; `done` gets them on main.

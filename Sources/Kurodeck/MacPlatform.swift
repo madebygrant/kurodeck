@@ -758,7 +758,7 @@ final class MacPlatform: Platform {
     private lazy var wifiReader = WiFi()
     var wifi: WiFiState? { wifiReader.state }
     var wifiDenied: Bool { wifiReader.denied }
-    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void) { wifiReader.scan(done) }
+    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void) { wifiReader.scan(done) }
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void) { wifiReader.join(name, done) }
     func setWiFiPower(_ on: Bool) { wifiReader.setPower(on) }
 

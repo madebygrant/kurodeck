@@ -17,7 +17,7 @@ extension Engine {
         switching += [row(.maximize, "Fill the screen"), row(.previous, "Back to the last app")].compactMap { $0 }
         if config.isOn(config.peek), config.switchModifiers != nil { switching.append(Row(chord: held + "1 held", what: "Peek, back on release")) }
 
-        var tools = [row(.prompt, "Command prompt"), row(.launcher, "Open an app"), row(.windows, "Pick a window"), row(.mic, "Mute the mic"), row(.undo, "Undo, again to redo")].compactMap { $0 }
+        var tools = [row(.prompt, "Command prompt"), row(.launcher, "Open an app"), row(.windows, "Pick a window"), row(.mic, "Mute or unmute the mic"), row(.undo, "Undo, again to redo")].compactMap { $0 }
         if splitLine(profile) != nil { tools += pair(.split(-1), .split(1), "Move the split") }
         tools += [row(.dive, "Deep dive"), row(.ice, "ICE"), row(.hud, "HUD"), row(.keys, "This sheet")].compactMap { $0 }
         // Anything else bound, by the command it runs.

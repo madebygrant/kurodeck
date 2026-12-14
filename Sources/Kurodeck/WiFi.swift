@@ -12,7 +12,9 @@ final class WiFi: NSObject, CLLocationManagerDelegate {
     private let location = CLLocationManager()
     private var read: (state: WiFiState?, at: Date)?
     // A scan asked for before Location was answered, run once it is.
-    private var waiting: (@MainActor ([WiFiNetwork]) -> Void)?
+    private var waiting: (@MainActor ([WiFiNetwork]?) -> Void)?
+    private var waitGen = 0
+    private static let promptWait = 10.0
 
     override init() {
         super.init()
@@ -31,9 +33,20 @@ final class WiFi: NSObject, CLLocationManagerDelegate {
 
     var denied: Bool { [.denied, .restricted].contains(location.authorizationStatus) }
 
-    func scan(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void) {
+    func scan(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void) {
+        if denied { return done(nil) }
         if location.authorizationStatus == .notDetermined {
             waiting = done
+            waitGen += 1
+            let gen = waitGen
+            // Left unanswered, the bar stops saying SCANNING.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.promptWait) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.waitGen == gen, let done = self.waiting else { return }
+                    self.waiting = nil
+                    done(nil)
+                }
+            }
             return location.requestWhenInUseAuthorization()
         }
         DispatchQueue.global(qos: .userInitiated).async {

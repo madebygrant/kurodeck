@@ -725,6 +725,9 @@ struct HudTests {
         #expect(s.platform.hud?.left.first?.icon == "wifi")
         engine.handle(.hudClicked(0))
         #expect(s.platform.hud?.left.first?.value == "SCANNING")
+        // Clicked again mid-scan: still the one scan, so one list.
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.wifiScans.count == 1)
         s.platform.wifiScans.first?([WiFiNetwork(name: "Cafe", secure: false, current: false),
                                      WiFiNetwork(name: "Home", secure: true, current: true),
                                      WiFiNetwork(name: "Attic", secure: true, current: false)])
@@ -752,6 +755,15 @@ struct HudTests {
         denied.handle(.hudClicked(0))
         #expect(d.platform.opened.last == Engine.locationPrivacy)
         #expect(d.platform.wifiScans.isEmpty)
+
+        // Turned down at the prompt the scan waited on.
+        let (p, prompted) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
+        prompted.handle(.hudClicked(0))
+        p.platform.wifiDenied = true
+        p.platform.wifiScans.first?(nil)
+        #expect(p.platform.opened.last == Engine.locationPrivacy)
+        #expect(p.platform.hud?.left.first?.value == "")
+        #expect(p.platform.pickers.isEmpty)
     }
 
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {

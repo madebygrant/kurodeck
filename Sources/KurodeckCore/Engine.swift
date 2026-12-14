@@ -196,9 +196,9 @@ public final class Engine {
             case let .wifi(networks) where networks.indices.contains(i):
                 let net = networks[i]
                 guard !net.current else { break }
-                hud?.wifiNote("JOINING")
+                hud?.wifiNote(.joining)
                 platform.joinWiFi(net.name) { [weak self] ok in
-                    self?.hud?.wifiNote(ok ? nil : "FAILED", for: Hud.wifiFailedFor)
+                    self?.hud?.wifiNote(ok ? nil : .failed, for: Hud.wifiFailedFor)
                     if !ok { self?.platform.showAlert(Notice("Couldn't join \(net.name)", Self.wifiJoinHelp)) }
                 }
             case let .wifi(networks) where i == networks.count:
@@ -453,14 +453,19 @@ public final class Engine {
     func cancelPowerOff() {
         powerCheck?.cancel()
         powerCheck = nil
+        pendingOff = nil
     }
 
     private func powerOffWhenQuit(by deadline: Double) {
         powerCheck = nil
         guard let off = pendingOff else { return }
         let left = platform.quittableApps
-        if left.isEmpty { return platform.powerOff(off) }
+        if left.isEmpty {
+            pendingOff = nil
+            return platform.powerOff(off)
+        }
         guard scheduler.now < deadline else {
+            pendingOff = nil
             return platform.showAlert(Notice("Not \(off.doing.lowercased())", "Still open: \(left.joined(separator: ", ")). Quit it, then try again."))
         }
         powerCheck = scheduler.after(0.5) { [weak self] in self?.powerOffWhenQuit(by: deadline) }
@@ -475,21 +480,29 @@ public final class Engine {
     }
 
     static let wifiTitle = "WI-FI"
+    static let wifiOffTitle = "WI-FI IS OFF"
     static let locationPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!
     static let wifiJoinHelp = "A network with a password joins here once you've joined it from the Wi-Fi menu."
 
     // Scans first, so the list opens a moment after the click.
     func toggleWiFi(under item: Int?) {
         guard let state = platform.wifi else { return }
-        if platform.pickerShowing(Self.wifiTitle) || platform.pickerShowing("WI-FI IS OFF") {
-            return platform.togglePicker(platform.pickerShowing(Self.wifiTitle) ? Self.wifiTitle : "WI-FI IS OFF", [], under: item)
+        if let open = [Self.wifiTitle, Self.wifiOffTitle].first(where: platform.pickerShowing) {
+            return platform.togglePicker(open, [], under: item)
         }
-        if state == .off { return togglePicker(.wifiOn, title: "WI-FI IS OFF", ["Turn Wi-Fi on"], under: item) }
+        // A second click mid-scan would get a second list, which closes the first.
+        guard hud?.wifiNote != .scanning else { return }
+        if state == .off { return togglePicker(.wifiOn, title: Self.wifiOffTitle, ["Turn Wi-Fi on"], under: item) }
         if platform.wifiDenied { return platform.open(url: Self.locationPrivacy) }
-        hud?.wifiNote("SCANNING")
+        hud?.wifiNote(.scanning)
         platform.scanWiFi { [weak self] networks in
             guard let self else { return }
             hud?.wifiNote(nil)
+            // Location turned down at its prompt, or left unanswered.
+            guard let networks else {
+                if platform.wifiDenied { platform.open(url: Self.locationPrivacy) }
+                return
+            }
             let list = networks.sorted { ($0.current ? 0 : 1, $0.name.lowercased()) < ($1.current ? 0 : 1, $1.name.lowercased()) }
             togglePicker(.wifi(list), title: Self.wifiTitle,
                          list.map { $0.current ? "● \($0.name)" : $0.secure ? $0.name : "\($0.name) (open)" } + ["Turn Wi-Fi off"], under: item)

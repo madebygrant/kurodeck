@@ -17,48 +17,62 @@ final class Mic {
         return id
     }
 
-    private func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+    private func address(_ selector: AudioObjectPropertySelector, _ element: UInt32) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeInput, mElement: element)
     }
 
-    private func settable(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> Bool {
-        var addr = address(selector)
-        var ok: DarwinBoolean = false
-        return AudioObjectHasProperty(id, &addr) && AudioObjectIsPropertySettable(id, &addr, &ok) == noErr && ok.boolValue
+    // The whole device's control, or else each channel's: some USB mics only
+    // have them per channel.
+    private func elements(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> [UInt32] {
+        let settable = { (element: UInt32) -> Bool in
+            var addr = self.address(selector, element)
+            var ok: DarwinBoolean = false
+            return AudioObjectHasProperty(id, &addr) && AudioObjectIsPropertySettable(id, &addr, &ok) == noErr && ok.boolValue
+        }
+        if settable(kAudioObjectPropertyElementMain) { return [kAudioObjectPropertyElementMain] }
+        return [1, 2].filter(settable)
     }
 
-    private func get<T>(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector, _ zero: T) -> T? {
-        var addr = address(selector)
+    private func get<T>(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector, _ element: UInt32, _ zero: T) -> T? {
+        var addr = address(selector, element)
         var value = zero
         var size = UInt32(MemoryLayout<T>.size)
         return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr ? value : nil
     }
 
-    private func set<T>(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector, _ value: T) {
-        var addr = address(selector)
-        var value = value
-        AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<T>.size), &value)
+    private func set<T>(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector, _ elements: [UInt32], _ value: T) {
+        for element in elements {
+            var addr = address(selector, element)
+            var value = value
+            AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<T>.size), &value)
+        }
     }
 
     var muted: Bool? {
         guard let id = device() else { return nil }
-        if settable(id, kAudioDevicePropertyMute) { return get(id, kAudioDevicePropertyMute, UInt32(0)).map { $0 != 0 } }
-        if settable(id, kAudioDevicePropertyVolumeScalar) { return get(id, kAudioDevicePropertyVolumeScalar, Float32(0)).map { $0 == 0 } }
+        if let first = elements(id, kAudioDevicePropertyMute).first {
+            return get(id, kAudioDevicePropertyMute, first, UInt32(0)).map { $0 != 0 }
+        }
+        if let first = elements(id, kAudioDevicePropertyVolumeScalar).first {
+            return get(id, kAudioDevicePropertyVolumeScalar, first, Float32(0)).map { $0 == 0 }
+        }
         return nil
     }
 
     func set(muted: Bool) {
         guard let id = device() else { return }
-        if settable(id, kAudioDevicePropertyMute) { return set(id, kAudioDevicePropertyMute, UInt32(muted ? 1 : 0)) }
-        guard settable(id, kAudioDevicePropertyVolumeScalar) else { return }
+        let mutes = elements(id, kAudioDevicePropertyMute)
+        if !mutes.isEmpty { return set(id, kAudioDevicePropertyMute, mutes, UInt32(muted ? 1 : 0)) }
+        let volumes = elements(id, kAudioDevicePropertyVolumeScalar)
+        guard let first = volumes.first else { return }
         // Kept in defaults, so a relaunch while muted still knows the level.
         if muted {
-            let level = get(id, kAudioDevicePropertyVolumeScalar, Float32(0)) ?? 0
+            let level = get(id, kAudioDevicePropertyVolumeScalar, first, Float32(0)) ?? 0
             if level > 0 { UserDefaults.standard.set(level, forKey: Self.levelKey) }
-            set(id, kAudioDevicePropertyVolumeScalar, Float32(0))
+            set(id, kAudioDevicePropertyVolumeScalar, volumes, Float32(0))
         } else {
             let saved = UserDefaults.standard.float(forKey: Self.levelKey)
-            set(id, kAudioDevicePropertyVolumeScalar, saved > 0 ? saved : Float32(0.75))
+            set(id, kAudioDevicePropertyVolumeScalar, volumes, saved > 0 ? saved : Float32(0.75))
         }
     }
 }
