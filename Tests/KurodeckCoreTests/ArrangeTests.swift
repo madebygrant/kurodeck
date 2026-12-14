@@ -116,6 +116,19 @@ struct FindTests {
         #expect(s.platform.focusLog.last == slack)
     }
 
+    @Test func theWindowPickerListsEveryWindowAndFocusesThePick() throws {
+        let (s, engine) = try scene()
+        _ = try engine.run(.windows)
+        let picker = try #require(s.platform.pickers.last)
+        #expect(picker.title == "WINDOWS")
+        #expect(picker.item == nil)
+        #expect(picker.choices.count == 4)
+        #expect(picker.choices.contains("Helium · x - Development"))
+        let i = try #require(picker.choices.firstIndex(of: "Helium · x - Development"))
+        engine.handle(.picked(i))
+        #expect(s.platform.focusLog.last == s.platform.windows(pid: s.platform.process("Helium").pid).first?.ref)
+    }
+
     @Test func noMatchIsAnError() throws {
         let (_, engine) = try scene()
         #expect(throws: CommandError.self) { try engine.validate(.find("photoshop")) }
@@ -272,6 +285,8 @@ struct KeySheetTests {
 
     @Test func parsesTheNewCommands() throws {
         #expect(try Command(["find", "slack", "general"]) == .find("slack general"))
+        #expect(try Command(["windows"]) == .windows)
+        #expect(throws: CommandError.self) { try Command(["windows", "slack"]) }
         #expect(try Command(["split", "Up"]) == .split(-1))
         #expect(try Command(["split", "reset"]) == .split(0))
         #expect(try Command(["save", "deep-work"]) == .save("deep-work"))

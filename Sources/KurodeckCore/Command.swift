@@ -3,7 +3,7 @@ import Foundation
 // What the CLI and kurodeck:// URLs can ask for, spelled the same way in both:
 // `kurodeck apply netrunner` and kurodeck://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, maximize, previous, undo, dive, ice, hud, keys, prompt, launcher
+    case status, maximize, previous, undo, dive, ice, hud, keys, prompt, launcher, windows
     case apply(String)
     // Any window, by words of its app name and title.
     case find(String)
@@ -20,12 +20,12 @@ public enum Command: Equatable, Sendable {
     case music(MusicAction)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | music [toggle|next|previous|shuffle]"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | music [toggle|next|previous|shuffle]"
 
     // In the order the prompt offers them.
     public static let verbs = [
         "switch", "find", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
-        "cycle", "prompt", "launcher", "music", "status",
+        "cycle", "prompt", "launcher", "windows", "music", "status",
     ]
 
 
@@ -46,6 +46,7 @@ public enum Command: Equatable, Sendable {
         case "keys": try none(); self = .keys
         case "prompt": try none(); self = .prompt
         case "launcher": try none(); self = .launcher
+        case "windows": try none(); self = .windows
         case "music":
             // Bare `music` picks a folder; `pick` is only its name inside.
             guard args.count <= 1, let action = args.first.map({ MusicAction(rawValue: $0.lowercased()) }) ?? .pick,
@@ -112,6 +113,7 @@ extension Command {
         case .keys: "keys"
         case .prompt: "prompt"
         case .launcher: "launcher"
+        case .windows: "windows"
         case let .apply(p): "apply \(p)"
         case let .find(q): "find \(q)"
         case let .split(s): "split " + (s < 0 ? "left" : s > 0 ? "right" : "reset")

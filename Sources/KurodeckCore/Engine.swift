@@ -29,7 +29,7 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice])
+        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID])
     }
     private var picking: Picking?
     private var rules: Rules?
@@ -169,6 +169,9 @@ public final class Engine {
         case let .picked(i):
             switch picking {
             case let .launcher(urls) where urls.indices.contains(i): platform.open(url: urls[i])
+            case let .windows(refs) where refs.indices.contains(i):
+                findCache = nil
+                platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
             case let .bluetooth(devices) where devices.indices.contains(i):
                 if !devices[i].connected { hud?.bluetoothConnecting() }
@@ -334,6 +337,11 @@ public final class Engine {
         case .keys: showKeys()
         case .prompt: platform.showPrompt()
         case .launcher: toggleLauncher(under: hud?.barItem("launcher"))
+        case .windows:
+            // Fresh, as the list is what's open the moment it's asked for.
+            findCache = nil
+            let list = findables()
+            togglePicker(.windows(list.map(\.ref)), title: "WINDOWS", list.map(\.label), under: nil)
         case let .music(action):
             let item = hud?.barItem("music")
             switch action {
