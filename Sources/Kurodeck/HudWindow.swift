@@ -689,7 +689,7 @@ enum HudPopup {
 
     // Under `item` on the bar clicked, or for a key the bar under the pointer;
     // without one, near the top of the screen with the pointer.
-    static func toggle(item: Int?, title: String, choices: [String]) {
+    static func toggle(item: Int?, title: String, choices: [String], preselect: Bool = true) {
         // The bar the item is on, which on a split bar can be another screen's.
         let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }
         let anchor = found?.frame
@@ -704,7 +704,7 @@ enum HudPopup {
             place(content(title: title, lines: ["(nothing)"]), anchor: anchor, key: false)
             return closeOnClicks()
         }
-        let picker = Picker(title: title, choices: choices) { choice in
+        let picker = Picker(title: title, choices: choices, preselect: preselect) { choice in
             close()
             HudWindow.onEvent?(.picked(choice))
         }
@@ -956,10 +956,12 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var shown: [Int] = []
     private var rows: [PickerRow] = []
     private var selected = 0
+    private let preselect: Bool
     private let rowH: CGFloat = 22
 
-    init(title: String, choices: [String], pick: @escaping (Int) -> Void) {
+    init(title: String, choices: [String], preselect: Bool, pick: @escaping (Int) -> Void) {
         self.choices = choices
+        self.preselect = preselect
         self.pick = pick
         let pad = HudPopup.pad, headerH = HudPopup.headerH, fieldH: CGFloat = 28
         let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
@@ -1002,7 +1004,8 @@ private final class Picker: NSObject, NSTextFieldDelegate {
 
     private func refilter() {
         shown = pickerMatches(choices, field.stringValue)
-        selected = 0
+        // Typing to filter is a choice, so it picks the first match.
+        selected = preselect || !field.stringValue.isEmpty ? 0 : -1
         rows.forEach { $0.removeFromSuperview() }
         let width = scroll.frame.width
         // At least the scroll's height: a shorter list would sit at its bottom.

@@ -203,7 +203,9 @@ public protocol Platform: AnyObject {
     func updateHudPopup(item: Int, lines: [String])
     // A list to type-filter and pick from, under that bar item or, when nil, near
     // the top of the screen with the pointer. A pick closes it and posts `picked`.
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?)
+    // Without `preselect` no row is picked until an arrow or a filter picks one,
+    // so a stray Return does nothing.
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Bool)
     // A list with this title is open, which a toggle would close.
     func pickerShowing(_ title: String) -> Bool
     func subfolders(of folder: URL) -> [URL]
@@ -399,4 +401,10 @@ public func usableFrame(containing rect: CGRect, screens: [ScreenInfo]) -> CGRec
     }
     guard let best = screens.max(by: { area($0) < area($1) }), area(best) > 0 else { return nil }
     return best.usable
+}
+
+extension Platform {
+    public func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
+        togglePicker(title, choices, under: item, preselect: true)
+    }
 }

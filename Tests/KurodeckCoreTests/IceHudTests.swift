@@ -597,25 +597,76 @@ struct HudTests {
         engine.handle(.hudClicked(HudRows.markItem))
         #expect(s.platform.pickers.last?.title == Engine.powerTitle)
         #expect(s.platform.pickers.last?.item == HudRows.markItem)
+        #expect(s.platform.preselected.last == false)
         s.platform.quittableApps = ["Zed", "Helium"]
         engine.handle(.picked(0))
         #expect(s.platform.quits == 1 && s.platform.shutDowns == 0)
     }
 
-    @Test func shutDownWaitsForEveryAppToQuit() throws {
-        let (s, engine) = try scene(#"{ "position": "top" }"#)
-        s.platform.quittableApps = ["Zed", "Helium"]
+    private func askShutDown(_ engine: Engine) {
         engine.handle(.hudClicked(HudRows.markItem))
         engine.handle(.picked(1))
+    }
+
+    @Test func shutDownAsksFirst() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        s.platform.quittableApps = ["Zed"]
+        askShutDown(engine)
+        #expect(s.platform.pickers.last?.title == Engine.confirmTitle)
+        #expect(s.platform.quits == 0)
+        engine.handle(.picked(0))
+        #expect(s.platform.quits == 0 && s.platform.shutDowns == 0)
+        askShutDown(engine)
+        engine.handle(.picked(1))
+        #expect(s.platform.quits == 1 && s.platform.shutDowns == 1)
+    }
+
+    @Test func shutDownWaitsForSlowAppsAndGivesUpOnHoldouts() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        s.platform.quittableApps = ["Zed", "Xcode"]
+        s.platform.slow = ["Xcode"]
+        askShutDown(engine)
+        engine.handle(.picked(1))
+        #expect(s.platform.shutDowns == 0)
+        #expect(s.platform.alerts.last == "Shutting down once every app has quit")
+        s.platform.quittableApps = []
+        s.clock.advance(0.6)
         #expect(s.platform.shutDowns == 1)
 
-        s.platform.quittableApps = ["Zed", "Pages"]
+        s.platform.quittableApps = ["Pages"]
         s.platform.holdouts = ["Pages"]
-        engine.handle(.hudClicked(HudRows.markItem))
+        askShutDown(engine)
         engine.handle(.picked(1))
         s.clock.advance(Engine.shutDownWait + 1)
         #expect(s.platform.shutDowns == 1)
         #expect(s.platform.alerts.last == "Not shutting down")
+        #expect(!engine.shutDownPending)
+    }
+
+    @Test func aPendingShutDownCanBeCancelled() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        s.platform.quittableApps = ["Pages"]
+        s.platform.holdouts = ["Pages"]
+        askShutDown(engine)
+        engine.handle(.picked(1))
+        engine.handle(.hudClicked(HudRows.markItem))
+        #expect(s.platform.pickers.last?.title == Engine.pendingTitle)
+        engine.handle(.picked(0))
+        #expect(!engine.shutDownPending)
+        s.platform.quittableApps = []
+        s.clock.advance(1)
+        #expect(s.platform.shutDowns == 0)
+
+        // Quitting alone also drops one that's waiting, as does a reload.
+        s.platform.quittableApps = ["Pages"]
+        askShutDown(engine)
+        engine.handle(.picked(1))
+        engine.quitAll(thenShutDown: false)
+        #expect(!engine.shutDownPending)
+        askShutDown(engine)
+        engine.handle(.picked(1))
+        engine.stop()
+        #expect(!engine.shutDownPending && s.platform.alerts.last == "Shutdown cancelled")
     }
 
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {

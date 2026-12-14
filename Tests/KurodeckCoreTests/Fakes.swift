@@ -237,8 +237,10 @@ final class FakePlatform: Platform {
     func meetings() -> MeetingFeed { meetingFeed }
     private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
     private(set) var pickerOpen: String?
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
+    private(set) var preselected: [Bool] = []
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Bool) {
         pickers.append((title, choices, item))
+        preselected.append(preselect)
         pickerOpen = pickerOpen == title ? nil : title
     }
     func pickerShowing(_ title: String) -> Bool { pickerOpen == title }
@@ -261,9 +263,11 @@ final class FakePlatform: Platform {
     var holdouts: [String] = []
     private(set) var quits = 0
     private(set) var shutDowns = 0
+    // A slow app goes at the next check rather than at once.
+    var slow: [String] = []
     func quitApps() {
         quits += 1
-        quittableApps = quittableApps.filter(holdouts.contains)
+        quittableApps = quittableApps.filter { holdouts.contains($0) || slow.contains($0) }
     }
     func shutDown() { shutDowns += 1 }
     private(set) var bluetoothSets: [(address: String, connected: Bool)] = []

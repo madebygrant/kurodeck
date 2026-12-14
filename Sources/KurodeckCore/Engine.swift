@@ -29,7 +29,7 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power
+        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmShutDown, cancelShutDown
     }
     private var picking: Picking?
     private var shutDownCheck: Cancellable?
@@ -119,6 +119,11 @@ public final class Engine {
     }
 
     public func stop() {
+        // Said, so a reload mid-wait doesn't leave a shutdown that never comes.
+        if shutDownPending {
+            cancelShutDown()
+            platform.showAlert(Notice("Shutdown cancelled", "The config reloaded while apps were quitting."))
+        }
         waits.cancelAll()
         layouts.stop()
         switcher.stop()
@@ -174,7 +179,13 @@ public final class Engine {
                 findCache = nil
                 platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
-            case .power where Self.powerChoices.indices.contains(i): quitAll(thenShutDown: i == 1)
+            case .power where i == 0: quitAll(thenShutDown: false)
+            case .power where i == 1:
+                togglePicker(.confirmShutDown, title: Self.confirmTitle, Self.confirmChoices, under: HudRows.markItem, preselect: false)
+            case .confirmShutDown where i == 1: quitAll(thenShutDown: true)
+            case .cancelShutDown where i == 0:
+                cancelShutDown()
+                platform.showAlert(Notice("Shutdown cancelled"))
             case let .bluetooth(devices) where devices.indices.contains(i):
                 if !devices[i].connected { hud?.bluetoothConnecting() }
                 platform.setBluetooth(devices[i].address, connected: !devices[i].connected)
@@ -387,22 +398,41 @@ public final class Engine {
 
     static let powerTitle = "KURODECK"
     static let powerChoices = ["Quit all apps", "Quit all apps and shut down"]
+    static let confirmTitle = "SHUT DOWN?"
+    static let confirmChoices = ["Cancel", "Yes, quit all apps and shut down"]
+    static let pendingTitle = "SHUTTING DOWN"
     static let shutDownWait = 30.0
 
+    var shutDownPending: Bool { shutDownCheck != nil }
+
+    // While a shutdown waits on apps, the mark offers only to cancel it.
     func togglePower() {
-        togglePicker(.power, title: Self.powerTitle, Self.powerChoices, under: HudRows.markItem)
+        if shutDownPending {
+            togglePicker(.cancelShutDown, title: Self.pendingTitle, ["Cancel shutdown"], under: HudRows.markItem, preselect: false)
+        } else {
+            togglePicker(.power, title: Self.powerTitle, Self.powerChoices, under: HudRows.markItem, preselect: false)
+        }
     }
 
     // Shuts down only once every app has gone, so one still asking about
     // unsaved work keeps it, and nothing's left for macOS to reopen.
     func quitAll(thenShutDown: Bool) {
+        cancelShutDown()
+        platform.quitApps()
+        guard thenShutDown else { return }
+        shutDownWhenQuit(by: scheduler.now + Self.shutDownWait)
+        if shutDownPending {
+            platform.showAlert(Notice("Shutting down once every app has quit", "Click the Kurodeck mark to cancel."))
+        }
+    }
+
+    func cancelShutDown() {
         shutDownCheck?.cancel()
         shutDownCheck = nil
-        platform.quitApps()
-        if thenShutDown { shutDownWhenQuit(by: scheduler.now + Self.shutDownWait) }
     }
 
     private func shutDownWhenQuit(by deadline: Double) {
+        shutDownCheck = nil
         let left = platform.quittableApps
         if left.isEmpty { return platform.shutDown() }
         guard scheduler.now < deadline else {
@@ -414,9 +444,9 @@ public final class Engine {
     static let windowsTitle = "WINDOWS"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
-    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?) {
+    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?, preselect: Bool = true) {
         picking = what
-        platform.togglePicker(title, names, under: item)
+        platform.togglePicker(title, names, under: item, preselect: preselect)
     }
 
     // Checks names and counts without acting, so the prompt can keep a typo

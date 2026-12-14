@@ -259,11 +259,14 @@ Return; Esc closes it. Bind `launcher` to a key to open the same list
 without the mouse: under the bar's `launcher` item while the HUD shows it,
 otherwise near the top of the screen with the pointer.
 Click the Kurodeck mark at the bar's left end for two choices: quit all apps,
-or quit all apps and shut down. Each app quits as with Cmd-Q, so one with
-unsaved work asks first; Finder and Kurodeck stay. The shutdown waits until
-every app has gone, so nothing reopens at the next login, and gives up after
-30 seconds with a note naming what's still open. macOS asks once to let
-Kurodeck control System Events, which does the shutdown.
+or quit all apps and shut down, which asks again first. Neither row is picked
+until you use the arrows or click, so a stray Return does nothing. Each app
+quits as with Cmd-Q, so one with unsaved work asks first; Finder and Kurodeck
+stay. The shutdown waits until every app has gone, so none of them reopens at
+the next login (Finder's windows and Kurodeck itself may). While it waits, the
+mark offers to cancel it; after 30 seconds it gives up with a note naming
+what's still open. macOS asks once to let Kurodeck control System Events,
+which does the shutdown.
 `meeting` is the event on now or next today, from the accounts in the
 Calendar app (macOS asks for access once): it counts down and turns red
 `alertBefore` minutes out (5 unless set), and a click joins its Zoom, Meet

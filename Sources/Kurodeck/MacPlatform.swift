@@ -637,8 +637,8 @@ final class MacPlatform: Platform {
 
     func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
 
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
-        HudPopup.toggle(item: item, title: title, choices: choices)
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Bool) {
+        HudPopup.toggle(item: item, title: title, choices: choices, preselect: preselect)
     }
 
     func pickerShowing(_ title: String) -> Bool { HudPopup.showing(title: title) }
@@ -691,19 +691,29 @@ final class MacPlatform: Platform {
 
     private var quittable: [NSRunningApplication] {
         NSWorkspace.shared.runningApplications.filter {
-            $0.activationPolicy == .regular && $0 != .current && $0.bundleIdentifier != "com.apple.finder" && !$0.isTerminated
+            $0.activationPolicy == .regular && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+                && $0.bundleIdentifier != "com.apple.finder" && !$0.isTerminated
         }
     }
     var quittableApps: [String] { quittable.map { $0.localizedName ?? $0.bundleIdentifier ?? "?" } }
     func quitApps() { quittable.forEach { $0.terminate() } }
 
     // Through System Events, which macOS asks about once under Automation.
+    // Off main: the call waits on that prompt, and the keys and HUD mustn't.
     func shutDown() {
-        var error: NSDictionary?
-        NSAppleScript(source: #"tell application "System Events" to shut down"#)?.executeAndReturnError(&error)
-        guard let error else { return }
-        showAlert(Notice("Couldn't shut down", "Allow Kurodeck to control System Events in System Settings > Privacy & Security > Automation.",
-                         code: "\(error[NSAppleScript.errorMessage] ?? error)"))
+        DispatchQueue.global(qos: .userInitiated).async {
+            var error: NSDictionary?
+            NSAppleScript(source: #"tell application "System Events" to shut down"#)?.executeAndReturnError(&error)
+            guard let error else { return }
+            let message = "\(error[NSAppleScript.errorMessage] ?? error)"
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    Toasts.show(Notice("Couldn't shut down",
+                                       "Allow Kurodeck to control System Events in System Settings > Privacy & Security > Automation.",
+                                       code: message))
+                }
+            }
+        }
     }
     func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
 
