@@ -231,6 +231,11 @@ public protocol Platform: AnyObject {
     // Read access turned down; a calendar not yet asked about isn't.
     var calendarDenied: Bool { get }
     func setBluetooth(_ address: String, connected: Bool)
+    // Apps with a Dock icon, by name; Finder and Kurodeck stay, so they aren't here.
+    var quittableApps: [String] { get }
+    // Asks each of those to quit, as Cmd-Q would: one with unsaved work asks first.
+    func quitApps()
+    func shutDown()
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)
     // The `.app` bundles in ~/Applications, and /Applications and

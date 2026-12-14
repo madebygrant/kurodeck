@@ -688,6 +688,23 @@ final class MacPlatform: Platform {
     var bluetoothDevices: [BluetoothDevice]? { bluetooth.devices }
     var bluetoothDenied: Bool { bluetooth.denied }
     var calendarDenied: Bool { calendar.denied }
+
+    private var quittable: [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && $0 != .current && $0.bundleIdentifier != "com.apple.finder" && !$0.isTerminated
+        }
+    }
+    var quittableApps: [String] { quittable.map { $0.localizedName ?? $0.bundleIdentifier ?? "?" } }
+    func quitApps() { quittable.forEach { $0.terminate() } }
+
+    // Through System Events, which macOS asks about once under Automation.
+    func shutDown() {
+        var error: NSDictionary?
+        NSAppleScript(source: #"tell application "System Events" to shut down"#)?.executeAndReturnError(&error)
+        guard let error else { return }
+        showAlert(Notice("Couldn't shut down", "Allow Kurodeck to control System Events in System Settings > Privacy & Security > Automation.",
+                         code: "\(error[NSAppleScript.errorMessage] ?? error)"))
+    }
     func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
 
     var airDropMode: AirDropMode {

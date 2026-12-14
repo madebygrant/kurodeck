@@ -592,6 +592,32 @@ struct HudTests {
         #expect(both.bootLines(hotkeyProblems: [], trusted: true)[3] == BootLine("ACCESS", "CALENDAR BLUETOOTH OFF", ok: false))
     }
 
+    @Test func theMarkOpensQuitAndShutDown() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        engine.handle(.hudClicked(HudRows.markItem))
+        #expect(s.platform.pickers.last?.title == Engine.powerTitle)
+        #expect(s.platform.pickers.last?.item == HudRows.markItem)
+        s.platform.quittableApps = ["Zed", "Helium"]
+        engine.handle(.picked(0))
+        #expect(s.platform.quits == 1 && s.platform.shutDowns == 0)
+    }
+
+    @Test func shutDownWaitsForEveryAppToQuit() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        s.platform.quittableApps = ["Zed", "Helium"]
+        engine.handle(.hudClicked(HudRows.markItem))
+        engine.handle(.picked(1))
+        #expect(s.platform.shutDowns == 1)
+
+        s.platform.quittableApps = ["Zed", "Pages"]
+        s.platform.holdouts = ["Pages"]
+        engine.handle(.hudClicked(HudRows.markItem))
+        engine.handle(.picked(1))
+        s.clock.advance(Engine.shutDownWait + 1)
+        #expect(s.platform.shutDowns == 1)
+        #expect(s.platform.alerts.last == "Not shutting down")
+    }
+
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {
         let (_, corner) = try scene(#"{ "position": "topLeft" }"#)
         #expect(!corner.hudBoots)

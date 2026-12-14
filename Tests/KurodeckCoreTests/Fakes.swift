@@ -256,6 +256,16 @@ final class FakePlatform: Platform {
     var bluetoothDevices: [BluetoothDevice]? = []
     var bluetoothDenied = false
     var calendarDenied = false
+    var quittableApps: [String] = []
+    // Apps that ignore a quit, as one asking about unsaved work does.
+    var holdouts: [String] = []
+    private(set) var quits = 0
+    private(set) var shutDowns = 0
+    func quitApps() {
+        quits += 1
+        quittableApps = quittableApps.filter(holdouts.contains)
+    }
+    func shutDown() { shutDowns += 1 }
     private(set) var bluetoothSets: [(address: String, connected: Bool)] = []
     func setBluetooth(_ address: String, connected: Bool) { bluetoothSets.append((address, connected)) }
     var airDropMode: AirDropMode = .contacts

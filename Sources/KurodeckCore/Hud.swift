@@ -55,6 +55,9 @@ public enum HudCorner: String, Sendable {
 }
 
 public struct HudRows: Sendable, Equatable {
+    // The bar's mark takes clicks as this item.
+    public static let markItem = -1
+
     public var left: [HudRow] = []
     public var middle: [HudRow] = []
     public var right: [HudRow] = []

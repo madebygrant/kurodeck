@@ -33,6 +33,8 @@
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Shutting down from the HUD's menu goes through System Events.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>The HUD's bluetooth item shows and connects your paired devices.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

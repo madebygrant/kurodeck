@@ -366,6 +366,7 @@ enum HudWindow {
             mark.layer?.shadowRadius = 3
             mark.layer?.shadowOpacity = 0.6
             putIcon(mark, pad)
+            root.regions.append((NSRect(x: pad - 6, y: 0, width: mark.frame.width + 12, height: h), HudRows.markItem, nil))
             x += mark.frame.width + 14
             fill(root, NSRect(x: x, y: ((h - 12) / 2).rounded(), width: 1, height: 12), NSColor(white: 1, alpha: 0.1))
             x += 1 + 14
