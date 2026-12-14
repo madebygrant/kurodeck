@@ -566,6 +566,27 @@ struct HudTests {
         #expect(s.platform.hud?.left.map(\.flicker) == [true, false, true])
     }
 
+    @Test func theBootLogSumsUpWhatStarted() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "screen": "span" }"#)
+        _ = s
+        #expect(engine.hudBoots)
+        let clean = engine.bootLines(hotkeyProblems: [], missing: [])
+        #expect(clean.map(\.label) == ["SCREENS", "PROFILE", "HOTKEYS", "ACCESS", "STATUS"])
+        #expect(clean.first?.value == "1 · SPAN")
+        #expect(clean.last == BootLine("STATUS", "HUD ONLINE"))
+        let bad = engine.bootLines(hotkeyProblems: ["⌃⌥W taken"], missing: ["ACCESSIBILITY"])
+        #expect(bad[2].ok == false && bad[2].value.hasSuffix("1 WON'T WORK"))
+        #expect(bad[3] == BootLine("ACCESS", "ACCESSIBILITY OFF", ok: false))
+        #expect(bad.last == BootLine("STATUS", "2 TO FIX", ok: false))
+    }
+
+    @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {
+        let (_, corner) = try scene(#"{ "position": "topLeft" }"#)
+        #expect(!corner.hudBoots)
+        let (_, hidden) = try scene(#"{ "hidden": true }"#)
+        #expect(!hidden.hudBoots)
+    }
+
     @Test func bluetoothShowsWhatsConnected() throws {
         let (s, engine) = try scene(#"{ "items": ["bluetooth"] }"#)
         #expect(values(s) == ["BT=0"])

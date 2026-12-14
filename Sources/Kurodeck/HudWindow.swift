@@ -505,10 +505,70 @@ final class BarView: NSView {
         Scramble.run(field)
     }
 
+    // The boot's spark, which a redraw mid-boot keeps.
+    private var spark: CALayer?
+
+    // Shows the bar from the left as an edge sweeps across it, a spark of the
+    // accent riding the edge on the windows' side. `begin` is in media time.
+    func sweep(from begin: CFTimeInterval, for dur: CFTimeInterval, top: Bool) {
+        guard let layer else { return }
+        endSweep()
+        let w = bounds.width, edge: CGFloat = 80, total = w + edge
+        let mask = CAGradientLayer()
+        mask.startPoint = CGPoint(x: 0, y: 0.5)
+        mask.endPoint = CGPoint(x: 1, y: 0.5)
+        mask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+        mask.locations = [0, NSNumber(value: Double(w / total)), 1]
+        mask.frame = CGRect(x: 0, y: 0, width: total, height: bounds.height)
+        let slide = CABasicAnimation(keyPath: "position.x")
+        slide.fromValue = -total / 2
+        slide.toValue = total / 2
+        slide.beginTime = begin
+        slide.duration = dur
+        slide.fillMode = .backwards
+        mask.add(slide, forKey: "sweep")
+        layer.mask = mask
+        let spark = CALayer()
+        spark.frame = CGRect(x: -edge, y: top ? 0 : bounds.height - 2, width: 60, height: 2)
+        spark.backgroundColor = Theme.accent.cgColor
+        spark.shadowColor = Theme.accent.cgColor
+        spark.shadowRadius = 4
+        spark.shadowOpacity = 1
+        spark.shadowOffset = .zero
+        spark.opacity = 0
+        let ride = CABasicAnimation(keyPath: "position.x")
+        ride.fromValue = -edge
+        ride.toValue = w
+        let show = CAKeyframeAnimation(keyPath: "opacity")
+        show.values = [1, 1, 0]
+        show.keyTimes = [0, 0.85, 1]
+        let group = CAAnimationGroup()
+        group.animations = [ride, show]
+        group.beginTime = begin
+        group.duration = dur
+        spark.add(group, forKey: "ride")
+        layer.addSublayer(spark)
+        self.spark = spark
+        let left = begin - CACurrentMediaTime() + dur + 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self, weak mask] in
+            MainActor.assumeIsolated {
+                guard let self, let mask, self.layer?.mask === mask else { return }
+                self.endSweep()
+            }
+        }
+    }
+
+    // Straight to the finished bar.
+    func endSweep() {
+        layer?.mask = nil
+        spark?.removeFromSuperlayer()
+        spark = nil
+    }
+
     // Clears the last drawing; the wash and the scroll leftover stay.
     func reset() {
         subviews.forEach { $0.removeFromSuperview() }
-        layer?.sublayers?.filter { $0 !== wash }.forEach { $0.removeFromSuperlayer() }
+        layer?.sublayers?.filter { $0 !== wash && $0 !== spark }.forEach { $0.removeFromSuperlayer() }
         regions = []
     }
 
@@ -1058,3 +1118,146 @@ private final class Scramble: NSObject {
     }
 }
 
+// The HUD starting: the bars draw in from the left edge of the leftmost one,
+// and a log under it lists the checks. A clean log folds away by itself; one
+// with a problem stays until a click. Any key skips to the end.
+extension HudWindow {
+    private static var bootLog: NSPanel?
+    private static var bootMonitors: [Any] = []
+    private static var bootGen = 0
+    private static let sweepFor = 0.5
+    private static let rowEvery = 0.1
+
+    static func boot(_ lines: [BootLine]) {
+        let shown = bars.filter(\.isVisible).sorted { $0.frame.minX < $1.frame.minX }
+        guard let first = shown.first, let last = shown.last else { return }
+        bootGen += 1
+        let ok = lines.allSatisfy(\.ok)
+        if Motion.allowed {
+            let minX = first.frame.minX, total = last.frame.maxX - minX, begin = CACurrentMediaTime() + 0.05
+            for bar in shown {
+                (bar.contentView as? BarView)?.sweep(from: begin + sweepFor * Double((bar.frame.minX - minX) / total),
+                                                    for: sweepFor * Double(bar.frame.width / total), top: barTop)
+            }
+        }
+        // Without motion only a problem is worth a log.
+        guard Motion.allowed || !ok else { return }
+        showLog(lines, under: first, ok: ok)
+        watchForSkip(ok: ok)
+    }
+
+    private static func showLog(_ lines: [BootLine], under bar: NSPanel, ok: Bool) {
+        let pad = HudPopup.pad, headerH = HudPopup.headerH, rowH: CGFloat = 20
+        let header = HudPopup.field("KURODECK · BOOT", Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+        let rows = lines.enumerated().map { i, line -> (NSTextField, NSTextField) in
+            let final = i == lines.count - 1
+            let color = !line.ok ? Theme.danger : final ? Theme.accent : Theme.soft
+            return (HudPopup.field(line.label, Theme.mono(10, .medium), Theme.muted),
+                    HudPopup.field(line.value, Theme.mono(12, final || !line.ok ? .semibold : .regular), color))
+        }
+        let labelW = rows.map(\.0.frame.width).max() ?? 0, valueW = rows.map(\.1.frame.width).max() ?? 0
+        let width = ceil(max(pad * 2 + labelW + 16 + valueW, header.frame.width + 20 + pad * 2, 240))
+        let height = ceil(headerH + CGFloat(rows.count) * rowH + pad - 2)
+        let root = HudPopup.chrome(width: width, height: height, header: header)
+        for (i, (label, value)) in rows.enumerated() {
+            let y = height - headerH - 6 - CGFloat(i + 1) * rowH + 2
+            value.setFrameOrigin(NSPoint(x: pad + labelW + 16, y: y))
+            let baseline = y + value.lastBaselineOffsetFromBottom
+            label.setFrameOrigin(NSPoint(x: pad, y: (baseline - label.lastBaselineOffsetFromBottom).rounded()))
+            root.addSubview(label)
+            root.addSubview(value)
+        }
+        let panel = bootLog ?? clickThroughPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1))
+        bootLog = panel
+        panel.contentView = root
+        // One with a problem takes the click that closes it.
+        panel.ignoresMouseEvents = ok
+        let f = bar.frame
+        panel.setFrame(NSRect(x: f.minX + 12, y: barTop ? f.minY - 6 - height : f.maxY + 6, width: width, height: height), display: true)
+        panel.orderFrontRegardless()
+        let now = CACurrentMediaTime()
+        if Motion.allowed {
+            if let frame = root.layer?.sublayers?.first(where: { $0 is CAShapeLayer }) as? CAShapeLayer {
+                let trace = CABasicAnimation(keyPath: "strokeEnd")
+                trace.fromValue = 0
+                trace.toValue = 1
+                trace.duration = 0.14
+                frame.add(trace, forKey: "trace")
+            }
+            // Each check lands as the sweep passes, the summing-up line last.
+            for (i, (label, value)) in rows.enumerated() {
+                for v in [label, value] {
+                    v.wantsLayer = true
+                    let show = CABasicAnimation(keyPath: "opacity")
+                    show.fromValue = 0
+                    show.toValue = 1
+                    show.duration = 0.08
+                    show.beginTime = now + 0.12 + Double(i) * rowEvery
+                    show.fillMode = .backwards
+                    v.layer?.add(show, forKey: "show")
+                }
+            }
+        }
+        guard ok else { return }
+        let gen = bootGen
+        let shownFor = 0.12 + Double(rows.count) * rowEvery + 0.45
+        DispatchQueue.main.asyncAfter(deadline: .now() + shownFor) {
+            MainActor.assumeIsolated { if bootGen == gen { endBoot() } }
+        }
+    }
+
+    // A key skips to the finished bar; a click closes a log left up for a problem.
+    private static func watchForSkip(ok: Bool) {
+        stopWatching()
+        if let keys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { _ in
+            MainActor.assumeIsolated { skip(ok: ok) }
+        }) { bootMonitors.append(keys) }
+        if !ok, let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { _ in
+            MainActor.assumeIsolated { endBoot() }
+        }) { bootMonitors.append(clicks) }
+        if !ok, let mine = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { event in
+            MainActor.assumeIsolated { if event.window === bootLog { endBoot() } }
+            return event
+        }) { bootMonitors.append(mine) }
+    }
+
+    private static func stopWatching() {
+        bootMonitors.forEach { NSEvent.removeMonitor($0) }
+        bootMonitors = []
+    }
+
+    private static func skip(ok: Bool) {
+        bars.forEach { ($0.contentView as? BarView)?.endSweep() }
+        if ok { endBoot() } else if bootMonitors.count > 1 {
+            // The bar's done; the log waits for its click.
+            NSEvent.removeMonitor(bootMonitors.removeFirst())
+        }
+    }
+
+    // Folds the log to a line and lets the bars be.
+    private static func endBoot() {
+        stopWatching()
+        bootGen += 1
+        guard let panel = bootLog, panel.isVisible else { return }
+        guard Motion.allowed, let layer = panel.contentView?.layer else { return panel.orderOut(nil) }
+        let mid = layer.bounds.height / 2
+        let fold = CABasicAnimation(keyPath: "transform")
+        fold.toValue = CATransform3DConcat(CATransform3DConcat(CATransform3DMakeTranslation(0, -mid, 0), CATransform3DMakeScale(1, 0.02, 1)),
+                                           CATransform3DMakeTranslation(0, mid, 0))
+        fold.duration = 0.09
+        fold.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        fold.fillMode = .forwards
+        fold.isRemovedOnCompletion = false
+        let gen = bootGen
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated {
+                guard bootGen == gen else { return }
+                panel.orderOut(nil)
+                layer.removeAnimation(forKey: "fold")
+            }
+        }
+        layer.add(fold, forKey: "fold")
+        CATransaction.commit()
+    }
+}

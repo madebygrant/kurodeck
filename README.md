@@ -236,6 +236,12 @@ track, AirDrop and the next meeting scramble through other glyphs for a moment
 as they change, and dropdowns and lists trace their frame and fill in top down
 as they open, folding to a line as they close. Reduce Motion in Accessibility
 turns those animations off.
+When Kurodeck starts, and when the Mac wakes, a bar HUD boots: it draws in from
+the left edge of the leftmost screen, and a log under it lists the screens, the
+profile, the hotkeys and the permissions the HUD needs. With all of it fine the
+log folds away after about a second; anything wrong is red, and the log stays
+until you click. Any key skips to the finished bar. With Reduce Motion the bar
+just appears, and the log only shows when something's wrong.
 `bluetooth` shows how many devices are connected. Click
 it for your paired devices, connected ones first with a `●`, and pick one to
 connect or disconnect it; the bar shows CONNECTING until it's done, and FAILED

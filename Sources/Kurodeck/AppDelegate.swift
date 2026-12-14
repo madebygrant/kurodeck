@@ -1,5 +1,7 @@
 import AppKit
 import Carbon
+import CoreBluetooth
+import EventKit
 import ServiceManagement
 import KurodeckCore
 
@@ -40,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher.start()
         syncLoginItem(fromMenu: false)
 
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(bootHud), name: NSWorkspace.didWakeNotification, object: nil)
         // Letter keys map through the layout, so a layout switch moves them.
         // Delivered immediately: a background app would otherwise get it late.
         DistributedNotificationCenter.default().addObserver(
@@ -77,6 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Theme.palette = config.palette
             prompt.themeChanged()
         }
+        // A reload rebuilds the HUD too, but only a launch boots it.
+        let launching = self.engine == nil
         let carry = self.engine?.carry
         self.engine?.stop()
         let engine = Engine(config: config, platform: platform, scheduler: scheduler)
@@ -84,14 +90,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.engine = engine
         warnedHotkeys = []
         bindHotkeys()
+        if launching { bootHud() }
         log.info("started, profile \(engine.profile ?? "none", privacy: .public)")
     }
 
     @objc private func inputSourceChanged() { bindHotkeys() }
 
+    // The boot log's checks, also after a wake.
+    @objc private func bootHud() {
+        guard let engine, engine.hudBoots else { return }
+        var missing: [String] = []
+        if !AXIsProcessTrusted() { missing.append("ACCESSIBILITY") }
+        if engine.hudUses("meeting") || engine.hudUses("date"),
+           [.denied, .restricted].contains(EKEventStore.authorizationStatus(for: .event)) { missing.append("CALENDAR") }
+        if engine.hudUses("bluetooth"), [.denied, .restricted].contains(CBManager.authorization) { missing.append("BLUETOOTH") }
+        HudWindow.boot(engine.bootLines(hotkeyProblems: hotkeyProblems, missing: missing))
+    }
+
+    private var hotkeyProblems: [String] = []
+
     private func bindHotkeys() {
         engine?.keysRebound()
         let problems = hotkeys.bindAll(engine?.bindings ?? [])
+        hotkeyProblems = problems
         let fresh = problems.filter { !warnedHotkeys.contains($0) }
         warnedHotkeys.formUnion(fresh)
         guard !fresh.isEmpty else { return }
