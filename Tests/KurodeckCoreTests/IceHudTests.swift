@@ -386,6 +386,25 @@ struct HudTests {
         #expect(s.platform.hud?.placement == .bar(top: true, reserve: true, split: true))
     }
 
+    @Test func aSplitBarPutsTheMarkAndLeftItemsFirstAndTheRightItemsLast() {
+        let l = [HudRow("A", "1")], r = [HudRow("B", "2")]
+        let split = HudPlacement.bar(top: true, reserve: true, split: true)
+        #expect(split.bar(0, of: 3, left: l, right: r) == (l, [], true))
+        #expect(split.bar(1, of: 3, left: l, right: r) == ([], [], false))
+        #expect(split.bar(2, of: 3, left: l, right: r) == ([], r, false))
+        // One screen: the whole bar.
+        #expect(split.bar(0, of: 1, left: l, right: r) == (l, r, true))
+        #expect(HudPlacement.bar(top: true, reserve: true).bar(1, of: 2, left: l, right: r) == (l, r, true))
+    }
+
+    @Test func spanPutsTheHigherOfStackedScreensFirst() throws {
+        let (s, engine) = try scene(#"{ "screen": "span" }"#)
+        let above = CGRect(x: 0, y: -1440, width: 2560, height: 1440)
+        s.platform.screens.append(ScreenInfo(name: "Above", frame: above, usable: above))
+        engine.handle(.screensChanged)
+        #expect(s.platform.hud?.screens == [above, full])
+    }
+
     @Test func aBarThatStaysPutMovesNothing() throws {
         let (s, engine) = try scene("{}")
         let bar = CGRect(x: 0, y: 0, width: 2000, height: 28)

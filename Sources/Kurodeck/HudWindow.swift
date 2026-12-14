@@ -96,8 +96,8 @@ enum HudWindow {
 
     // With `passThrough` (a bar windows can go under), only the items take the
     // mouse; anywhere else a click reaches the window beneath.
-    // With `split`, the first bar has the mark and left items, the last the right ones.
-    static func showBars(left: [HudRow], right: [HudRow], in rects: [CGRect], top: Bool, passThrough: Bool, split: Bool = false) {
+    static func showBars(left: [HudRow], right: [HudRow], in rects: [CGRect], placement: HudPlacement, top: Bool,
+                         passThrough: Bool) {
         panel?.orderOut(nil)
         while bars.count < rects.count {
             let p = clickThroughPanel(level: .floating)
@@ -111,13 +111,13 @@ enum HudWindow {
         bars.dropFirst(rects.count).forEach { $0.orderOut(nil) }
         barTop = top
         for (i, (bar, rect)) in zip(bars, rects).enumerated() {
-            let first = !split || i == 0, last = !split || i == rects.count - 1
+            let content = placement.bar(i, of: rects.count, left: left, right: right)
             // One view kept across redraws, so a scroll gesture's leftover and the
             // hover survive the clock's tick.
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
             bar.setFrame(cocoa(rect), display: false)
-            _ = barContent(left: first ? left : [], right: last ? right : [], size: rect.size, top: top,
-                           mark: first, into: view)
+            _ = barContent(left: content.left, right: content.right, size: rect.size, top: top,
+                           mark: content.mark, into: view)
             if bar.contentView !== view { bar.contentView = view }
             bar.orderFrontRegardless()
             view.passThrough = passThrough
@@ -167,7 +167,10 @@ enum HudWindow {
 
     // Where an item sits on `bar` (or the first bar shown), in screen (top-left)
     // coordinates, for its popup.
-    static func frame(ofItem item: Int, on bar: NSWindow?) -> CGRect? {
+    static func frame(ofItem item: Int, on bar: NSWindow?) -> CGRect? { anchor(ofItem: item, on: bar)?.frame }
+
+    // As `frame(ofItem:on:)`, with the bar the item turned up on.
+    static func anchor(ofItem item: Int, on bar: NSWindow?) -> (frame: CGRect, bar: NSWindow)? {
         // A split bar has each item on one screen only.
         let shown = bars.filter { $0.isVisible && $0 === bar } + bars.filter { $0.isVisible && $0 !== bar }
         guard let (bar, view, local) = shown.lazy.compactMap({ b -> (NSWindow, BarView, NSRect)? in
@@ -177,7 +180,7 @@ enum HudWindow {
         }).first else { return nil }
         let screen = bar.convertToScreen(view.convert(local, to: nil))
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        return CGRect(x: screen.minX, y: primaryHeight - screen.maxY, width: screen.width, height: screen.height)
+        return (CGRect(x: screen.minX, y: primaryHeight - screen.maxY, width: screen.width, height: screen.height), bar)
     }
 
     static func hide() {
@@ -584,13 +587,14 @@ enum HudPopup {
     // Under `item` on the bar clicked, or for a key the bar under the pointer;
     // without one, near the top of the screen with the pointer.
     static func toggle(item: Int?, title: String, choices: [String]) {
-        let bar = HudWindow.activeBar ?? HudWindow.barUnderPointer
-        let anchor = item.flatMap { HudWindow.frame(ofItem: $0, on: bar) }
+        // The bar the item is on, which on a split bar can be another screen's.
+        let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }
+        let anchor = found?.frame
         let key = anchor == nil ? floating : item!
-        if open == key, openTitle == title, anchor == nil || openOn === bar { return close() }
+        if open == key, openTitle == title, anchor == nil || openOn === found?.bar { return close() }
         open = key
         openTitle = title
-        openOn = anchor == nil ? nil : bar
+        openOn = found?.bar
         generation += 1
         shown = nil
         guard !choices.isEmpty else {

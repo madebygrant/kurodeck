@@ -508,10 +508,10 @@ final class MacPlatform: Platform {
         case let .corner(corner):
             HudWindow.showPanel(left + right, corner: corner, in: first)
             reserveHud([])
-        case let .bar(top, reserve, split):
+        case let .bar(top, reserve, _):
             let h = HudWindow.barHeight
             let rects = areas.map { CGRect(x: $0.minX, y: top ? $0.minY : $0.maxY - h, width: $0.width, height: h) }
-            HudWindow.showBars(left: left, right: right, in: rects, top: top, passThrough: !reserve, split: split)
+            HudWindow.showBars(left: left, right: right, in: rects, placement: placement, top: top, passThrough: !reserve)
             reserveHud(reserve ? rects : [])
         }
     }

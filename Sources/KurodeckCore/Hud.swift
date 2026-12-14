@@ -54,6 +54,14 @@ public enum HudPlacement: Sendable, Equatable {
     // and the last the right ones.
     case bar(top: Bool, reserve: Bool, split: Bool = false)
     case corner(HudCorner)
+
+    // What bar `index` of `count` shows; only a split bar differs from bar to bar.
+    public func bar(_ index: Int, of count: Int, left: [HudRow], right: [HudRow])
+        -> (left: [HudRow], right: [HudRow], mark: Bool) {
+        guard case .bar(_, _, true) = self else { return (left, right, true) }
+        let first = index == 0, last = index == count - 1
+        return (first ? left : [], last ? right : [], first)
+    }
 }
 
 // A bar (or corner panel) of `hud.items` and `hud.right`, redrawn only when
@@ -130,7 +138,10 @@ final class Hud {
     private var screens: [CGRect] {
         let list = engine.platform.screens
         if block.screen == HudBlock.allScreens { return list.map(\.frame) }
-        if block.screen == HudBlock.spanScreens { return list.map(\.frame).sorted { $0.minX < $1.minX } }
+        // Stacked screens share a left edge; the higher one comes first.
+        if block.screen == HudBlock.spanScreens {
+            return list.map(\.frame).sorted { ($0.minX, $0.minY) < ($1.minX, $1.minY) }
+        }
         let spec = block.screen.flatMap { engine.config.screens[$0] }
         return [(spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero]
     }
