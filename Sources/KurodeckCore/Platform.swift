@@ -190,7 +190,7 @@ public protocol Platform: AnyObject {
     // `screens` are whole frames, one bar each; a corner panel uses the first.
     // The platform clears the menu bar and Dock. A reserving bar comes off its
     // screen's usable area, and a change to that posts `hudSpaceChanged`.
-    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screens: [CGRect])
+    func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect])
     func hideHud()
     // `sh -c`, off the main thread; `done` gets its output, trimmed, on main,
     // or `ERR <status>` or `TIMEOUT` when it printed nothing.

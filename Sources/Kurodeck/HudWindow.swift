@@ -96,7 +96,7 @@ enum HudWindow {
 
     // With `passThrough` (a bar windows can go under), only the items take the
     // mouse; anywhere else a click reaches the window beneath.
-    static func showBars(left: [HudRow], right: [HudRow], in rects: [CGRect], placement: HudPlacement, top: Bool,
+    static func showBars(_ rows: HudRows, in rects: [CGRect], placement: HudPlacement, top: Bool,
                          passThrough: Bool) {
         panel?.orderOut(nil)
         while bars.count < rects.count {
@@ -111,7 +111,7 @@ enum HudWindow {
         bars.dropFirst(rects.count).forEach { $0.orderOut(nil) }
         barTop = top
         for (i, (bar, rect)) in zip(bars, rects).enumerated() {
-            let content = placement.bar(i, of: rects.count, left: left, right: right)
+            let content = placement.bar(i, of: rects.count, left: rows.left, middle: rows.middle, right: rows.right)
             // One view kept across redraws, so a scroll gesture's leftover and the
             // hover survive the clock's tick.
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))

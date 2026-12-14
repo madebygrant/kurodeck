@@ -722,6 +722,13 @@
             "$ref": "#/definitions/hudItem"
           }
         },
+        "middle": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/hudItem"
+          },
+          "description": "With screen \"span\", items at the right end of the leftmost screen's bar."
+        },
         "reserve": {
           "type": "boolean",
           "description": "A bar keeps windows off it; false lets them under."

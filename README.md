@@ -194,7 +194,8 @@ from the prompt and the CLI.
 
 The HUD is a bar across one screen, or every screen. `items` fill it from the left and `right`
 from the right end. With `"screen": "span"` the bar stretches over all your screens:
-`items` go on the leftmost screen and `right` on the rightmost. An item is a built-in's name, or an object to change its
+`items` go on the leftmost screen and `right` on the rightmost, and `middle`
+(span only) at the right end of the leftmost screen, where it meets the next. An item is a built-in's name, or an object to change its
 label, format or colour:
 
 ```json5

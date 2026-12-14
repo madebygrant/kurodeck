@@ -49,6 +49,18 @@ public enum HudCorner: String, Sendable {
     case topLeft, topRight, bottomLeft, bottomRight
 }
 
+public struct HudRows: Sendable, Equatable {
+    public var left: [HudRow] = []
+    public var middle: [HudRow] = []
+    public var right: [HudRow] = []
+
+    public init(left: [HudRow] = [], middle: [HudRow] = [], right: [HudRow] = []) {
+        self.left = left
+        self.middle = middle
+        self.right = right
+    }
+}
+
 public enum HudPlacement: Sendable, Equatable {
     // `split`: `screens` run left to right, the first bar taking the left items
     // and the last the right ones.
@@ -56,11 +68,12 @@ public enum HudPlacement: Sendable, Equatable {
     case corner(HudCorner)
 
     // What bar `index` of `count` shows; only a split bar differs from bar to bar.
-    public func bar(_ index: Int, of count: Int, left: [HudRow], right: [HudRow])
+    // On one screen `middle` comes just ahead of `right`.
+    public func bar(_ index: Int, of count: Int, left: [HudRow], middle: [HudRow] = [], right: [HudRow])
         -> (left: [HudRow], right: [HudRow], mark: Bool) {
-        guard case .bar(_, _, true) = self else { return (left, right, true) }
+        guard case .bar(_, _, true) = self else { return (left, middle + right, true) }
         let first = index == 0, last = index == count - 1
-        return (first ? left : [], last ? right : [], first)
+        return (first ? left : [], (first ? middle : []) + (last ? right : []), first)
     }
 }
 
@@ -71,11 +84,13 @@ final class Hud {
     private unowned let engine: Engine
     private let block: HudBlock
     private let items: [HudItem]
-    // The first this many of `items` go at the bar's left end.
+    // The first this many of `items` go at the bar's left end, the next
+    // `middleCount` at the first screen's right end.
     private let leftCount: Int
+    private let middleCount: Int
     private(set) var visible = false
     private var tick: Cancellable?
-    private var drawn: (left: [HudRow], right: [HudRow], screens: [CGRect])?
+    private var drawn: (rows: HudRows, screens: [CGRect])?
     // Keyed by item index.
     private var shellOutput: [Int: String] = [:]
     private var shellRan: [Int: Double] = [:]
@@ -94,8 +109,10 @@ final class Hud {
         let left = block.items ?? HudBlock.defaultItems
         // The defaults on the right only come with the defaults on the left.
         let right = block.right ?? (block.items == nil ? HudBlock.defaultRight : [])
-        items = left + right
+        let middle = block.middle ?? []
+        items = left + middle + right
         leftCount = left.count
+        middleCount = middle.count
     }
 
     func toggle() { visible ? hide() : show() }
@@ -121,9 +138,9 @@ final class Hud {
         runDueShells()
         let rows = self.rows()
         let screens = self.screens
-        if drawn.map({ $0.left != rows.left || $0.right != rows.right || $0.screens != screens }) ?? true {
-            drawn = (rows.left, rows.right, screens)
-            engine.platform.showHud(left: rows.left, right: rows.right, at: block.placement, screens: screens)
+        if drawn.map({ $0.rows != rows || $0.screens != screens }) ?? true {
+            drawn = (rows, screens)
+            engine.platform.showHud(rows, at: block.placement, screens: screens)
         }
         // An open agenda keeps up as events end and the calendar changes.
         for (i, item) in items.enumerated() where showsAgenda(item) {
@@ -148,17 +165,17 @@ final class Hud {
 
     // Split at the bar's ends. A state that's off (ICE, dive) drops out, as a
     // status bar shows only what's happening.
-    func rows() -> (left: [HudRow], right: [HudRow]) {
-        var left: [HudRow] = [], right: [HudRow] = []
+    func rows() -> HudRows {
+        var rows = HudRows()
         for (i, item) in items.enumerated() {
             guard let row = self.row(i, item) else { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: row.style,
                              actionItem: acts ? i : nil)
-            if i < leftCount { left.append(out) } else { right.append(out) }
+            if i < leftCount { rows.left.append(out) } else if i < leftCount + middleCount { rows.middle.append(out) } else { rows.right.append(out) }
         }
-        return (left, right)
+        return rows
     }
 
     private func row(_ i: Int, _ item: HudItem) -> HudRow? {

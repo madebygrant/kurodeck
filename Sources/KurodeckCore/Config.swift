@@ -132,6 +132,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     // A bar's left and right ends; a panel lists `right` after `items`.
     public var items: [HudItem]?
     public var right: [HudItem]?
+    // With "span", the right end of the leftmost screen's bar, where it meets the next.
+    public var middle: [HudItem]?
     // A bar keeps windows off it; false lets them under.
     public var reserve: Bool?
     // Starts hidden until its key or `kurodeck hud`.

@@ -195,9 +195,11 @@ final class FakePlatform: Platform {
             .compactMap { ref in wins[ref].flatMap { $0.isStandard && $0.frame.intersects(rect) ? (ref, $0.frame) : nil } }
     }
     private(set) var hud: (rows: [HudRow], right: [HudRow], placement: HudPlacement, screens: [CGRect])?
+    private(set) var hudMiddle: [HudRow] = []
     private(set) var hudDraws = 0
-    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screens: [CGRect]) {
-        hud = (left, right, placement, screens)
+    func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect]) {
+        hud = (rows.left, rows.right, placement, screens)
+        hudMiddle = rows.middle
         hudDraws += 1
     }
     func hideHud() { hud = nil }

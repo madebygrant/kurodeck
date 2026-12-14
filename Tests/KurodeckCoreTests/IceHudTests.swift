@@ -395,6 +395,20 @@ struct HudTests {
         // One screen: the whole bar.
         #expect(split.bar(0, of: 1, left: l, right: r) == (l, r, true))
         #expect(HudPlacement.bar(top: true, reserve: true).bar(1, of: 2, left: l, right: r) == (l, r, true))
+        // Middle ends the first bar; on one screen it leads the right items.
+        let m = [HudRow("M", "3")]
+        #expect(split.bar(0, of: 2, left: l, middle: m, right: r) == (l, m, true))
+        #expect(split.bar(1, of: 2, left: l, middle: m, right: r) == ([], r, false))
+        #expect(split.bar(0, of: 1, left: l, middle: m, right: r) == (l, m + r, true))
+    }
+
+    @Test func middleItemsKeepTheirOwnPlaceAndIndex() throws {
+        let (s, engine) = try scene(#"{ "screen": "span", "items": ["profile"], "middle": ["launcher"], "right": ["airdrop"] }"#)
+        #expect(s.platform.hudMiddle.map(\.label) == ["LAUNCH"])
+        #expect(s.platform.hudMiddle.first?.actionItem == 1)
+        #expect(s.platform.hud?.right.first?.actionItem == 2)
+        engine.handle(.hudClicked(1))
+        #expect(s.platform.pickers.last?.title == "APPLICATIONS")
     }
 
     @Test func spanPutsTheHigherOfStackedScreensFirst() throws {
@@ -491,6 +505,7 @@ struct HudTests {
             (#"{ "position": "topLeft", "reserve": true }"#, "hud.reserve only applies to a bar (position top or bottom)"),
             (#"{ "position": "topLeft", "screen": "all" }"#, "hud.screen 'all' only applies to a bar (position top or bottom)"),
             (#"{ "position": "topLeft", "screen": "span" }"#, "hud.screen 'span' only applies to a bar (position top or bottom)"),
+            (#"{ "middle": ["time"] }"#, "hud.middle only applies with screen \"span\"; put these in items or right"),
         ]
         for (hud, message) in cases {
             var s = Scene()

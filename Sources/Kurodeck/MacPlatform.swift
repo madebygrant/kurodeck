@@ -486,7 +486,7 @@ final class MacPlatform: Platform {
     private var hudReserved: [CGRect] = []
     private var hudRelease: DispatchWorkItem?
 
-    func showHud(left: [HudRow], right: [HudRow], at placement: HudPlacement, screens: [CGRect]) {
+    func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect]) {
         hudRelease?.cancel()
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         // Clear of the menu bar and Dock; the bars' own space isn't taken off yet.
@@ -506,12 +506,12 @@ final class MacPlatform: Platform {
         }
         switch placement {
         case let .corner(corner):
-            HudWindow.showPanel(left + right, corner: corner, in: first)
+            HudWindow.showPanel(rows.left + rows.middle + rows.right, corner: corner, in: first)
             reserveHud([])
         case let .bar(top, reserve, _):
             let h = HudWindow.barHeight
             let rects = areas.map { CGRect(x: $0.minX, y: top ? $0.minY : $0.maxY - h, width: $0.width, height: h) }
-            HudWindow.showBars(left: left, right: right, in: rects, placement: placement, top: top, passThrough: !reserve)
+            HudWindow.showBars(rows, in: rects, placement: placement, top: top, passThrough: !reserve)
             reserveHud(reserve ? rects : [])
         }
     }

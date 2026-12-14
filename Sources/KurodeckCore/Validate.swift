@@ -104,7 +104,10 @@ extension Config {
         } else if let ref = hud.screen, screens[ref] == nil {
             throw ConfigError("hud.screen names unknown screen '\(ref)'")
         }
-        let lists = [("items", hud.items ?? []), ("right", hud.right ?? [])]
+        if hud.middle != nil, hud.screen != HudBlock.spanScreens {
+            throw ConfigError("hud.middle only applies with screen \"span\"; put these in items or right")
+        }
+        let lists = [("items", hud.items ?? []), ("middle", hud.middle ?? []), ("right", hud.right ?? [])]
         for (list, items) in lists {
             for (i, item) in items.enumerated() {
                 let at = "hud.\(list)[\(i)]"
