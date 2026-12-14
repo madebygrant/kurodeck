@@ -687,6 +687,7 @@ final class MacPlatform: Platform {
         onConnectEnded: { [weak self] in self?.onEvent?(.bluetoothConnectEnded(ok: $0)) })
     var bluetoothDevices: [BluetoothDevice]? { bluetooth.devices }
     var bluetoothDenied: Bool { bluetooth.denied }
+    var calendarDenied: Bool { calendar.denied }
     func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
 
     var airDropMode: AirDropMode {

@@ -255,6 +255,7 @@ final class FakePlatform: Platform {
     var audioPosition: Double?
     var bluetoothDevices: [BluetoothDevice]? = []
     var bluetoothDenied = false
+    var calendarDenied = false
     private(set) var bluetoothSets: [(address: String, connected: Bool)] = []
     func setBluetooth(_ address: String, connected: Bool) { bluetoothSets.append((address, connected)) }
     var airDropMode: AirDropMode = .contacts

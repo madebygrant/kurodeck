@@ -1,7 +1,5 @@
 import AppKit
 import Carbon
-import CoreBluetooth
-import EventKit
 import ServiceManagement
 import KurodeckCore
 
@@ -42,8 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher.start()
         syncLoginItem(fromMenu: false)
 
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(bootHud), name: NSWorkspace.didWakeNotification, object: nil)
+        // Unlock rather than wake: a wake boot would play behind the lock screen.
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(bootHud), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
         // Letter keys map through the layout, so a layout switch moves them.
         // Delivered immediately: a background app would otherwise get it late.
         DistributedNotificationCenter.default().addObserver(
@@ -96,15 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func inputSourceChanged() { bindHotkeys() }
 
-    // The boot log's checks, also after a wake.
     @objc private func bootHud() {
         guard let engine, engine.hudBoots else { return }
-        var missing: [String] = []
-        if !AXIsProcessTrusted() { missing.append("ACCESSIBILITY") }
-        if engine.hudUses("meeting") || engine.hudUses("date"),
-           [.denied, .restricted].contains(EKEventStore.authorizationStatus(for: .event)) { missing.append("CALENDAR") }
-        if engine.hudUses("bluetooth"), [.denied, .restricted].contains(CBManager.authorization) { missing.append("BLUETOOTH") }
-        HudWindow.boot(engine.bootLines(hotkeyProblems: hotkeyProblems, missing: missing))
+        HudWindow.boot(engine.bootLines(hotkeyProblems: hotkeyProblems, trusted: AXIsProcessTrusted()))
     }
 
     private var hotkeyProblems: [String] = []

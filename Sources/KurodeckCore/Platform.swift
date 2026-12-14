@@ -228,6 +228,8 @@ public protocol Platform: AnyObject {
     var bluetoothDevices: [BluetoothDevice]? { get }
     // Turned down in Privacy & Security, which reads as no devices.
     var bluetoothDenied: Bool { get }
+    // Read access turned down; a calendar not yet asked about isn't.
+    var calendarDenied: Bool { get }
     func setBluetooth(_ address: String, connected: Bool)
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)

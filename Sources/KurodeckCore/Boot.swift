@@ -25,9 +25,12 @@ extension Engine {
         return ((block?.items ?? []) + (block?.middle ?? []) + (block?.right ?? [])).contains { $0.item == item }
     }
 
-    // `hotkeyProblems` and `missing` (permissions turned down, by name) come from
-    // the platform as it binds; the last line sums up.
-    public func bootLines(hotkeyProblems: [String], missing: [String]) -> [BootLine] {
+    // Permissions are checked only for what the HUD shows; the last line sums up.
+    public func bootLines(hotkeyProblems: [String], trusted: Bool) -> [BootLine] {
+        var missing: [String] = []
+        if !trusted { missing.append("ACCESSIBILITY") }
+        if hudUses("meeting") || hudUses("date"), platform.calendarDenied { missing.append("CALENDAR") }
+        if hudUses("bluetooth"), platform.bluetoothDenied { missing.append("BLUETOOTH") }
         let mode = config.hud?.screen.map { [HudBlock.spanScreens, HudBlock.allScreens].contains($0) ? $0 : "ONE" } ?? "ONE"
         let keys = config.keyBindings.count
         var lines = [

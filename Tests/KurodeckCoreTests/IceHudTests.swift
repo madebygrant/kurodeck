@@ -567,17 +567,29 @@ struct HudTests {
     }
 
     @Test func theBootLogSumsUpWhatStarted() throws {
-        let (s, engine) = try scene(#"{ "position": "top", "screen": "span" }"#)
-        _ = s
+        let (_, engine) = try scene(#"{ "position": "top", "screen": "span" }"#)
         #expect(engine.hudBoots)
-        let clean = engine.bootLines(hotkeyProblems: [], missing: [])
+        let clean = engine.bootLines(hotkeyProblems: [], trusted: true)
         #expect(clean.map(\.label) == ["SCREENS", "PROFILE", "HOTKEYS", "ACCESS", "STATUS"])
         #expect(clean.first?.value == "1 · SPAN")
         #expect(clean.last == BootLine("STATUS", "HUD ONLINE"))
-        let bad = engine.bootLines(hotkeyProblems: ["⌃⌥W taken"], missing: ["ACCESSIBILITY"])
+        let bad = engine.bootLines(hotkeyProblems: ["⌃⌥W taken"], trusted: false)
         #expect(bad[2].ok == false && bad[2].value.hasSuffix("1 WON'T WORK"))
         #expect(bad[3] == BootLine("ACCESS", "ACCESSIBILITY OFF", ok: false))
         #expect(bad.last == BootLine("STATUS", "2 TO FIX", ok: false))
+    }
+
+    @Test func theBootLogChecksOnlyWhatTheHudShows() throws {
+        let (plain, engine) = try scene(#"{ "position": "top", "items": ["time"] }"#)
+        plain.platform.calendarDenied = true
+        plain.platform.bluetoothDenied = true
+        #expect(!engine.hudUses("meeting"))
+        #expect(engine.bootLines(hotkeyProblems: [], trusted: true)[3] == BootLine("ACCESS", "OK"))
+        let (s, both) = try scene(#"{ "position": "top", "screen": "span", "middle": ["meeting"], "right": ["bluetooth"] }"#)
+        s.platform.calendarDenied = true
+        s.platform.bluetoothDenied = true
+        #expect(both.hudUses("meeting") && both.hudUses("bluetooth"))
+        #expect(both.bootLines(hotkeyProblems: [], trusted: true)[3] == BootLine("ACCESS", "CALENDAR BLUETOOTH OFF", ok: false))
     }
 
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {

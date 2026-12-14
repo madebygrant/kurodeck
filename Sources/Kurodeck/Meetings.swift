@@ -13,6 +13,9 @@ final class Meetings {
 
     static let callHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com"]
 
+    // As `feed` sees it: anything short of full access reads nothing.
+    var denied: Bool { ![.fullAccess, .notDetermined].contains(EKEventStore.authorizationStatus(for: .event)) }
+
     var feed: MeetingFeed {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess: break

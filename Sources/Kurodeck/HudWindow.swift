@@ -528,8 +528,11 @@ final class BarView: NSView {
         slide.fillMode = .backwards
         mask.add(slide, forKey: "sweep")
         layer.mask = mask
-        let spark = CALayer()
-        spark.frame = CGRect(x: -edge, y: top ? 0 : bounds.height - 2, width: 60, height: 2)
+        // Above later redraws, and set back half its width so the mask's fade
+        // ahead of the solid edge doesn't dim it.
+        let spark = CALayer(), back: CGFloat = 30
+        spark.zPosition = 1
+        spark.frame = CGRect(x: -edge - back, y: top ? 0 : bounds.height - 2, width: back * 2, height: 2)
         spark.backgroundColor = Theme.accent.cgColor
         spark.shadowColor = Theme.accent.cgColor
         spark.shadowRadius = 4
@@ -537,8 +540,8 @@ final class BarView: NSView {
         spark.shadowOffset = .zero
         spark.opacity = 0
         let ride = CABasicAnimation(keyPath: "position.x")
-        ride.fromValue = -edge
-        ride.toValue = w
+        ride.fromValue = -edge - back
+        ride.toValue = w - back
         let show = CAKeyframeAnimation(keyPath: "opacity")
         show.values = [1, 1, 0]
         show.keyTimes = [0, 0.85, 1]
@@ -1124,6 +1127,7 @@ private final class Scramble: NSObject {
 extension HudWindow {
     private static var bootLog: NSPanel?
     private static var bootMonitors: [Any] = []
+    private static var bootKeys: Any?
     private static var bootGen = 0
     private static let sweepFor = 0.5
     private static let rowEvery = 0.1
@@ -1140,8 +1144,8 @@ extension HudWindow {
                                                     for: sweepFor * Double(bar.frame.width / total), top: barTop)
             }
         }
-        // Without motion only a problem is worth a log.
-        guard Motion.allowed || !ok else { return }
+        // Without motion only a problem is worth a log; a clean boot closes an old one.
+        guard Motion.allowed || !ok else { return endBoot() }
         showLog(lines, under: first, ok: ok)
         watchForSkip(ok: ok)
     }
@@ -1209,9 +1213,9 @@ extension HudWindow {
     // A key skips to the finished bar; a click closes a log left up for a problem.
     private static func watchForSkip(ok: Bool) {
         stopWatching()
-        if let keys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { _ in
+        bootKeys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { _ in
             MainActor.assumeIsolated { skip(ok: ok) }
-        }) { bootMonitors.append(keys) }
+        })
         if !ok, let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { _ in
             MainActor.assumeIsolated { endBoot() }
         }) { bootMonitors.append(clicks) }
@@ -1222,16 +1226,20 @@ extension HudWindow {
     }
 
     private static func stopWatching() {
+        stopKeys()
         bootMonitors.forEach { NSEvent.removeMonitor($0) }
         bootMonitors = []
     }
 
+    private static func stopKeys() {
+        if let bootKeys { NSEvent.removeMonitor(bootKeys) }
+        bootKeys = nil
+    }
+
     private static func skip(ok: Bool) {
         bars.forEach { ($0.contentView as? BarView)?.endSweep() }
-        if ok { endBoot() } else if bootMonitors.count > 1 {
-            // The bar's done; the log waits for its click.
-            NSEvent.removeMonitor(bootMonitors.removeFirst())
-        }
+        // The bar's done; a log with a problem waits for its click.
+        if ok { endBoot() } else { stopKeys() }
     }
 
     // Folds the log to a line and lets the bars be.
