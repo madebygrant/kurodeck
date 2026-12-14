@@ -735,6 +735,10 @@
           "type": "boolean",
           "description": "A bar keeps windows off it; false lets them under."
         },
+        "followMenuBar": {
+          "type": "boolean",
+          "description": "With the menu bar set to hide, a top bar moves down while it shows and back after; false leaves the bar where it is, under it. Defaults to true."
+        },
         "hidden": {
           "type": "boolean",
           "description": "Starts hidden until its key or `kurodeck hud`."

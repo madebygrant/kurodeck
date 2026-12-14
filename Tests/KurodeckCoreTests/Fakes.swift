@@ -201,6 +201,8 @@ final class FakePlatform: Platform {
         hudDraws += 1
     }
     func hideHud() { hud = nil }
+    private(set) var followsMenuBar: Bool?
+    func followMenuBar(_ on: Bool) { followsMenuBar = on }
     // Commands run so far; answer them with `finishShell`.
     private(set) var shells: [(command: String, done: @MainActor (String) -> Void)] = []
     func runShell(_ command: String, timeout: Double, _ done: @escaping @MainActor (String) -> Void) {

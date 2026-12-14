@@ -136,6 +136,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     public var middle: [HudItem]?
     // A bar keeps windows off it; false lets them under.
     public var reserve: Bool?
+    // A top bar moves down while a hiding menu bar shows, and back after.
+    public var followMenuBar: Bool?
     // Starts hidden until its key or `kurodeck hud`.
     public var hidden: Bool?
 

@@ -93,6 +93,9 @@ extension Config {
         if let p = hud.position, !HudBlock.positions.contains(p) {
             throw ConfigError("hud.position '\(p)' should be one of \(HudBlock.positions.joined(separator: ", "))")
         }
+        if hud.followMenuBar != nil, hud.position != "top" {
+            throw ConfigError("hud.followMenuBar only applies to a bar at the top (position top)")
+        }
         if hud.reserve != nil, case .corner = hud.placement {
             throw ConfigError("hud.reserve only applies to a bar (position top or bottom)")
         }

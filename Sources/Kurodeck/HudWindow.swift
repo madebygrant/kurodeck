@@ -81,6 +81,7 @@ enum HudWindow {
     static let barHeight: CGFloat = 28
 
     static func showPanel(_ rows: [HudRow], corner: HudCorner, in area: CGRect) {
+        MenuBar.stop()
         bars.forEach { $0.orderOut(nil) }
         let panel = self.panel ?? clickThroughPanel(level: .floating)
         self.panel = panel
@@ -135,6 +136,7 @@ enum HudWindow {
             if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
             moveMonitor = nil
         }
+        MenuBar.layout(Array(bars.prefix(rects.count)), top: top)
     }
 
     private static var moveMonitor: Any?
@@ -184,6 +186,7 @@ enum HudWindow {
     }
 
     static func hide() {
+        MenuBar.stop()
         panel?.orderOut(nil)
         bars.forEach { $0.orderOut(nil) }
     }

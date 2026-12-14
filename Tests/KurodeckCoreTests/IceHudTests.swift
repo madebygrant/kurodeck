@@ -766,6 +766,14 @@ struct HudTests {
         #expect(p.platform.pickers.isEmpty)
     }
 
+    @Test func aTopBarFollowsTheMenuBarUnlessTurnedOff() throws {
+        let (s, _) = try scene(#"{ "position": "top" }"#)
+        #expect(s.platform.followsMenuBar == true)
+        let (off, _) = try scene(#"{ "position": "top", "followMenuBar": false }"#)
+        #expect(off.platform.followsMenuBar == false)
+        #expect(throws: ConfigError.self) { try self.scene(#"{ "position": "bottom", "followMenuBar": false }"#) }
+    }
+
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {
         let (_, corner) = try scene(#"{ "position": "topLeft" }"#)
         #expect(!corner.hudBoots)

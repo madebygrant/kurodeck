@@ -134,6 +134,7 @@ final class Hud {
 
     func show() {
         visible = true
+        engine.platform.followMenuBar(block.followMenuBar != false)
         refresh()
     }
 

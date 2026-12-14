@@ -811,6 +811,8 @@ final class MacPlatform: Platform {
         return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    func followMenuBar(_ on: Bool) { MenuBar.follows = on }
+
     func hideHud() {
         HudPopup.close()
         HudWindow.hide()

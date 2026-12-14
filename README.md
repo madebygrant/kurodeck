@@ -237,6 +237,12 @@ track, AirDrop and the next meeting scramble through other glyphs for a moment
 as they change, and dropdowns and lists trace their frame and fill in top down
 as they open, folding to a line as they close. Reduce Motion in Accessibility
 turns those animations off.
+With the menu bar set to hide (System Settings > Control Center), a top bar
+takes the screen's top edge, and touching that edge slides the menu bar in
+over it; macOS doesn't let an app stop that. So the bar moves down with the
+menu bar and back up when it hides, covering the top of the window below for
+as long as the menu bar would. `"followMenuBar": false` leaves it in place,
+under the menu bar.
 When Kurodeck starts, and when you unlock the Mac, a bar HUD boots: it draws in from
 the left edge of the leftmost screen, and a log under it lists the screens, the
 profile, the hotkeys and the permissions the HUD needs. With all of it fine the
