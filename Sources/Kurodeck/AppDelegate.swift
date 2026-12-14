@@ -76,7 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toasts.show(Notice("Config not loaded", kept, code: "\(error)", action: .openConfig), seconds: 15)
             return
         }
-        if config.palette != Theme.palette {
+        let recoloured = config.palette != Theme.palette
+        if recoloured {
             Theme.palette = config.palette
             prompt.themeChanged()
         }
@@ -89,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.engine = engine
         warnedHotkeys = []
         bindHotkeys()
-        if launching { bootHud() }
+        if launching { bootHud() } else if recoloured { HudWindow.scrambleAll() }
         log.info("started, profile \(engine.profile ?? "none", privacy: .public)")
     }
 

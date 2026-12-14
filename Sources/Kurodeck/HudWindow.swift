@@ -355,8 +355,13 @@ enum HudWindow {
                 // An alert tints its icon too, so a red MUTED reads from across the room.
                 let iconColor = row.tone == .alert ? tint : Theme.muted
                 if let icon = symbol(row.icon, iconColor) {
-                    let lead = icon.frame.width + (row.value.isEmpty ? 0 : 6)
-                    return (lead + v.frame.width, { x in putIcon(icon, x); put(v, x + lead) })
+                    let levels = row.levels ? LevelsView() : nil
+                    let lead = icon.frame.width + (row.value.isEmpty ? 0 : 6) + (levels.map { $0.frame.width + 6 } ?? 0)
+                    return (lead + v.frame.width, { x in
+                        putIcon(icon, x)
+                        if let levels { putIcon(levels, x + icon.frame.width + 6) }
+                        put(v, x + lead)
+                    })
                 }
                 guard !row.label.isEmpty else { return (v.frame.width, { x in put(v, x) }) }
                 let l = field(row.label.uppercased(), Theme.mono(10, .medium), Theme.muted, kern: 0.5)
@@ -571,6 +576,29 @@ final class BarView: NSView {
         }
     }
 
+    // The reverse: the bar goes from the right as the edge sweeps left, and
+    // stays gone until `endSweep`.
+    func sweepOut(from begin: CFTimeInterval, for dur: CFTimeInterval) {
+        guard let layer else { return }
+        endSweep()
+        let w = bounds.width, edge: CGFloat = 80, total = w + edge
+        let mask = CAGradientLayer()
+        mask.startPoint = CGPoint(x: 0, y: 0.5)
+        mask.endPoint = CGPoint(x: 1, y: 0.5)
+        mask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+        mask.locations = [0, NSNumber(value: Double(w / total)), 1]
+        mask.frame = CGRect(x: 0, y: 0, width: total, height: bounds.height)
+        let slide = CABasicAnimation(keyPath: "position.x")
+        slide.fromValue = total / 2
+        slide.toValue = -total / 2
+        slide.beginTime = begin
+        slide.duration = dur
+        slide.fillMode = .both
+        slide.isRemovedOnCompletion = false
+        mask.add(slide, forKey: "sweepOut")
+        layer.mask = mask
+    }
+
     // Straight to the finished bar.
     func endSweep() {
         layer?.mask = nil
@@ -588,6 +616,8 @@ final class BarView: NSView {
     // Over everything drawn since.
     func raiseWash() {
         wash.removeFromSuperlayer()
+        // In the theme's accent now, which a theme change may have changed.
+        wash.backgroundColor = Theme.accent.withAlphaComponent(0.1).cgColor
         layer?.addSublayer(wash)
     }
 
@@ -974,18 +1004,29 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var rows: [PickerRow] = []
     private var selected = 0
     private let preselect: Bool
-    private let rowH: CGFloat = 22
+    private static let rowH: CGFloat = 22, ruleH: CGFloat = 9
+    private var rowH: CGFloat { Self.rowH }
+    private var ruleH: CGFloat { Self.ruleH }
+    // A short list fits at a glance, so it has no filter to show; typing
+    // still narrows it.
+    private static let filterFrom = 9
 
     init(title: String, choices: [String], preselect: Bool, pick: @escaping (Int) -> Void) {
         self.choices = choices
         self.preselect = preselect
         self.pick = pick
-        let pad = HudPopup.pad, headerH = HudPopup.headerH, fieldH: CGFloat = 28
+        let pad = HudPopup.pad, headerH = HudPopup.headerH
+        let filters = choices.filter { !$0.isEmpty }.count >= Self.filterFrom
+        let fieldH: CGFloat = filters ? 28 : 4
         let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
-        let widest = choices.map { HudPopup.field($0, Theme.mono(12), Theme.soft).frame.width }.max() ?? 0
+        let widest = choices.map { choice in
+            let (label, detail) = Self.split(choice)
+            return HudPopup.field(label, Theme.mono(12), Theme.soft).frame.width
+                + (detail.map { HudPopup.field($0, Theme.mono(10), Theme.muted).frame.width + 24 } ?? 0)
+        }.max() ?? 0
         let width = ceil(min(max(widest + pad * 2, header.frame.width + 20 + pad * 2, 240), 360))
         // Sized for the whole list, so it doesn't jump as the filter narrows.
-        let listH = CGFloat(min(choices.count, HudPopup.maxLines)) * rowH
+        let listH = choices.prefix(HudPopup.maxLines).reduce(0) { $0 + ($1.isEmpty ? Self.ruleH : Self.rowH) }
         let height = headerH + fieldH + listH + 6
         view = HudPopup.chrome(width: width, height: height, header: header)
         scroll = NSScrollView(frame: NSRect(x: 1, y: 6, width: width - 2, height: listH))
@@ -1000,11 +1041,15 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         field.placeholderAttributedString = NSAttributedString(
             string: "type to filter", attributes: [.font: Theme.mono(12), .foregroundColor: Theme.muted])
         field.delegate = self
+        // Unseen without a filter, but still the one taking the keys.
+        field.alphaValue = filters ? 1 : 0
         view.addSubview(field)
-        let rule = NSView(frame: NSRect(x: pad, y: height - headerH - fieldH, width: width - pad * 2, height: 1))
-        rule.wantsLayer = true
-        rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
-        view.addSubview(rule)
+        if filters {
+            let rule = NSView(frame: NSRect(x: pad, y: height - headerH - fieldH, width: width - pad * 2, height: 1))
+            rule.wantsLayer = true
+            rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
+            view.addSubview(rule)
+        }
 
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = choices.count > HudPopup.maxLines
@@ -1019,27 +1064,59 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         (field.currentEditor() as? NSTextView)?.insertionPointColor = Theme.accent
     }
 
+    // "Restart…\tquits apps": the label, and what's after the tab dimmed on the right.
+    private static func split(_ choice: String) -> (String, String?) {
+        let parts = choice.split(separator: "\t", maxSplits: 1).map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : nil)
+    }
+
     private func refilter() {
-        shown = pickerMatches(choices, field.stringValue)
-        // Typing to filter is a choice, so it picks the first match.
-        selected = preselect || !field.stringValue.isEmpty ? 0 : -1
+        // Rules drop out of a filtered list, which has no groups left to part.
+        shown = pickerMatches(choices.map { Self.split($0).0 }, field.stringValue)
         rows.forEach { $0.removeFromSuperview() }
-        let width = scroll.frame.width
+        let width = scroll.frame.width, pad = HudPopup.pad
+        let heights = shown.map { choices[$0].isEmpty ? ruleH : rowH }
         // At least the scroll's height: a shorter list would sit at its bottom.
-        list.frame = NSRect(x: 0, y: 0, width: width, height: max(CGFloat(shown.count) * rowH, scroll.frame.height))
+        list.frame = NSRect(x: 0, y: 0, width: width, height: max(heights.reduce(0, +), scroll.frame.height))
+        var y: CGFloat = 0
         rows = shown.enumerated().map { n, choice in
-            let row = PickerRow(frame: NSRect(x: 0, y: CGFloat(n) * rowH, width: width, height: rowH)) { [weak self] in
-                self?.pick(choice)
+            defer { y += heights[n] }
+            let frame = NSRect(x: 0, y: y, width: width, height: heights[n])
+            guard !choices[choice].isEmpty else {
+                let row = PickerRow(frame: frame, pick: nil)
+                let rule = NSView(frame: NSRect(x: pad, y: (ruleH / 2).rounded(), width: width - pad * 2, height: 1))
+                rule.wantsLayer = true
+                rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
+                row.addSubview(rule)
+                list.addSubview(row)
+                return row
             }
-            let label = HudPopup.field(choices[choice], Theme.mono(12), Theme.soft)
-            label.frame = NSRect(x: HudPopup.pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
-                                 width: width - HudPopup.pad * 2, height: label.frame.height)
+            let row = PickerRow(frame: frame) { [weak self] in self?.pick(choice) }
+            let (text, detail) = Self.split(choices[choice])
+            let label = HudPopup.field(text, Theme.mono(12), Theme.soft)
+            label.frame = NSRect(x: pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
+                                 width: width - pad * 2, height: label.frame.height)
             row.addSubview(label)
+            if let detail {
+                let dim = HudPopup.field(detail, Theme.mono(10), Theme.muted)
+                let baseline = label.frame.minY + label.lastBaselineOffsetFromBottom
+                dim.setFrameOrigin(NSPoint(x: width - pad - dim.frame.width, y: (baseline - dim.lastBaselineOffsetFromBottom).rounded()))
+                row.addSubview(dim)
+            }
             list.addSubview(row)
             return row
         }
+        // Typing to filter is a choice, so it picks the first match.
+        selected = preselect || !field.stringValue.isEmpty ? step(from: -1, by: 1) : -1
         list.scroll(.zero)
         highlight()
+    }
+
+    // The next row that can be picked, past any rules; stays put at either end.
+    private func step(from n: Int, by dir: Int) -> Int {
+        var i = n + dir
+        while rows.indices.contains(i), !rows[i].pickable { i += dir }
+        return rows.indices.contains(i) ? i : (rows.indices.contains(n) ? n : -1)
     }
 
     private func highlight() {
@@ -1052,9 +1129,9 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            selected = min(selected + 1, rows.count - 1)
+            selected = step(from: selected, by: 1)
         case #selector(NSResponder.moveUp(_:)):
-            selected = max(selected - 1, 0)
+            selected = selected < 0 ? step(from: -1, by: 1) : step(from: selected, by: -1)
         case #selector(NSResponder.insertNewline(_:)):
             if shown.indices.contains(selected) { pick(shown[selected]) }
             return true
@@ -1072,14 +1149,17 @@ private final class Picker: NSObject, NSTextFieldDelegate {
 // One row of a picker: washes gold under the pointer, stronger while selected,
 // and picks on click.
 private final class PickerRow: NSView {
-    private let pick: () -> Void
+    // Nil for a rule between groups, which takes no hover or click.
+    private let pick: (() -> Void)?
+    var pickable: Bool { pick != nil }
     private var hovered = false { didSet { paint() } }
     var selected = false { didSet { paint() } }
 
-    init(frame: NSRect, pick: @escaping () -> Void) {
+    init(frame: NSRect, pick: (() -> Void)?) {
         self.pick = pick
         super.init(frame: frame)
         wantsLayer = true
+        guard pick != nil else { return }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
@@ -1095,7 +1175,7 @@ private final class PickerRow: NSView {
     override func mouseExited(with event: NSEvent) { hovered = false }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { pick() }
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { pick?() }
     }
 }
 
@@ -1167,13 +1247,61 @@ extension HudWindow {
         }
         // Without motion only a problem is worth a log; a clean boot closes an old one.
         guard Motion.allowed || !ok else { return endBoot() }
-        showLog(lines, under: first, ok: ok)
+        logTitle = Self.bootTitle
+        showLog(lines, under: first, ok: ok, title: Self.bootTitle)
         watchForSkip(ok: ok)
     }
 
-    private static func showLog(_ lines: [BootLine], under bar: NSPanel, ok: Bool) {
+    private static let bootTitle = "KURODECK · BOOT"
+    private static var logTitle = ""
+
+    // A restart or shutdown's log, updated as apps quit; drawn in once, then
+    // redrawn in place. Nil folds it away.
+    static func powerLog(_ lines: [BootLine]?, title: String) {
+        guard let lines else { return endBoot() }
+        guard let first = bars.filter(\.isVisible).min(by: { $0.frame.minX < $1.frame.minX }) else { return }
+        let fresh = !(bootLog?.isVisible ?? false) || logTitle != title
+        if fresh {
+            bootGen += 1
+            stopWatching()
+        }
+        logTitle = title
+        let ok = lines.allSatisfy(\.ok)
+        showLog(lines, under: first, ok: ok, title: title, animate: fresh, autoFold: false)
+        if !ok { watchForSkip(ok: false) }
+    }
+
+    // Right to left from the rightmost bar, then `done`. If the Mac is still on
+    // a few seconds later the power-off didn't happen, so the bars come back.
+    static func sweepOut(_ done: @escaping @MainActor () -> Void) {
+        let shown = bars.filter(\.isVisible).sorted { $0.frame.minX < $1.frame.minX }
+        guard Motion.allowed, let first = shown.first, let last = shown.last else { return done() }
+        let total = last.frame.maxX - first.frame.minX, begin = CACurrentMediaTime() + 0.05
+        for bar in shown {
+            (bar.contentView as? BarView)?.sweepOut(from: begin + sweepFor * Double((last.frame.maxX - bar.frame.maxX) / total),
+                                                   for: sweepFor * Double(bar.frame.width / total))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 + sweepFor + 0.1) { MainActor.assumeIsolated { done() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            MainActor.assumeIsolated {
+                bars.forEach { ($0.contentView as? BarView)?.endSweep() }
+                endBoot()
+            }
+        }
+    }
+
+    // A theme change runs every value on the bars through the scramble.
+    static func scrambleAll() {
+        guard Motion.allowed else { return }
+        for bar in bars where bar.isVisible {
+            bar.contentView?.subviews.compactMap { $0 as? NSTextField }.forEach(Scramble.run)
+        }
+    }
+
+    private static func showLog(_ lines: [BootLine], under bar: NSPanel, ok: Bool, title: String,
+                                animate: Bool = true, autoFold: Bool = true) {
         let pad = HudPopup.pad, headerH = HudPopup.headerH, rowH: CGFloat = 20
-        let header = HudPopup.field("KURODECK · BOOT", Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+        let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
         let rows = lines.enumerated().map { i, line -> (NSTextField, NSTextField) in
             let final = i == lines.count - 1
             let color = !line.ok ? Theme.danger : final ? Theme.accent : Theme.soft
@@ -1201,7 +1329,7 @@ extension HudWindow {
         panel.setFrame(NSRect(x: f.minX + 12, y: barTop ? f.minY - 6 - height : f.maxY + 6, width: width, height: height), display: true)
         panel.orderFrontRegardless()
         let now = CACurrentMediaTime()
-        if Motion.allowed {
+        if Motion.allowed, animate {
             if let frame = root.layer?.sublayers?.first(where: { $0 is CAShapeLayer }) as? CAShapeLayer {
                 let trace = CABasicAnimation(keyPath: "strokeEnd")
                 trace.fromValue = 0
@@ -1223,7 +1351,7 @@ extension HudWindow {
                 }
             }
         }
-        guard ok else { return }
+        guard ok, autoFold else { return }
         let gen = bootGen
         let shownFor = 0.12 + Double(rows.count) * rowEvery + 0.45
         DispatchQueue.main.asyncAfter(deadline: .now() + shownFor) {
@@ -1287,6 +1415,52 @@ extension HudWindow {
             }
         }
         layer.add(fold, forKey: "fold")
+        CATransaction.commit()
+    }
+}
+
+// Bars beside the track that move with how loud it is. One level for the
+// whole track, so each bar wobbles around it at its own rate.
+final class LevelsView: NSView {
+    // Set by the platform when a track starts: 0...1, nil when nothing plays.
+    static var level: (() -> Float?)?
+    private var bars: [CALayer] = []
+    private var timer: Timer?
+    private static let count = 4, width: CGFloat = 2, gap: CGFloat = 2, tall: CGFloat = 10
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: CGFloat(Self.count) * (Self.width + Self.gap) - Self.gap, height: Self.tall))
+        wantsLayer = true
+        for _ in 0..<Self.count {
+            let bar = CALayer()
+            bar.backgroundColor = Theme.accent.cgColor
+            layer?.addSublayer(bar)
+            bars.append(bar)
+        }
+        tick()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    // The bar redraws every second, so each one stops when it's taken down.
+    override func viewDidMoveToWindow() {
+        timer?.invalidate()
+        timer = nil
+        guard window != nil, Motion.allowed else { return }
+        let t = Timer(timeInterval: 1.0 / 20, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    @objc private func tick() {
+        let level = CGFloat(Self.level?() ?? 0), t = CACurrentMediaTime()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, bar) in bars.enumerated() {
+            let wobble = Motion.allowed ? 0.45 + 0.55 * abs(sin(t * (5.3 + Double(i) * 2.1) + Double(i))) : 0.6
+            let h = max(2, (Self.tall * level * CGFloat(wobble)).rounded())
+            bar.frame = CGRect(x: CGFloat(i) * (Self.width + Self.gap), y: 0, width: Self.width, height: h)
+        }
         CATransaction.commit()
     }
 }

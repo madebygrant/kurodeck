@@ -289,6 +289,16 @@ final class FakePlatform: Platform {
         quittableApps = quittableApps.filter { holdouts.contains($0) || slow.contains($0) }
     }
     func powerOff(_ off: PowerOff) { powerOffs.append(off) }
+    private(set) var powerLogs: [(lines: [BootLine]?, title: String)] = []
+    func showPowerLog(_ lines: [BootLine]?, title: String) { powerLogs.append((lines, title)) }
+    private(set) var sweptOut = 0
+    func sweepOut(_ done: @escaping @MainActor () -> Void) {
+        sweptOut += 1
+        done()
+    }
+    var audioOutputs: [AudioOutput] = []
+    private(set) var outputSets: [UInt32] = []
+    func setAudioOutput(_ id: UInt32) { outputSets.append(id) }
     func lock() { locks += 1 }
     func sleepNow() { sleeps += 1 }
     private(set) var bluetoothSets: [(address: String, connected: Bool)] = []

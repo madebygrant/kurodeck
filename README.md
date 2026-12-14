@@ -226,7 +226,7 @@ hiding a reserving bar moves only the windows it overlaps. A corner panel lists
 Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
-mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
+mute, right-click to pick the output; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
 `awake`, `wifi`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
@@ -278,13 +278,16 @@ Return; Esc closes it. Bind `launcher` to a key to open the same list
 without the mouse: under the bar's `launcher` item while the HUD shows it,
 otherwise near the top of the screen with the pointer.
 Click the Kurodeck mark at the bar's left end for Lock, Sleep, Quit all apps,
-Quit all apps and restart, and Quit all apps and shut down; the last two ask
-again first. No row is picked until you use the arrows or click, so a stray
+Quit all apps and restart, Quit all apps and shut down, and Theme; the
+restart and shutdown ask again first. Theme lists the presets and writes the
+one you pick to the config's `theme`, and the bar scrambles into the new colours. No row is picked until you use the arrows or click, so a stray
 Return does nothing. Each app quits as with Cmd-Q, so one with unsaved work
 asks first; Finder and Kurodeck stay. A restart or shutdown waits until every
 app has gone, so none of them reopens at the next login (Finder's windows and
-Kurodeck itself may). While it waits, the mark offers to cancel it; after 30
-seconds it gives up with a note naming what's still open. macOS asks once to
+Kurodeck itself may). On a bar, the boot log comes back listing each app as it
+closes, and the bar sweeps away before the Mac goes off. While it waits, the
+mark offers to cancel it; after 30 seconds it gives up with a note naming
+what's still open. macOS asks once to
 let Kurodeck control System Events, which does the restart or shutdown.
 `meeting` is the event on now or next today, from the accounts in the
 Calendar app (macOS asks for access once): it counts down and turns red
@@ -379,7 +382,8 @@ after changing it, check these by hand on the installed app:
   24 apps. Its key opens it under the bar item with typing in the filter
   straight away, again closes it, and with the HUD hidden it opens near the
   top of the screen with the pointer.
-- Music: a picked folder plays and the bar shows the track; it moves on at the
+- Music: a picked folder plays and the bar shows the track, with level bars
+  that move with the sound; it moves on at the
   end of each, a click pauses, a swipe skips one track, a right-click opens the
   folder list, and saving the config keeps it playing. The media keys play,
   pause and skip it, and Control Center shows the track, album and time.

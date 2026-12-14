@@ -96,6 +96,18 @@ public enum PowerOff: Sendable, Equatable {
     var doing: String { self == .restart ? "Restarting" : "Shutting down" }
 }
 
+public struct AudioOutput: Sendable, Equatable {
+    public let id: UInt32
+    public let name: String
+    public let current: Bool
+
+    public init(id: UInt32, name: String, current: Bool) {
+        self.id = id
+        self.name = name
+        self.current = current
+    }
+}
+
 public enum WiFiState: Sendable, Equatable {
     case off, disconnected, connected
 }
@@ -265,6 +277,15 @@ public protocol Platform: AnyObject {
     // Asks each of those to quit, as Cmd-Q would: one with unsaved work asks first.
     func quitApps()
     func powerOff(_ off: PowerOff)
+    // The boot log's panel, kept up while a restart or shutdown waits on apps;
+    // nil closes it. A line that isn't ok leaves it up until a click.
+    func showPowerLog(_ lines: [BootLine]?, title: String)
+    // The bars sweep away right to left, then `done`; they come back if the
+    // Mac is still on a few seconds later.
+    func sweepOut(_ done: @escaping @MainActor () -> Void)
+    // Devices that play sound, the default one `current`.
+    var audioOutputs: [AudioOutput] { get }
+    func setAudioOutput(_ id: UInt32)
     func lock()
     func sleepNow()
     // The default input's mute; nil with no input or none it can mute.

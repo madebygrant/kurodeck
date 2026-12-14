@@ -34,8 +34,10 @@ public struct HudRow: Sendable, Equatable {
     public let actionItem: Int?
     // The bar scrambles the value through other glyphs as it changes.
     public let flicker: Bool
+    // Level bars after the icon, moving with what's playing.
+    public let levels: Bool
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
-                actionItem: Int? = nil, flicker: Bool = false) {
+                actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false) {
         self.label = label
         self.value = value
         self.tone = tone
@@ -43,6 +45,7 @@ public struct HudRow: Sendable, Equatable {
         self.style = style
         self.actionItem = actionItem
         self.flicker = flicker
+        self.levels = levels
     }
 }
 
@@ -190,7 +193,7 @@ final class Hud {
             var style = row.style
             if item.meter == true, case .text = style, let level = Self.meterLevel(row.value) { style = .meter(level) }
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: style,
-                             actionItem: acts ? i : nil, flicker: Self.flickers.contains(item.item ?? ""))
+                             actionItem: acts ? i : nil, flicker: Self.flickers.contains(item.item ?? ""), levels: row.levels)
             if i < leftCount { rows.left.append(out) } else if i < leftCount + middleCount { rows.middle.append(out) } else { rows.right.append(out) }
         }
         return rows
@@ -279,7 +282,7 @@ final class Hud {
             }
             let short = title.count > 32 ? title.prefix(31) + "…" : title
             let icon = !m.playing ? "pause.fill" : m.shuffle ? "shuffle" : "music.note"
-            return HudRow("MUSIC", short.uppercased(), m.playing ? .plain : .muted, icon: icon)
+            return HudRow("MUSIC", short.uppercased(), m.playing ? .plain : .muted, icon: icon, levels: m.playing)
         default:
             return nil
         }
@@ -485,8 +488,9 @@ final class Hud {
     }
 
     func rightClicked(_ i: Int) {
-        guard items.indices.contains(i), isBuiltIn("music", items[i]) else { return }
-        engine.music.pick(under: i)
+        guard items.indices.contains(i) else { return }
+        if isBuiltIn("music", items[i]) { engine.music.pick(under: i) }
+        if isBuiltIn("volume", items[i]) { engine.toggleOutputs(under: i) }
     }
 
     // A trackpad sends a burst of steps per swipe; one track per swipe.

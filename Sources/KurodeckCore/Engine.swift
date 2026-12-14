@@ -30,11 +30,13 @@ public final class Engine {
     // the folders since doesn't shift it.
     enum Picking {
         case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
-            wifi([WiFiNetwork]), wifiOn
+            wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme
     }
     private var picking: Picking?
     private var powerCheck: Cancellable?
     private var pendingOff: PowerOff?
+    // The apps a restart or shutdown asked to quit, for its log.
+    private var quitting: [String] = []
     private var rules: Rules?
     public private(set) var profile: String?
 
@@ -181,13 +183,25 @@ public final class Engine {
                 findCache = nil
                 platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
-            case .power where i == 0: platform.lock()
-            case .power where i == 1: platform.sleepNow()
-            case .power where i == 2: quitAll(then: nil)
-            case .power where i == 3 || i == 4:
-                let off: PowerOff = i == 3 ? .restart : .shutDown
-                togglePicker(.confirmPowerOff(off), title: Self.confirmTitle(off), Self.confirmChoices(off),
-                             under: HudRows.markItem, preselect: false)
+            case .power where Self.powerChoices.indices.contains(i):
+                guard let choice = Self.powerChoices[i] else { break }
+                switch choice {
+                case .lock: platform.lock()
+                case .sleep: platform.sleepNow()
+                case .theme: toggleTheme()
+                case .quit: quitAll(then: nil)
+                case .restart, .shutDown:
+                    let off: PowerOff = choice == .restart ? .restart : .shutDown
+                    togglePicker(.confirmPowerOff(off), title: Self.confirmTitle(off), Self.confirmChoices(off),
+                                 under: HudRows.markItem, preselect: false)
+                }
+            case .theme where Palette.presetNames.indices.contains(i):
+                do { _ = try setTheme(Palette.presetNames[i]) } catch {
+                    platform.showAlert(Notice("Theme not changed", "\(error)"))
+                }
+            case let .outputs(list) where list.indices.contains(i):
+                platform.setAudioOutput(list[i].id)
+                hud?.refresh()
             case let .confirmPowerOff(off) where i == 1: quitAll(then: off)
             case .cancelPowerOff where i == 0:
                 let off = pendingOff
@@ -419,7 +433,26 @@ public final class Engine {
     }
 
     static let powerTitle = "KURODECK"
-    static let powerChoices = ["Lock", "Sleep", "Quit all apps", "Quit all apps and restart", "Quit all apps and shut down"]
+    enum PowerChoice {
+        case theme, lock, sleep, quit, restart, shutDown
+    }
+    // Settings, then the session, then what quits apps, as the Apple menu
+    // goes; nil is the rule between groups.
+    static let powerChoices: [PowerChoice?] = [.theme, nil, .lock, .sleep, nil, .quit, .restart, .shutDown]
+
+    // A tab puts the part after it on the right, dimmed; "" is a rule.
+    func powerLabel(_ choice: PowerChoice?) -> String {
+        switch choice {
+        case nil: ""
+        case .theme: "Theme ›\t" + (Palette.presetNames.first { Palette.presets[$0] == config.palette } ?? "custom")
+        case .lock: "Lock"
+        case .sleep: "Sleep"
+        case .quit: "Quit all apps"
+        // The ellipsis because each asks again first.
+        case .restart: "Restart…\tquits apps"
+        case .shutDown: "Shut down…\tquits apps"
+        }
+    }
     static func confirmTitle(_ off: PowerOff) -> String { off == .restart ? "RESTART?" : "SHUT DOWN?" }
     static func confirmChoices(_ off: PowerOff) -> [String] { ["Cancel", "Yes, quit all apps and \(off.verb)"] }
     static func pendingTitle(_ off: PowerOff) -> String { off.doing.uppercased() }
@@ -433,7 +466,7 @@ public final class Engine {
             togglePicker(.cancelPowerOff, title: Self.pendingTitle(off), ["Cancel \(off.noun.lowercased())"],
                          under: HudRows.markItem, preselect: false)
         } else {
-            togglePicker(.power, title: Self.powerTitle, Self.powerChoices, under: HudRows.markItem, preselect: false)
+            togglePicker(.power, title: Self.powerTitle, Self.powerChoices.map(powerLabel), under: HudRows.markItem, preselect: false)
         }
     }
 
@@ -441,19 +474,42 @@ public final class Engine {
     // unsaved work keeps it, and nothing's left for macOS to reopen.
     func quitAll(then off: PowerOff?) {
         cancelPowerOff()
+        quitting = platform.quittableApps
         platform.quitApps()
         guard let off else { return }
         pendingOff = off
         powerOffWhenQuit(by: scheduler.now + Self.powerOffWait)
-        if powerOffPending {
+        // On a bar the log says so, and how to cancel.
+        if powerOffPending, !hudBoots {
             platform.showAlert(Notice("\(off.doing) once every app has quit", "Click the Kurodeck mark to cancel."))
         }
     }
 
     func cancelPowerOff() {
+        let wasUp = powerCheck != nil || pendingOff != nil
         powerCheck?.cancel()
         powerCheck = nil
         pendingOff = nil
+        if wasUp { platform.showPowerLog(nil, title: "") }
+    }
+
+    static let powerLogShown = 8
+
+    // The boot log in reverse: each app quitting, then what happens next.
+    func powerLines(_ off: PowerOff, left: [String], gaveUp: Bool) -> [BootLine] {
+        var lines = quitting.prefix(Self.powerLogShown).map { app in
+            !left.contains(app) ? BootLine(app.uppercased(), "CLOSED")
+                : BootLine(app.uppercased(), gaveUp ? "STILL OPEN" : "QUITTING", ok: !gaveUp)
+        }
+        if quitting.count > Self.powerLogShown { lines.append(BootLine("+\(quitting.count - Self.powerLogShown)", "MORE")) }
+        if !gaveUp, !left.isEmpty { lines.append(BootLine("CANCEL", "CLICK THE MARK")) }
+        lines.append(gaveUp ? BootLine("STATUS", "NOT \(off.doing.uppercased())", ok: false) : BootLine("STATUS", off.doing.uppercased()))
+        return lines
+    }
+
+    private func showPowerLog(_ off: PowerOff, left: [String], gaveUp: Bool) {
+        guard hudBoots else { return }
+        platform.showPowerLog(powerLines(off, left: left, gaveUp: gaveUp), title: "KURODECK · " + off.noun.uppercased())
     }
 
     private func powerOffWhenQuit(by deadline: Double) {
@@ -462,13 +518,43 @@ public final class Engine {
         let left = platform.quittableApps
         if left.isEmpty {
             pendingOff = nil
-            return platform.powerOff(off)
+            showPowerLog(off, left: [], gaveUp: false)
+            let platform = self.platform
+            return platform.sweepOut { platform.powerOff(off) }
         }
         guard scheduler.now < deadline else {
             pendingOff = nil
+            showPowerLog(off, left: left, gaveUp: true)
             return platform.showAlert(Notice("Not \(off.doing.lowercased())", "Still open: \(left.joined(separator: ", ")). Quit it, then try again."))
         }
+        showPowerLog(off, left: left, gaveUp: false)
         powerCheck = scheduler.after(0.5) { [weak self] in self?.powerOffWhenQuit(by: deadline) }
+    }
+
+    static let themeTitle = "THEME"
+
+    // The presets, the one in use marked; a custom theme marks none.
+    func toggleTheme() {
+        let current = Palette.presetNames.first { Palette.presets[$0] == config.palette }
+        togglePicker(.theme, title: Self.themeTitle, Palette.presetNames.map { $0 == current ? "● \($0)" : $0 },
+                     under: HudRows.markItem, preselect: false)
+    }
+
+    // Written to the config's `theme`, which the reload then applies.
+    func setTheme(_ name: String) throws -> String {
+        guard let text = platform.readConfig() else { throw CommandError("couldn't read the config file") }
+        let out = try ConfigText.set(text, ["theme"], to: ConfigText.quoted(name))
+        _ = try Config.decode(Data(out.utf8))
+        try platform.writeConfig(out)
+        return "theme \(name)"
+    }
+
+    static let outputsTitle = "OUTPUT"
+
+    func toggleOutputs(under item: Int?) {
+        if platform.pickerShowing(Self.outputsTitle) { return platform.togglePicker(Self.outputsTitle, [], under: item) }
+        let outputs = platform.audioOutputs
+        togglePicker(.outputs(outputs), title: Self.outputsTitle, outputs.map { $0.current ? "● \($0.name)" : $0.name }, under: item)
     }
 
     @discardableResult

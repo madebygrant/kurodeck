@@ -14,13 +14,24 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
 
     func play(_ url: URL) -> Bool {
         stop()
-        guard let p = try? AVAudioPlayer(contentsOf: url), p.play() else { return false }
+        guard let p = try? AVAudioPlayer(contentsOf: url) else { return false }
+        p.isMeteringEnabled = true
+        guard p.play() else { return false }
         p.delegate = self
         player = p
         return true
     }
 
     var position: Double? { player?.currentTime }
+
+    // How loud it is now, 0...1 over the top 40 dB; nil while nothing plays.
+    var level: Float? {
+        guard let player, player.isPlaying else { return nil }
+        player.updateMeters()
+        let channels = (0..<max(player.numberOfChannels, 1)).map { player.averagePower(forChannel: $0) }
+        let db = channels.reduce(0, +) / Float(channels.count)
+        return min(max((db + 40) / 40, 0), 1)
+    }
     var duration: Double? { player?.duration }
     func pause() { player?.pause() }
     func resume() { player?.play() }

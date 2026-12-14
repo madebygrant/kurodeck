@@ -598,24 +598,26 @@ struct HudTests {
         #expect(s.platform.pickers.last?.title == Engine.powerTitle)
         #expect(s.platform.pickers.last?.item == HudRows.markItem)
         #expect(s.platform.preselected.last == false)
+        #expect(s.platform.pickers.last?.choices == ["Theme ›\tkuro", "", "Lock", "Sleep", "", "Quit all apps",
+                                                     "Restart…\tquits apps", "Shut down…\tquits apps"])
         s.platform.quittableApps = ["Zed", "Helium"]
-        engine.handle(.picked(2))
+        pick(.quit, engine)
         #expect(s.platform.quits == 1 && s.platform.shutDowns == 0)
     }
 
     @Test func theMarkLocksAndSleeps() throws {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
-        engine.handle(.hudClicked(HudRows.markItem))
-        engine.handle(.picked(0))
-        engine.handle(.hudClicked(HudRows.markItem))
-        engine.handle(.picked(1))
+        pick(.lock, engine)
+        pick(.sleep, engine)
         #expect(s.platform.locks == 1 && s.platform.sleeps == 1 && s.platform.quits == 0)
     }
 
-    private func askShutDown(_ engine: Engine) {
+    private func pick(_ choice: Engine.PowerChoice, _ engine: Engine) {
         engine.handle(.hudClicked(HudRows.markItem))
-        engine.handle(.picked(4))
+        engine.handle(.picked(Engine.powerChoices.firstIndex(of: choice)!))
     }
+
+    private func askShutDown(_ engine: Engine) { pick(.shutDown, engine) }
 
     @Test func shutDownAsksFirst() throws {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
@@ -634,11 +636,10 @@ struct HudTests {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
         s.platform.quittableApps = ["Pages"]
         s.platform.holdouts = ["Pages"]
-        engine.handle(.hudClicked(HudRows.markItem))
-        engine.handle(.picked(3))
+        pick(.restart, engine)
         #expect(s.platform.pickers.last?.title == Engine.confirmTitle(.restart))
         engine.handle(.picked(1))
-        #expect(s.platform.alerts.last == "Restarting once every app has quit")
+        #expect(s.platform.powerLogs.last?.title == "KURODECK · RESTART")
         engine.handle(.hudClicked(HudRows.markItem))
         #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.restart))
         s.platform.holdouts = []
@@ -654,10 +655,13 @@ struct HudTests {
         askShutDown(engine)
         engine.handle(.picked(1))
         #expect(s.platform.shutDowns == 0)
-        #expect(s.platform.alerts.last == "Shutting down once every app has quit")
+        // On a bar the log says what's left instead of an alert.
+        #expect(s.platform.powerLogs.last?.lines == [BootLine("ZED", "CLOSED"), BootLine("XCODE", "QUITTING"),
+                                                     BootLine("CANCEL", "CLICK THE MARK"), BootLine("STATUS", "SHUTTING DOWN")])
         s.platform.quittableApps = []
         s.clock.advance(0.6)
-        #expect(s.platform.shutDowns == 1)
+        #expect(s.platform.powerLogs.last?.lines?.last == BootLine("STATUS", "SHUTTING DOWN"))
+        #expect(s.platform.sweptOut == 1 && s.platform.shutDowns == 1)
 
         s.platform.quittableApps = ["Pages"]
         s.platform.holdouts = ["Pages"]
@@ -666,7 +670,39 @@ struct HudTests {
         s.clock.advance(Engine.powerOffWait + 1)
         #expect(s.platform.shutDowns == 1)
         #expect(s.platform.alerts.last == "Not shutting down")
-        #expect(!engine.powerOffPending)
+        #expect(s.platform.powerLogs.last?.lines == [BootLine("PAGES", "STILL OPEN", ok: false),
+                                                     BootLine("STATUS", "NOT SHUTTING DOWN", ok: false)])
+        #expect(!engine.powerOffPending && s.platform.sweptOut == 1)
+    }
+
+    @Test func aCornerPanelAlertsInsteadOfALog() throws {
+        let (s, engine) = try scene(#"{ "position": "topRight" }"#)
+        s.platform.quittableApps = ["Pages"]
+        s.platform.holdouts = ["Pages"]
+        engine.quitAll(then: .shutDown)
+        #expect(s.platform.alerts.last == "Shutting down once every app has quit" && s.platform.powerLogs.isEmpty)
+    }
+
+    @Test func theMarkPicksATheme() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        s.platform.configText = s.json()
+        pick(.theme, engine)
+        #expect(s.platform.pickers.last?.title == Engine.themeTitle)
+        #expect(s.platform.pickers.last?.choices.first == "● kuro")
+        engine.handle(.picked(Palette.presetNames.firstIndex(of: "glacier")!))
+        let saved = try Config.decode(Data(s.platform.configText!.utf8))
+        #expect(saved.palette == Palette.presets["glacier"])
+    }
+
+    @Test func rightClickingVolumePicksTheOutput() throws {
+        let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
+        s.platform.audioOutputs = [AudioOutput(id: 7, name: "MacBook Pro Speakers", current: true),
+                                   AudioOutput(id: 9, name: "AirPods", current: false)]
+        engine.handle(.hudRightClicked(0))
+        #expect(s.platform.pickers.last?.title == Engine.outputsTitle)
+        #expect(s.platform.pickers.last?.choices == ["● MacBook Pro Speakers", "AirPods"])
+        engine.handle(.picked(1))
+        #expect(s.platform.outputSets == [9])
     }
 
     @Test func aPendingShutDownCanBeCancelled() throws {
@@ -679,6 +715,7 @@ struct HudTests {
         #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.shutDown))
         engine.handle(.picked(0))
         #expect(!engine.powerOffPending && s.platform.alerts.last == "Shutdown cancelled")
+        #expect(s.platform.powerLogs.last?.lines == nil)
         s.platform.quittableApps = []
         s.clock.advance(1)
         #expect(s.platform.shutDowns == 0)

@@ -666,7 +666,10 @@ final class MacPlatform: Platform {
 
     private lazy var player = AudioPlayer { [weak self] in self?.onEvent?(.audioEnded) }
 
-    func playAudio(_ url: URL) -> Bool { player.play(url) }
+    func playAudio(_ url: URL) -> Bool {
+        LevelsView.level = { [weak player] in player?.level }
+        return player.play(url)
+    }
     func pauseAudio() { player.pause() }
     func resumeAudio() { player.resume() }
     func stopAudio() { player.stop() }
@@ -717,6 +720,11 @@ final class MacPlatform: Platform {
             }
         }
     }
+
+    func showPowerLog(_ lines: [BootLine]?, title: String) { HudWindow.powerLog(lines, title: title) }
+    func sweepOut(_ done: @escaping @MainActor () -> Void) { HudWindow.sweepOut(done) }
+    var audioOutputs: [AudioOutput] { AudioOutputs.list }
+    func setAudioOutput(_ id: UInt32) { AudioOutputs.setDefault(id) }
 
     // The lock the menu bar's Lock Screen uses, from a private framework;
     // without it, the display sleeps, which locks when a password is required.
