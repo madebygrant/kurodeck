@@ -87,6 +87,31 @@ public enum PlatformEvent: Sendable {
     case bluetoothConnectEnded(ok: Bool)
 }
 
+// A restart or a shutdown, which the mark's menu runs once every app has quit.
+public enum PowerOff: Sendable, Equatable {
+    case restart, shutDown
+
+    var noun: String { self == .restart ? "Restart" : "Shutdown" }
+    var verb: String { self == .restart ? "restart" : "shut down" }
+    var doing: String { self == .restart ? "Restarting" : "Shutting down" }
+}
+
+public enum WiFiState: Sendable, Equatable {
+    case off, disconnected, connected
+}
+
+public struct WiFiNetwork: Sendable, Equatable {
+    public let name: String
+    public let secure: Bool
+    public let current: Bool
+
+    public init(name: String, secure: Bool, current: Bool) {
+        self.name = name
+        self.secure = secure
+        self.current = current
+    }
+}
+
 public struct BluetoothDevice: Sendable, Equatable {
     public let name: String
     public let address: String
@@ -237,7 +262,22 @@ public protocol Platform: AnyObject {
     var quittableApps: [String] { get }
     // Asks each of those to quit, as Cmd-Q would: one with unsaved work asks first.
     func quitApps()
-    func shutDown()
+    func powerOff(_ off: PowerOff)
+    func lock()
+    func sleepNow()
+    // The default input's mute; nil with no input or none it can mute.
+    var micMuted: Bool? { get }
+    func setMicMuted(_ muted: Bool)
+    // Keeping the Mac and its display awake, since when; nil when it isn't.
+    var awakeSince: Date? { get }
+    func setAwake(_ on: Bool)
+    // Nil with no Wi-Fi. Network names need Location, which `wifiDenied` says
+    // was turned down; the scan and the join run off main, `done` on main.
+    var wifi: WiFiState? { get }
+    var wifiDenied: Bool { get }
+    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void)
+    func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void)
+    func setWiFiPower(_ on: Bool)
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)
     // The `.app` bundles in ~/Applications, and /Applications and

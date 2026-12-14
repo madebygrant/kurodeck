@@ -262,14 +262,33 @@ final class FakePlatform: Platform {
     // Apps that ignore a quit, as one asking about unsaved work does.
     var holdouts: [String] = []
     private(set) var quits = 0
-    private(set) var shutDowns = 0
+    private(set) var powerOffs: [PowerOff] = []
+    var shutDowns: Int { powerOffs.filter { $0 == .shutDown }.count }
+    private(set) var locks = 0
+    private(set) var sleeps = 0
+    var micMuted: Bool? = false
+    func setMicMuted(_ muted: Bool) { if micMuted != nil { micMuted = muted } }
+    var awakeSince: Date?
+    func setAwake(_ on: Bool) { awakeSince = on ? wallClock : nil }
+    var wifi: WiFiState? = .connected
+    var wifiDenied = false
+    var networks: [WiFiNetwork] = []
+    // Held until the test answers, as a real scan or join takes a while.
+    var wifiScans: [@MainActor ([WiFiNetwork]) -> Void] = []
+    var wifiJoins: [(name: String, done: @MainActor (Bool) -> Void)] = []
+    private(set) var wifiPower: [Bool] = []
+    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void) { wifiScans.append(done) }
+    func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void) { wifiJoins.append((name, done)) }
+    func setWiFiPower(_ on: Bool) { wifiPower.append(on) }
     // A slow app goes at the next check rather than at once.
     var slow: [String] = []
     func quitApps() {
         quits += 1
         quittableApps = quittableApps.filter { holdouts.contains($0) || slow.contains($0) }
     }
-    func shutDown() { shutDowns += 1 }
+    func powerOff(_ off: PowerOff) { powerOffs.append(off) }
+    func lock() { locks += 1 }
+    func sleepNow() { sleeps += 1 }
     private(set) var bluetoothSets: [(address: String, connected: Bool)] = []
     func setBluetooth(_ address: String, connected: Bool) { bluetoothSets.append((address, connected)) }
     var airDropMode: AirDropMode = .contacts

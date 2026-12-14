@@ -113,7 +113,7 @@ struct SchemaTests {
         let samples = [
             "switch": "switch 2", "find": "find slack general", "apply": "apply netrunner", "move": "move left",
             "maximize": "maximize", "previous": "previous", "undo": "undo", "split": "split down", "save": "save research",
-            "dive": "dive", "ice": "ice", "hud": "hud", "keys": "keys", "cycle": "cycle -1", "prompt": "prompt", "launcher": "launcher", "windows": "windows", "music": "music next",
+            "dive": "dive", "ice": "ice", "hud": "hud", "keys": "keys", "cycle": "cycle -1", "prompt": "prompt", "launcher": "launcher", "windows": "windows", "mic": "mic", "music": "music next",
             "status": "status",
         ]
         #expect(Set(samples.keys) == Set(Command.verbs))

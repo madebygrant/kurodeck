@@ -239,6 +239,20 @@ final class Hud {
             return meetingRow(item)
         case "launcher":
             return HudRow("LAUNCH", "", icon: "square.grid.2x2")
+        case "mic":
+            guard let muted = engine.platform.micMuted else { return HudRow("MIC", "NONE", .muted, icon: "mic.slash") }
+            return muted ? HudRow("MIC", "MUTED", .alert, icon: "mic.slash.fill") : HudRow("MIC", "ON", icon: "mic.fill")
+        case "awake":
+            guard let since = engine.platform.awakeSince else { return HudRow("AWAKE", "OFF", .muted, icon: "cup.and.saucer") }
+            return HudRow("AWAKE", Self.duration(engine.platform.wallClock.timeIntervalSince(since)), .accent, icon: "cup.and.saucer.fill")
+        case "wifi":
+            guard let state = engine.platform.wifi else { return HudRow("WIFI", "NONE", .muted, icon: "wifi.slash") }
+            if let note = wifiNote { return HudRow("WIFI", note, note == "FAILED" ? .alert : .accent, icon: "wifi") }
+            switch state {
+            case .off: return HudRow("WIFI", "OFF", .alert, icon: "wifi.slash")
+            case .disconnected: return HudRow("WIFI", "NONE", .muted, icon: "wifi.exclamationmark")
+            case .connected: return HudRow("WIFI", "", icon: "wifi")
+            }
         case "bluetooth":
             let icon = HudRow.bluetoothIcon
             if engine.platform.bluetoothDenied { return HudRow("BT", "NO ACCESS", .alert, icon: icon) }
@@ -353,6 +367,21 @@ final class Hud {
     private var bluetoothFailed: Cancellable?
     static let bluetoothFailedFor = 3.0
 
+    // SCANNING or JOINING while the platform works; FAILED clears itself.
+    private(set) var wifiNote: String?
+    private var wifiNoteClear: Cancellable?
+    static let wifiFailedFor = 3.0
+
+    func wifiNote(_ note: String?, for seconds: Double? = nil) {
+        wifiNoteClear?.cancel()
+        wifiNoteClear = nil
+        wifiNote = note
+        if let seconds, note != nil {
+            wifiNoteClear = engine.scheduler.after(seconds) { [weak self] in self?.wifiNote(nil) }
+        }
+        refresh()
+    }
+
     func bluetoothConnecting() {
         bluetoothConnects += 1
         bluetoothFailed?.cancel()
@@ -393,6 +422,12 @@ final class Hud {
         if isBuiltIn("launcher", item) { engine.toggleLauncher(under: i) }
         if isBuiltIn("music", item) { engine.music.toggle(under: i) }
         if isBuiltIn("bluetooth", item) { engine.toggleBluetooth(under: i) }
+        if isBuiltIn("mic", item) { engine.toggleMic() }
+        if isBuiltIn("wifi", item) { engine.toggleWiFi(under: i) }
+        if isBuiltIn("awake", item) {
+            engine.platform.setAwake(engine.platform.awakeSince == nil)
+            refresh()
+        }
         // Everyone and back to Contacts Only; from Off it goes straight to Everyone.
         if isBuiltIn("airdrop", item) {
             airDropPending = (airDropPending ?? engine.platform.airDropMode) == .everyone ? .contacts : .everyone
@@ -434,7 +469,7 @@ final class Hud {
     }
 
     // Built-ins the bar sends clicks or scrolls for; `clicked` handles only these.
-    static let clickable: Set<String> = ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth"]
+    static let clickable: Set<String> = ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi"]
 
     private func isBuiltIn(_ name: String, _ item: HudItem) -> Bool {
         assert(Self.clickable.contains(name), "\(name) takes clicks but isn't in Hud.clickable")

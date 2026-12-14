@@ -656,6 +656,7 @@
             "prompt",
             "launcher",
             "windows",
+            "mic",
             "music",
             "music toggle",
             "music next",
@@ -772,7 +773,10 @@
         "launcher",
         "music",
         "airdrop",
-        "bluetooth"
+        "bluetooth",
+        "mic",
+        "awake",
+        "wifi"
       ]
     },
     "hudItem": {

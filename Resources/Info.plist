@@ -37,6 +37,10 @@
 	<string>Shutting down from the HUD's menu goes through System Events.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>The HUD's bluetooth item shows and connects your paired devices.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>macOS shows Wi-Fi network names only to apps with Location, for the HUD's Wi-Fi list.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>macOS shows Wi-Fi network names only to apps with Location, for the HUD's Wi-Fi list.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>The HUD shows your next meeting and joins its call on a click.</string>
 	<key>NSHighResolutionCapable</key>

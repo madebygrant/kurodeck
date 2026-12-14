@@ -169,7 +169,7 @@ The CLI and `kurodeck://` URLs take the same commands:
 | `kurodeck apply netrunner` | `kurodeck://apply/netrunner` |
 | `kurodeck switch 2` or `switch zed` | `kurodeck://switch/2` |
 | `kurodeck move 1` or `move left` | `kurodeck://move/1` |
-| `kurodeck dive`, `ice`, `hud`, `launcher`, `windows` | `kurodeck://dive` and so on |
+| `kurodeck dive`, `ice`, `hud`, `launcher`, `windows`, `mic` | `kurodeck://dive` and so on |
 | `kurodeck music`, `music toggle`, `next`, `previous`, `shuffle` | `kurodeck://music/next` |
 | `kurodeck find slack general` | `kurodeck://find/slack` |
 | `kurodeck split left`, `right`, `reset` | `kurodeck://split/left` |
@@ -227,7 +227,8 @@ Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
 mute; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
-`launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`.
+`launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
+`awake`, `wifi`.
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
 Give an item `"meter": true` and a percentage it shows (`18%` or `18`) draws as a
@@ -242,6 +243,18 @@ profile, the hotkeys and the permissions the HUD needs. With all of it fine the
 log folds away after about a second; anything wrong is red, and the log stays
 until you click. Any key skips to the finished bar. With Reduce Motion the bar
 just appears, and the log only shows when something's wrong.
+`mic` shows the default input, red and MUTED while muted; click it, or bind
+the `mic` command to a key, to toggle it. A mic with no mute of its own is
+muted by turning its input volume to zero, and unmuting puts the level back.
+`awake` keeps the Mac and its display from sleeping while on, as
+`caffeinate -d` does, and counts how long; click it to turn it on or off.
+`wifi` shows the Wi-Fi icon, NONE when it isn't joined to a network and OFF
+when Wi-Fi is off. Click it for nearby networks, the joined one first with a
+`●`, and pick one to join; a network with a password joins only once you've
+joined it from the Wi-Fi menu, as Kurodeck never sees passwords. The last row
+turns Wi-Fi off; while it's off, the click offers to turn it on. macOS shows
+network names only to apps with Location, so the first click asks for it;
+turned down, a click opens the setting.
 `bluetooth` shows how many devices are connected. Click
 it for your paired devices, connected ones first with a `●`, and pick one to
 connect or disconnect it; the bar shows CONNECTING until it's done, and FAILED
@@ -258,15 +271,15 @@ with what you typed first), then click an app or pick one with the arrows and
 Return; Esc closes it. Bind `launcher` to a key to open the same list
 without the mouse: under the bar's `launcher` item while the HUD shows it,
 otherwise near the top of the screen with the pointer.
-Click the Kurodeck mark at the bar's left end for two choices: quit all apps,
-or quit all apps and shut down, which asks again first. Neither row is picked
-until you use the arrows or click, so a stray Return does nothing. Each app
-quits as with Cmd-Q, so one with unsaved work asks first; Finder and Kurodeck
-stay. The shutdown waits until every app has gone, so none of them reopens at
-the next login (Finder's windows and Kurodeck itself may). While it waits, the
-mark offers to cancel it; after 30 seconds it gives up with a note naming
-what's still open. macOS asks once to let Kurodeck control System Events,
-which does the shutdown.
+Click the Kurodeck mark at the bar's left end for Lock, Sleep, Quit all apps,
+Quit all apps and restart, and Quit all apps and shut down; the last two ask
+again first. No row is picked until you use the arrows or click, so a stray
+Return does nothing. Each app quits as with Cmd-Q, so one with unsaved work
+asks first; Finder and Kurodeck stay. A restart or shutdown waits until every
+app has gone, so none of them reopens at the next login (Finder's windows and
+Kurodeck itself may). While it waits, the mark offers to cancel it; after 30
+seconds it gives up with a note naming what's still open. macOS asks once to
+let Kurodeck control System Events, which does the restart or shutdown.
 `meeting` is the event on now or next today, from the accounts in the
 Calendar app (macOS asks for access once): it counts down and turns red
 `alertBefore` minutes out (5 unless set), and a click joins its Zoom, Meet

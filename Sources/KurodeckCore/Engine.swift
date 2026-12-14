@@ -29,10 +29,12 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmShutDown, cancelShutDown
+        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
+            wifi([WiFiNetwork]), wifiOn
     }
     private var picking: Picking?
-    private var shutDownCheck: Cancellable?
+    private var powerCheck: Cancellable?
+    private var pendingOff: PowerOff?
     private var rules: Rules?
     public private(set) var profile: String?
 
@@ -119,10 +121,10 @@ public final class Engine {
     }
 
     public func stop() {
-        // Said, so a reload mid-wait doesn't leave a shutdown that never comes.
-        if shutDownPending {
-            cancelShutDown()
-            platform.showAlert(Notice("Shutdown cancelled", "The config reloaded while apps were quitting."))
+        // Said, so a reload mid-wait doesn't leave a power-off that never comes.
+        if powerOffPending, let off = pendingOff {
+            cancelPowerOff()
+            platform.showAlert(Notice("\(off.noun) cancelled", "The config reloaded while apps were quitting."))
         }
         waits.cancelAll()
         layouts.stop()
@@ -179,13 +181,32 @@ public final class Engine {
                 findCache = nil
                 platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
-            case .power where i == 0: quitAll(thenShutDown: false)
-            case .power where i == 1:
-                togglePicker(.confirmShutDown, title: Self.confirmTitle, Self.confirmChoices, under: HudRows.markItem, preselect: false)
-            case .confirmShutDown where i == 1: quitAll(thenShutDown: true)
-            case .cancelShutDown where i == 0:
-                cancelShutDown()
-                platform.showAlert(Notice("Shutdown cancelled"))
+            case .power where i == 0: platform.lock()
+            case .power where i == 1: platform.sleepNow()
+            case .power where i == 2: quitAll(then: nil)
+            case .power where i == 3 || i == 4:
+                let off: PowerOff = i == 3 ? .restart : .shutDown
+                togglePicker(.confirmPowerOff(off), title: Self.confirmTitle(off), Self.confirmChoices(off),
+                             under: HudRows.markItem, preselect: false)
+            case let .confirmPowerOff(off) where i == 1: quitAll(then: off)
+            case .cancelPowerOff where i == 0:
+                let off = pendingOff
+                cancelPowerOff()
+                platform.showAlert(Notice("\(off?.noun ?? "Shutdown") cancelled"))
+            case let .wifi(networks) where networks.indices.contains(i):
+                let net = networks[i]
+                guard !net.current else { break }
+                hud?.wifiNote("JOINING")
+                platform.joinWiFi(net.name) { [weak self] ok in
+                    self?.hud?.wifiNote(ok ? nil : "FAILED", for: Hud.wifiFailedFor)
+                    if !ok { self?.platform.showAlert(Notice("Couldn't join \(net.name)", Self.wifiJoinHelp)) }
+                }
+            case let .wifi(networks) where i == networks.count:
+                platform.setWiFiPower(false)
+                hud?.refresh()
+            case .wifiOn where i == 0:
+                platform.setWiFiPower(true)
+                hud?.refresh()
             case let .bluetooth(devices) where devices.indices.contains(i):
                 if !devices[i].connected { hud?.bluetoothConnecting() }
                 platform.setBluetooth(devices[i].address, connected: !devices[i].connected)
@@ -350,6 +371,7 @@ public final class Engine {
         case .keys: showKeys()
         case .prompt: platform.showPrompt()
         case .launcher: toggleLauncher(under: hud?.barItem("launcher"))
+        case .mic: return toggleMic()
         case .windows:
             // Closing needs no list, and building one asks every app.
             if platform.pickerShowing(Self.windowsTitle) {
@@ -397,48 +419,81 @@ public final class Engine {
     }
 
     static let powerTitle = "KURODECK"
-    static let powerChoices = ["Quit all apps", "Quit all apps and shut down"]
-    static let confirmTitle = "SHUT DOWN?"
-    static let confirmChoices = ["Cancel", "Yes, quit all apps and shut down"]
-    static let pendingTitle = "SHUTTING DOWN"
-    static let shutDownWait = 30.0
+    static let powerChoices = ["Lock", "Sleep", "Quit all apps", "Quit all apps and restart", "Quit all apps and shut down"]
+    static func confirmTitle(_ off: PowerOff) -> String { off == .restart ? "RESTART?" : "SHUT DOWN?" }
+    static func confirmChoices(_ off: PowerOff) -> [String] { ["Cancel", "Yes, quit all apps and \(off.verb)"] }
+    static func pendingTitle(_ off: PowerOff) -> String { off.doing.uppercased() }
+    static let powerOffWait = 30.0
 
-    var shutDownPending: Bool { shutDownCheck != nil }
+    var powerOffPending: Bool { powerCheck != nil }
 
-    // While a shutdown waits on apps, the mark offers only to cancel it.
+    // While a restart or shutdown waits on apps, the mark offers only to cancel it.
     func togglePower() {
-        if shutDownPending {
-            togglePicker(.cancelShutDown, title: Self.pendingTitle, ["Cancel shutdown"], under: HudRows.markItem, preselect: false)
+        if powerOffPending, let off = pendingOff {
+            togglePicker(.cancelPowerOff, title: Self.pendingTitle(off), ["Cancel \(off.noun.lowercased())"],
+                         under: HudRows.markItem, preselect: false)
         } else {
             togglePicker(.power, title: Self.powerTitle, Self.powerChoices, under: HudRows.markItem, preselect: false)
         }
     }
 
-    // Shuts down only once every app has gone, so one still asking about
+    // Powers off only once every app has gone, so one still asking about
     // unsaved work keeps it, and nothing's left for macOS to reopen.
-    func quitAll(thenShutDown: Bool) {
-        cancelShutDown()
+    func quitAll(then off: PowerOff?) {
+        cancelPowerOff()
         platform.quitApps()
-        guard thenShutDown else { return }
-        shutDownWhenQuit(by: scheduler.now + Self.shutDownWait)
-        if shutDownPending {
-            platform.showAlert(Notice("Shutting down once every app has quit", "Click the Kurodeck mark to cancel."))
+        guard let off else { return }
+        pendingOff = off
+        powerOffWhenQuit(by: scheduler.now + Self.powerOffWait)
+        if powerOffPending {
+            platform.showAlert(Notice("\(off.doing) once every app has quit", "Click the Kurodeck mark to cancel."))
         }
     }
 
-    func cancelShutDown() {
-        shutDownCheck?.cancel()
-        shutDownCheck = nil
+    func cancelPowerOff() {
+        powerCheck?.cancel()
+        powerCheck = nil
     }
 
-    private func shutDownWhenQuit(by deadline: Double) {
-        shutDownCheck = nil
+    private func powerOffWhenQuit(by deadline: Double) {
+        powerCheck = nil
+        guard let off = pendingOff else { return }
         let left = platform.quittableApps
-        if left.isEmpty { return platform.shutDown() }
+        if left.isEmpty { return platform.powerOff(off) }
         guard scheduler.now < deadline else {
-            return platform.showAlert(Notice("Not shutting down", "Still open: \(left.joined(separator: ", ")). Quit it, then try again."))
+            return platform.showAlert(Notice("Not \(off.doing.lowercased())", "Still open: \(left.joined(separator: ", ")). Quit it, then try again."))
         }
-        shutDownCheck = scheduler.after(0.5) { [weak self] in self?.shutDownWhenQuit(by: deadline) }
+        powerCheck = scheduler.after(0.5) { [weak self] in self?.powerOffWhenQuit(by: deadline) }
+    }
+
+    @discardableResult
+    func toggleMic() -> String {
+        guard let muted = platform.micMuted else { return "no mic to mute" }
+        platform.setMicMuted(!muted)
+        hud?.refresh()
+        return muted ? "mic on" : "mic muted"
+    }
+
+    static let wifiTitle = "WI-FI"
+    static let locationPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!
+    static let wifiJoinHelp = "A network with a password joins here once you've joined it from the Wi-Fi menu."
+
+    // Scans first, so the list opens a moment after the click.
+    func toggleWiFi(under item: Int?) {
+        guard let state = platform.wifi else { return }
+        if platform.pickerShowing(Self.wifiTitle) || platform.pickerShowing("WI-FI IS OFF") {
+            return platform.togglePicker(platform.pickerShowing(Self.wifiTitle) ? Self.wifiTitle : "WI-FI IS OFF", [], under: item)
+        }
+        if state == .off { return togglePicker(.wifiOn, title: "WI-FI IS OFF", ["Turn Wi-Fi on"], under: item) }
+        if platform.wifiDenied { return platform.open(url: Self.locationPrivacy) }
+        hud?.wifiNote("SCANNING")
+        platform.scanWiFi { [weak self] networks in
+            guard let self else { return }
+            hud?.wifiNote(nil)
+            let list = networks.sorted { ($0.current ? 0 : 1, $0.name.lowercased()) < ($1.current ? 0 : 1, $1.name.lowercased()) }
+            togglePicker(.wifi(list), title: Self.wifiTitle,
+                         list.map { $0.current ? "● \($0.name)" : $0.secure ? $0.name : "\($0.name) (open)" } + ["Turn Wi-Fi off"], under: item)
+        }
     }
 
     static let windowsTitle = "WINDOWS"

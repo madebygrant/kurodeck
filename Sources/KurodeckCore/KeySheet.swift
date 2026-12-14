@@ -17,7 +17,7 @@ extension Engine {
         switching += [row(.maximize, "Fill the screen"), row(.previous, "Back to the last app")].compactMap { $0 }
         if config.isOn(config.peek), config.switchModifiers != nil { switching.append(Row(chord: held + "1 held", what: "Peek, back on release")) }
 
-        var tools = [row(.prompt, "Command prompt"), row(.launcher, "Open an app"), row(.windows, "Pick a window"), row(.undo, "Undo, again to redo")].compactMap { $0 }
+        var tools = [row(.prompt, "Command prompt"), row(.launcher, "Open an app"), row(.windows, "Pick a window"), row(.mic, "Mute the mic"), row(.undo, "Undo, again to redo")].compactMap { $0 }
         if splitLine(profile) != nil { tools += pair(.split(-1), .split(1), "Move the split") }
         tools += [row(.dive, "Deep dive"), row(.ice, "ICE"), row(.hud, "HUD"), row(.keys, "This sheet")].compactMap { $0 }
         // Anything else bound, by the command it runs.
@@ -52,7 +52,7 @@ extension Engine {
     // The commands the sheet gives a row of their own.
     private static func sheetCovers(_ c: Command) -> Bool {
         switch c {
-        case .show, .move, .apply, .cycle(-1), .cycle(1), .maximize, .previous, .prompt, .launcher, .windows, .undo, .split(-1), .split(1),
+        case .show, .move, .apply, .cycle(-1), .cycle(1), .maximize, .previous, .prompt, .launcher, .windows, .mic, .undo, .split(-1), .split(1),
              .dive, .ice, .hud, .keys, .music: true
         default: false
         }

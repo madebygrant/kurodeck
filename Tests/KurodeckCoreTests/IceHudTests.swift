@@ -599,26 +599,52 @@ struct HudTests {
         #expect(s.platform.pickers.last?.item == HudRows.markItem)
         #expect(s.platform.preselected.last == false)
         s.platform.quittableApps = ["Zed", "Helium"]
-        engine.handle(.picked(0))
+        engine.handle(.picked(2))
         #expect(s.platform.quits == 1 && s.platform.shutDowns == 0)
+    }
+
+    @Test func theMarkLocksAndSleeps() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        engine.handle(.hudClicked(HudRows.markItem))
+        engine.handle(.picked(0))
+        engine.handle(.hudClicked(HudRows.markItem))
+        engine.handle(.picked(1))
+        #expect(s.platform.locks == 1 && s.platform.sleeps == 1 && s.platform.quits == 0)
     }
 
     private func askShutDown(_ engine: Engine) {
         engine.handle(.hudClicked(HudRows.markItem))
-        engine.handle(.picked(1))
+        engine.handle(.picked(4))
     }
 
     @Test func shutDownAsksFirst() throws {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
         s.platform.quittableApps = ["Zed"]
         askShutDown(engine)
-        #expect(s.platform.pickers.last?.title == Engine.confirmTitle)
+        #expect(s.platform.pickers.last?.title == Engine.confirmTitle(.shutDown))
         #expect(s.platform.quits == 0)
         engine.handle(.picked(0))
         #expect(s.platform.quits == 0 && s.platform.shutDowns == 0)
         askShutDown(engine)
         engine.handle(.picked(1))
-        #expect(s.platform.quits == 1 && s.platform.shutDowns == 1)
+        #expect(s.platform.quits == 1 && s.platform.powerOffs == [.shutDown])
+    }
+
+    @Test func restartGoesTheSameWay() throws {
+        let (s, engine) = try scene(#"{ "position": "top" }"#)
+        s.platform.quittableApps = ["Pages"]
+        s.platform.holdouts = ["Pages"]
+        engine.handle(.hudClicked(HudRows.markItem))
+        engine.handle(.picked(3))
+        #expect(s.platform.pickers.last?.title == Engine.confirmTitle(.restart))
+        engine.handle(.picked(1))
+        #expect(s.platform.alerts.last == "Restarting once every app has quit")
+        engine.handle(.hudClicked(HudRows.markItem))
+        #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.restart))
+        s.platform.holdouts = []
+        s.platform.quittableApps = []
+        s.clock.advance(0.6)
+        #expect(s.platform.powerOffs == [.restart])
     }
 
     @Test func shutDownWaitsForSlowAppsAndGivesUpOnHoldouts() throws {
@@ -637,10 +663,10 @@ struct HudTests {
         s.platform.holdouts = ["Pages"]
         askShutDown(engine)
         engine.handle(.picked(1))
-        s.clock.advance(Engine.shutDownWait + 1)
+        s.clock.advance(Engine.powerOffWait + 1)
         #expect(s.platform.shutDowns == 1)
         #expect(s.platform.alerts.last == "Not shutting down")
-        #expect(!engine.shutDownPending)
+        #expect(!engine.powerOffPending)
     }
 
     @Test func aPendingShutDownCanBeCancelled() throws {
@@ -650,9 +676,9 @@ struct HudTests {
         askShutDown(engine)
         engine.handle(.picked(1))
         engine.handle(.hudClicked(HudRows.markItem))
-        #expect(s.platform.pickers.last?.title == Engine.pendingTitle)
+        #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.shutDown))
         engine.handle(.picked(0))
-        #expect(!engine.shutDownPending)
+        #expect(!engine.powerOffPending && s.platform.alerts.last == "Shutdown cancelled")
         s.platform.quittableApps = []
         s.clock.advance(1)
         #expect(s.platform.shutDowns == 0)
@@ -661,12 +687,71 @@ struct HudTests {
         s.platform.quittableApps = ["Pages"]
         askShutDown(engine)
         engine.handle(.picked(1))
-        engine.quitAll(thenShutDown: false)
-        #expect(!engine.shutDownPending)
+        engine.quitAll(then: nil)
+        #expect(!engine.powerOffPending)
         askShutDown(engine)
         engine.handle(.picked(1))
         engine.stop()
-        #expect(!engine.shutDownPending && s.platform.alerts.last == "Shutdown cancelled")
+        #expect(!engine.powerOffPending && s.platform.alerts.last == "Shutdown cancelled")
+    }
+
+    @Test func micMutesFromTheBarAndTheCommand() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["mic"] }"#)
+        #expect(s.platform.hud?.left.first?.value == "ON")
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.micMuted == true)
+        #expect(s.platform.hud?.left.first == HudRow("MIC", "MUTED", .alert, icon: "mic.slash.fill", actionItem: 0))
+        #expect(try engine.run(.mic) == "mic on")
+        s.platform.micMuted = nil
+        engine.hud?.refresh()
+        #expect(s.platform.hud?.left.first?.value == "NONE")
+        #expect(try engine.run(.mic) == "no mic to mute")
+    }
+
+    @Test func awakeCountsUpWhileOn() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["awake"] }"#)
+        #expect(s.platform.hud?.left.first?.value == "OFF")
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.awakeSince != nil)
+        s.platform.wallClock = s.platform.wallClock.addingTimeInterval(3720)
+        engine.hud?.refresh()
+        #expect(s.platform.hud?.left.first?.value == "01h 02m")
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.awakeSince == nil)
+    }
+
+    @Test func wifiScansThenJoins() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
+        #expect(s.platform.hud?.left.first?.icon == "wifi")
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.hud?.left.first?.value == "SCANNING")
+        s.platform.wifiScans.first?([WiFiNetwork(name: "Cafe", secure: false, current: false),
+                                     WiFiNetwork(name: "Home", secure: true, current: true),
+                                     WiFiNetwork(name: "Attic", secure: true, current: false)])
+        #expect(s.platform.pickers.last?.choices == ["● Home", "Attic", "Cafe (open)", "Turn Wi-Fi off"])
+        engine.handle(.picked(1))
+        #expect(s.platform.wifiJoins.map(\.name) == ["Attic"])
+        #expect(s.platform.hud?.left.first?.value == "JOINING")
+        s.platform.wifiJoins.first?.done(false)
+        #expect(s.platform.hud?.left.first?.value == "FAILED")
+        #expect(s.platform.alerts.last == "Couldn't join Attic")
+        s.clock.advance(Hud.wifiFailedFor + 0.1)
+        #expect(s.platform.hud?.left.first?.value == "")
+    }
+
+    @Test func wifiOffOffersToTurnItOnAndDeniedOpensSettings() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
+        s.platform.wifi = .off
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.pickers.last?.choices == ["Turn Wi-Fi on"])
+        engine.handle(.picked(0))
+        #expect(s.platform.wifiPower == [true])
+
+        let (d, denied) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
+        d.platform.wifiDenied = true
+        denied.handle(.hudClicked(0))
+        #expect(d.platform.opened.last == Engine.locationPrivacy)
+        #expect(d.platform.wifiScans.isEmpty)
     }
 
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {

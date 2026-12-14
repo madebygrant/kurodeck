@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import AudioToolbox
 import CoreAudio
+import IOKit.pwr_mgt
 import KurodeckCore
 
 // Private, but stable for a decade; Hammerspoon and every tiling manager use it.
@@ -700,21 +701,67 @@ final class MacPlatform: Platform {
 
     // Through System Events, which macOS asks about once under Automation.
     // Off main: the call waits on that prompt, and the keys and HUD mustn't.
-    func shutDown() {
+    func powerOff(_ off: PowerOff) {
+        let command = off == .restart ? "restart" : "shut down"
         DispatchQueue.global(qos: .userInitiated).async {
             var error: NSDictionary?
-            NSAppleScript(source: #"tell application "System Events" to shut down"#)?.executeAndReturnError(&error)
+            NSAppleScript(source: "tell application \"System Events\" to \(command)")?.executeAndReturnError(&error)
             guard let error else { return }
             let message = "\(error[NSAppleScript.errorMessage] ?? error)"
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    Toasts.show(Notice("Couldn't shut down",
+                    Toasts.show(Notice("Couldn't \(command)",
                                        "Allow Kurodeck to control System Events in System Settings > Privacy & Security > Automation.",
                                        code: message))
                 }
             }
         }
     }
+
+    // The lock the menu bar's Lock Screen uses, from a private framework;
+    // without it, the display sleeps, which locks when a password is required.
+    func lock() {
+        if let login = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
+           let lock = dlsym(login, "SACLockScreenImmediate") {
+            typealias Lock = @convention(c) () -> Int32
+            _ = unsafeBitCast(lock, to: Lock.self)()
+            return
+        }
+        try? Process.run(URL(fileURLWithPath: "/usr/bin/pmset"), arguments: ["displaysleepnow"])
+    }
+
+    func sleepNow() {
+        try? Process.run(URL(fileURLWithPath: "/usr/bin/pmset"), arguments: ["sleepnow"])
+    }
+
+    private let mic = Mic()
+    var micMuted: Bool? { mic.muted }
+    func setMicMuted(_ muted: Bool) { mic.set(muted: muted) }
+
+    private var awakeAssertion: IOPMAssertionID?
+    private(set) var awakeSince: Date?
+
+    // Like `caffeinate -d`: neither the display nor the Mac idles to sleep.
+    func setAwake(_ on: Bool) {
+        if let awakeAssertion { IOPMAssertionRelease(awakeAssertion) }
+        awakeAssertion = nil
+        awakeSince = nil
+        guard on else { return }
+        var id = IOPMAssertionID(0)
+        guard IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                                          IOPMAssertionLevel(kIOPMAssertionLevelOn), "Kurodeck keep awake" as CFString, &id) == kIOReturnSuccess
+        else { return }
+        awakeAssertion = id
+        awakeSince = Date()
+    }
+
+    private lazy var wifiReader = WiFi()
+    var wifi: WiFiState? { wifiReader.state }
+    var wifiDenied: Bool { wifiReader.denied }
+    func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]) -> Void) { wifiReader.scan(done) }
+    func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void) { wifiReader.join(name, done) }
+    func setWiFiPower(_ on: Bool) { wifiReader.setPower(on) }
+
     func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
 
     var airDropMode: AirDropMode {
