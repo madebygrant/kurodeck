@@ -40,6 +40,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher.start()
         syncLoginItem(fromMenu: false)
 
+        // A screen arriving at login puts the waiting boot back, so it plays on the final layout.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { [weak self] in
+                if self?.bootWait != nil { self?.bootWhenSettled(Self.screenSettle) }
+            }
+        }
         // Unlock rather than wake: a wake boot would play behind the lock screen.
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(bootHud), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
@@ -90,13 +96,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.engine = engine
         warnedHotkeys = []
         bindHotkeys()
-        if launching { bootHud() } else if recoloured { HudWindow.scrambleAll() }
+        if launching {
+            let atLogin = ProcessInfo.processInfo.systemUptime < Self.loginWindow
+            if atLogin { bootWhenSettled(Self.loginSettle) } else { bootHud() }
+        } else if recoloured {
+            HudWindow.scrambleAll()
+        }
         log.info("started, profile \(engine.profile ?? "none", privacy: .public)")
     }
 
     @objc private func inputSourceChanged() { bindHotkeys() }
 
+    // At login the desktop is still drawing, other login items are opening and
+    // the external screen may not be there yet, so the boot waits until
+    // nothing has changed for a moment.
+    private static let loginWindow = 300.0, loginSettle = 4.0, screenSettle = 2.0
+    private var bootWait: Timer?
+
+    private func bootWhenSettled(_ delay: Double) {
+        bootWait?.invalidate()
+        bootWait = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
+            MainActor.assumeIsolated { [weak self] in self?.bootHud() }
+        }
+    }
+
     @objc private func bootHud() {
+        // An unlock while one waits plays it then, and only once.
+        bootWait?.invalidate()
+        bootWait = nil
         guard let engine, engine.hudBoots else { return }
         HudWindow.boot(engine.bootLines(hotkeyProblems: hotkeyProblems, trusted: AXIsProcessTrusted()))
     }
