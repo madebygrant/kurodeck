@@ -844,6 +844,12 @@
               "description": "meeting: minutes before the start it turns red; 5 unless set.",
               "minimum": 0
             },
+            "alertBelow": {
+              "type": "integer",
+              "description": "battery: the percentage at and under which it turns red off the adapter; 20 unless set.",
+              "minimum": 0,
+              "maximum": 100
+            },
             "meter": {
               "type": "boolean",
               "description": "Show a percentage (18% or 18) as a segmented meter; anything else stays text."
@@ -914,6 +920,23 @@
                 "properties": {
                   "item": {
                     "const": "meeting"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "alertBelow"
+                ]
+              },
+              "then": {
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "const": "battery"
                   }
                 }
               }

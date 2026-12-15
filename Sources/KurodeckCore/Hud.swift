@@ -247,8 +247,9 @@ final class Hud {
             guard let muted = engine.platform.micMuted else { return HudRow("MIC", "NONE", .muted, icon: "mic.slash") }
             return muted ? HudRow("MIC", "MUTED", .alert, icon: "mic.slash.fill") : HudRow("MIC", "ON", icon: "mic.fill")
         case "battery":
-            guard let b = engine.platform.battery else { return HudRow("BAT", "NONE", .muted, icon: "battery.0percent") }
-            return HudRow("BAT", "\(b.percent)%", b.pluggedIn || b.percent > Self.lowBattery ? .plain : .alert,
+            // A Mac without one has nothing to show.
+            guard let b = engine.platform.battery else { return nil }
+            return HudRow("BAT", "\(b.percent)%", b.pluggedIn || b.percent > item.alertBelow ?? Self.lowBattery ? .plain : .alert,
                           icon: Self.batteryIcon(b))
         case "awake":
             guard let since = engine.platform.awakeSince else { return HudRow("AWAKE", "OFF", .muted, icon: "cup.and.saucer") }
@@ -471,17 +472,17 @@ final class Hud {
     static let flickers: Set<String> = ["music", "airdrop", "meeting"]
 
     // "18%" or "18" as 0.18; nil for anything else, which then shows as text.
-    // Red at this and under, off the adapter.
+    // Red at this and under, off the adapter, unless `alertBelow` says.
     static let lowBattery = 20
 
-    // The symbol nearest the charge, so the icon never claims more than
-    // there is; a bolt while charging, a plug while held on the adapter.
+    // The step at or under the charge, so the icon never shows more than
+    // there is; full from 95%, which rounding down would never reach. A bolt
+    // while charging, a plug while held on the adapter.
     static func batteryIcon(_ b: Battery) -> String {
         if b.charging { return "battery.100percent.bolt" }
         if b.pluggedIn { return "powerplug" }
-        let steps = [0, 25, 50, 75, 100]
-        let near = steps.min { abs($0 - b.percent) < abs($1 - b.percent) }!
-        return "battery.\(near)percent"
+        let step = b.percent >= 95 ? 100 : max(b.percent, 0) / 25 * 25
+        return "battery.\(step)percent"
     }
 
     static func meterLevel(_ value: String) -> Double? {

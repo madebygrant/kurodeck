@@ -130,6 +130,10 @@ extension Config {
                     if item.item != "meeting" { throw ConfigError("\(at): alertBefore only applies to meeting") }
                     if before < 0 { throw ConfigError("\(at).alertBefore can't be negative") }
                 }
+                if let below = item.alertBelow {
+                    if item.item != "battery" { throw ConfigError("\(at): alertBelow only applies to battery") }
+                    if !(0...100).contains(below) { throw ConfigError("\(at).alertBelow should be 0 to 100") }
+                }
                 if item.click != nil && item.popup != nil {
                     throw ConfigError("\(at) can have click or popup, not both: both act on a click")
                 }

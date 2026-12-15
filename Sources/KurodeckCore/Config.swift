@@ -176,16 +176,19 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var popup: String?
     // For `meeting`: minutes before the start that it turns red; 5 unless set.
     public var alertBefore: Double?
+    // For `battery`: the percentage at and under which it turns red off the
+    // adapter; 20 unless set.
+    public var alertBelow: Int?
     // A percentage (`18%` or `18`) as a segmented meter on the bar.
     public var meter: Bool?
 
     public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi", "battery"]
-    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "meter"]
+    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "meter"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
                 shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
                 click: String? = nil, scroll: String? = nil, popup: String? = nil, alertBefore: Double? = nil,
-                meter: Bool? = nil) {
+                alertBelow: Int? = nil, meter: Bool? = nil) {
         self.item = item
         self.label = label
         self.format = format
@@ -198,6 +201,7 @@ public struct HudItem: Codable, Sendable, Equatable {
         self.scroll = scroll
         self.popup = popup
         self.alertBefore = alertBefore
+        self.alertBelow = alertBelow
         self.meter = meter
     }
 
@@ -232,6 +236,7 @@ public struct HudItem: Codable, Sendable, Equatable {
                   scroll: try c.decodeIfPresent(String.self, forKey: .scroll),
                   popup: try c.decodeIfPresent(String.self, forKey: .popup),
                   alertBefore: try c.decodeIfPresent(Double.self, forKey: .alertBefore),
+                  alertBelow: try c.decodeIfPresent(Int.self, forKey: .alertBelow),
                   meter: try c.decodeIfPresent(Bool.self, forKey: .meter))
     }
 }

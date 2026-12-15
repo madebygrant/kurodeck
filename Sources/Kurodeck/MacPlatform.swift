@@ -725,7 +725,17 @@ final class MacPlatform: Platform {
 
     func openConfig() { NSWorkspace.shared.open(ConfigFile.url) }
 
+    // Read again only when macOS says a power source changed, or after a
+    // minute in case a notice was missed; the bar asks every second.
     var battery: Battery? {
+        if let cached = BatteryWatch.cached, Date().timeIntervalSince(cached.at) < 60 { return cached.value }
+        BatteryWatch.start()
+        let value = readBattery()
+        BatteryWatch.cached = (value, Date())
+        return value
+    }
+
+    private func readBattery() -> Battery? {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
         else { return nil }
@@ -987,5 +997,19 @@ private final class ShellRun: @unchecked Sendable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let output = !trimmed.isEmpty ? trimmed : timedOut ? "TIMEOUT" : status != 0 ? "ERR \(status)" : ""
         DispatchQueue.main.async { MainActor.assumeIsolated { reply(output) } }
+    }
+}
+
+@MainActor
+private enum BatteryWatch {
+    static var cached: (value: Battery?, at: Date)?
+    private static var source: CFRunLoopSource?
+
+    static func start() {
+        guard source == nil else { return }
+        source = IOPSNotificationCreateRunLoopSource({ _ in
+            MainActor.assumeIsolated { BatteryWatch.cached = nil }
+        }, nil)?.takeRetainedValue()
+        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode) }
     }
 }

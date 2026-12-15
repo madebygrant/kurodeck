@@ -229,7 +229,8 @@ Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 mute, right-click to pick the output; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
 `awake`, `wifi`, `battery` (its icon follows the charge, a bolt while
-charging, a plug when held on the adapter; red at 20% and under on battery).
+charging, a plug when held on the adapter; red at `alertBelow`, 20 unless set,
+and under on battery; gone on a Mac without one).
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
 Give an item `"meter": true` and a percentage it shows (`18%` or `18`) draws as a

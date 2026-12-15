@@ -777,8 +777,12 @@ struct HudTests {
     @Test func theBatteryIconFollowsTheCharge() throws {
         let (s, engine) = try scene(#"{ "position": "top", "items": [{ "item": "battery", "meter": true }] }"#)
         func row() -> HudRow? { s.platform.hud?.left.first }
-        #expect(row()?.value == "NONE")
-        for (percent, icon) in [(96, "battery.100percent"), (60, "battery.50percent"), (30, "battery.25percent"), (8, "battery.0percent")] {
+        #expect(row() == nil)
+        // Never more than there is, full from 95.
+        for (percent, icon) in [(100, "battery.100percent"), (95, "battery.100percent"), (94, "battery.75percent"),
+                                (75, "battery.75percent"), (74, "battery.50percent"), (63, "battery.50percent"),
+                                (50, "battery.50percent"), (49, "battery.25percent"), (25, "battery.25percent"),
+                                (24, "battery.0percent"), (8, "battery.0percent")] {
             s.platform.battery = Battery(percent: percent, charging: false, pluggedIn: false)
             engine.hud?.refresh()
             #expect(row()?.icon == icon)
@@ -791,6 +795,16 @@ struct HudTests {
         s.platform.battery = Battery(percent: 80, charging: false, pluggedIn: true)
         engine.hud?.refresh()
         #expect(row()?.icon == "powerplug")
+    }
+
+    @Test func alertBelowSetsWhenTheBatteryTurnsRed() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": [{ "item": "battery", "alertBelow": 30 }] }"#)
+        s.platform.battery = Battery(percent: 30, charging: false, pluggedIn: false)
+        engine.hud?.refresh()
+        #expect(s.platform.hud?.left.first?.tone == .alert)
+        s.platform.battery = Battery(percent: 31, charging: false, pluggedIn: false)
+        engine.hud?.refresh()
+        #expect(s.platform.hud?.left.first?.tone == .plain)
     }
 
     @Test func micMutesFromTheBarAndTheCommand() throws {

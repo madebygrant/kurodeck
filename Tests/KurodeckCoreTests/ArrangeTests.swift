@@ -377,6 +377,10 @@ struct HudActionTests {
         var bad = Scene()
         bad.extra = #""hud": { "items": [{ "item": "time", "alertBefore": 5 }] },"#
         #expect(throws: ConfigError("hud.items[0]: alertBefore only applies to meeting")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "time", "alertBelow": 5 }] },"#
+        #expect(throws: ConfigError("hud.items[0]: alertBelow only applies to battery")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "battery", "alertBelow": 150 }] },"#
+        #expect(throws: ConfigError("hud.items[0].alertBelow should be 0 to 100")) { try bad.config() }
     }
 
     @Test func aDateClickShowsTodayAndTomorrow() throws {
