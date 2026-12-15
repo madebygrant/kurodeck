@@ -722,6 +722,7 @@ final class MacPlatform: Platform {
         }
     }
 
+    func openConfig() { NSWorkspace.shared.open(ConfigFile.url) }
     func showPowerLog(_ lines: [BootLine]?, title: String) { HudWindow.powerLog(lines, title: title) }
     func sweepOut(_ done: @escaping @MainActor () -> Void) { HudWindow.sweepOut(done) }
     var audioOutputs: [AudioOutput] { AudioOutputs.list }

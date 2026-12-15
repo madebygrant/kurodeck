@@ -192,6 +192,7 @@ public final class Engine {
                 case .lock: platform.lock()
                 case .sleep: platform.sleepNow()
                 case .theme: toggleTheme()
+                case .editConfig: platform.openConfig()
                 case .quit: quitAll(then: nil)
                 case .restart, .shutDown:
                     let off: PowerOff = choice == .restart ? .restart : .shutDown
@@ -437,17 +438,18 @@ public final class Engine {
 
     static let powerTitle = "KURODECK"
     enum PowerChoice {
-        case theme, lock, sleep, quit, restart, shutDown
+        case theme, editConfig, lock, sleep, quit, restart, shutDown
     }
     // Settings, then the session, then what quits apps, as the Apple menu
     // goes; nil is the rule between groups.
-    static let powerChoices: [PowerChoice?] = [.theme, nil, .lock, .sleep, nil, .quit, .restart, .shutDown]
+    static let powerChoices: [PowerChoice?] = [.theme, .editConfig, nil, .lock, .sleep, nil, .quit, .restart, .shutDown]
 
     // A tab puts the part after it on the right, dimmed; "" is a rule.
     func powerLabel(_ choice: PowerChoice?) -> String {
         switch choice {
         case nil: ""
         case .theme: "Theme ›\t" + (Palette.presetNames.first { Palette.presets[$0] == config.palette } ?? "custom")
+        case .editConfig: "Edit config"
         case .lock: "Lock"
         case .sleep: "Sleep"
         case .quit: "Quit all apps"

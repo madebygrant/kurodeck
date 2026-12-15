@@ -278,7 +278,7 @@ Return; Esc closes it. Bind `launcher` to a key to open the same list
 without the mouse: under the bar's `launcher` item while the HUD shows it,
 otherwise near the top of the screen with the pointer.
 Click the Kurodeck mark at the bar's left end for Lock, Sleep, Quit all apps,
-Quit all apps and restart, Quit all apps and shut down, and Theme; the
+Quit all apps and restart, Quit all apps and shut down, Theme and Edit config; the
 restart and shutdown ask again first. Theme lists the presets and writes the
 one you pick to the config's `theme` (or its `base`, if `theme` sets colours of
 its own, which stay), and the bar scrambles into the new colours. No row is picked until you use the arrows or click, so a stray

@@ -281,6 +281,8 @@ public protocol Platform: AnyObject {
     func powerOff(_ off: PowerOff)
     // The boot log's panel, kept up while a restart or shutdown waits on apps;
     // nil closes it. A line that isn't ok leaves it up until a click.
+    // In whatever opens .json files.
+    func openConfig()
     func showPowerLog(_ lines: [BootLine]?, title: String)
     // The bars sweep away right to left, then `done`; they come back if the
     // Mac is still on a few seconds later.

@@ -627,7 +627,7 @@ struct HudTests {
         #expect(s.platform.pickers.last?.title == Engine.powerTitle)
         #expect(s.platform.pickers.last?.item == HudRows.markItem)
         #expect(s.platform.preselected.last == false)
-        #expect(s.platform.pickers.last?.choices == ["Theme ›\tkuro", "", "Lock", "Sleep", "", "Quit all apps",
+        #expect(s.platform.pickers.last?.choices == ["Theme ›\tkuro", "Edit config", "", "Lock", "Sleep", "", "Quit all apps",
                                                      "Restart…\tquits apps", "Shut down…\tquits apps"])
         s.platform.quittableApps = ["Zed", "Helium"]
         pick(.quit, engine)
@@ -636,6 +636,8 @@ struct HudTests {
 
     @Test func theMarkLocksAndSleeps() throws {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
+        pick(.editConfig, engine)
+        #expect(s.platform.configOpens == 1)
         pick(.lock, engine)
         pick(.sleep, engine)
         #expect(s.platform.locks == 1 && s.platform.sleeps == 1 && s.platform.quits == 0)
