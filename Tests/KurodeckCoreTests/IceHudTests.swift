@@ -337,6 +337,80 @@ struct HudTests {
         #expect(s.platform.shells.count == 2)
     }
 
+    @Test func aPushedValueShowsUntilCleared() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "push": "deploy", "icon": "shippingbox" }] }"#)
+        #expect(values(s) == ["PROFILE=DESK"])
+        _ = try engine.run(.set("deploy", "3 LEFT"))
+        #expect(values(s) == ["PROFILE=DESK", "DEPLOY=3 LEFT"])
+        #expect(s.platform.hud?.left.last?.icon == "shippingbox")
+        _ = try engine.run(.set("deploy", "!FAILED"))
+        #expect(s.platform.hud?.left.last?.tone == .alert && s.platform.hud?.left.last?.value == "FAILED")
+        _ = try engine.run(.clear("deploy"))
+        #expect(values(s) == ["PROFILE=DESK"])
+    }
+
+    @Test func aPushedValueSurvivesAReload() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "push": "agents", "label": "AI" }] }"#)
+        // Set before its item exists counts too, for a config edited after.
+        _ = try engine.run(.set("later", "1"))
+        _ = try engine.run(.set("agents", "2"))
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(values(s) == ["AI=2"])
+        #expect(next.pushed["later"] == "1")
+    }
+
+    @Test func hideWhenTakesAQuietItemOffAndHoldsItBriefly() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "shell": "cpu", "label": "CPU", "every": 1, "hideWhen": "< 80" }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        // Not its placeholder while the first run is out.
+        #expect(values(s) == ["PROFILE=DESK"])
+        s.platform.finishShell(0, "40%")
+        #expect(values(s) == ["PROFILE=DESK"])
+        s.clock.advance(1)
+        s.platform.finishShell(1, "93%")
+        #expect(values(s) == ["PROFILE=DESK", "CPU=93%"])
+        s.clock.advance(1)
+        s.platform.finishShell(2, "50%")
+        #expect(values(s) == ["PROFILE=DESK", "CPU=50%"])
+        s.clock.advance(Hud.hideHold)
+        #expect(values(s) == ["PROFILE=DESK"])
+    }
+
+    @Test func theHoldStartsOverWhenAnItemComesBack() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "push": "agents", "hideWhen": "0" }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        _ = try engine.run(.set("agents", "2"))
+        s.clock.advance(60)
+        _ = try engine.run(.clear("agents"))
+        s.clock.advance(60)
+        _ = try engine.run(.set("agents", "1"))
+        s.clock.advance(1)
+        _ = try engine.run(.set("agents", "0"))
+        #expect(values(s) == ["PROFILE=DESK", "AGENTS=0"])
+        s.clock.advance(Hud.hideHold)
+        #expect(values(s) == ["PROFILE=DESK"])
+    }
+
+    @Test func hideWhenMatchesBuiltInValues() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "item": "awake", "hideWhen": "off" }] }"#)
+        #expect(values(s) == ["PROFILE=DESK"])
+        s.platform.setAwake(true)
+        engine.hud?.refresh()
+        #expect(values(s) == ["PROFILE=DESK", "AWAKE=00h 00m"])
+    }
+
+    @Test func hideWhenRules() {
+        let cases: [(String, String, Bool)] = [
+            ("79%", "< 80", true), ("80%", "< 80", false), ("80", "<= 80", true), ("0", "> 0", false),
+            ("3", ">=3", true), ("0", "0", true), ("0%", "0", true), ("0.0", "0", true), ("10", "0", false),
+            ("OFF", "off", true), ("ON", "OFF", false), ("…", "< 80", false), ("NONE", "> 1", false),
+        ]
+        for (value, rule, hides) in cases { #expect(Hud.hides(value, when: rule) == hides, "\(value) \(rule)") }
+    }
+
     @Test func aSlowShellNeverStacks() throws {
         let (s, engine) = try scene(#"{ "items": [{ "shell": "sleep 100", "every": 1 }] }"#)
         defer { withExtendedLifetime(engine) {} }
@@ -524,7 +598,7 @@ struct HudTests {
     @Test func badItemsFailAtLoad() throws {
         let cases: [(String, String)] = [
             (#"{ "items": ["weather"] }"#, "hud.items[0] 'weather' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
-            (#"{ "items": [{ "text": "a", "shell": "b" }] }"#, "hud.items[0] needs exactly one of item, text or shell"),
+            (#"{ "items": [{ "text": "a", "shell": "b" }] }"#, "hud.items[0] needs exactly one of item, text, shell or push"),
             (#"{ "items": [{ "item": "app", "format": "HH" }] }"#, "hud.items[0]: format only applies to time, date and meeting"),
             (#"{ "items": [{ "shell": "x", "every": 0 }] }"#, "hud.items[0].every must be at least 1 second"),
             (#"{ "items": [{ "item": "time", "every": 5 }] }"#, "hud.items[0]: every only applies to shell"),

@@ -114,8 +114,19 @@ extension Config {
         for (list, items) in lists {
             for (i, item) in items.enumerated() {
                 let at = "hud.\(list)[\(i)]"
-                let kinds = [item.item, item.text, item.shell].compactMap { $0 }.count
-                guard kinds == 1 else { throw ConfigError("\(at) needs exactly one of item, text or shell") }
+                let kinds = [item.item, item.text, item.shell, item.push].compactMap { $0 }.count
+                guard kinds == 1 else { throw ConfigError("\(at) needs exactly one of item, text, shell or push") }
+                if let push = item.push, push.isEmpty || !push.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) {
+                    throw ConfigError("\(at).push '\(push)' should be letters, digits, - and _, as `kurodeck set` takes it")
+                }
+                if let rule = item.hideWhen {
+                    if item.text != nil { throw ConfigError("\(at): hideWhen doesn't apply to text, which never changes") }
+                    let r = rule.trimmingCharacters(in: .whitespaces)
+                    if r.isEmpty { throw ConfigError("\(at).hideWhen is empty; give a value like \"0\" or a test like \"< 80\"") }
+                    if let (op, limit) = Hud.hideComparison(r), limit.isNaN {
+                        throw ConfigError("\(at).hideWhen '\(rule)' needs a number after \(op)")
+                    }
+                }
                 if let name = item.item, !HudItem.builtIns.contains(name) {
                     throw ConfigError("\(at) '\(name)' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))")
                 }

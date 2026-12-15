@@ -809,6 +809,10 @@
               "type": "string",
               "description": "First line of its output shows; starting with ! shows red."
             },
+            "push": {
+              "type": "string",
+              "description": "A name `kurodeck set <name> <value>` sends a value to; hidden until set and after `kurodeck clear <name>`. Starting with ! shows red."
+            },
             "every": {
               "type": "number",
               "description": "Seconds between shell runs; 10 unless set.",
@@ -853,6 +857,12 @@
             "meter": {
               "type": "boolean",
               "description": "Show a percentage (18% or 18) as a segmented meter; anything else stays text."
+            },
+            "hideWhen": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\s*(?:(?:<=|>=|<|>)\\s*-?[0-9]+(?:\\.[0-9]+)?%?\\s*|[^<>\\s].*)$",
+              "description": "Off the bar while the value matches: a test like \"< 80\" or \">= 5\", or a value like \"0\" or \"OFF\"."
             }
           },
           "additionalProperties": false,
@@ -870,6 +880,11 @@
             {
               "required": [
                 "shell"
+              ]
+            },
+            {
+              "required": [
+                "push"
               ]
             }
           ],
@@ -954,6 +969,20 @@
                   ]
                 },
                 "errorMessage": "click and popup both act on a click; use one."
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "hideWhen"
+                ]
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "text"
+                  ]
+                }
               }
             }
           ]

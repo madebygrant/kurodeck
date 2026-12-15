@@ -18,11 +18,13 @@ public enum Command: Equatable, Sendable {
     case showApp(String), moveTo(String)
     case cycle(Int)
     case music(MusicAction)
+    // A `push` item's value, from scripts and hooks; clear takes it off the bar.
+    case set(String, String), clear(String)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle]"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle] | set <name> <value> | clear <name>"
 
-    // In the order the prompt offers them.
+    // In the order the prompt offers them; set and clear are for scripts.
     public static let verbs = [
         "switch", "find", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
         "cycle", "prompt", "launcher", "windows", "mic", "music", "status",
@@ -78,6 +80,21 @@ public enum Command: Equatable, Sendable {
             } else {
                 self = name == "switch" ? .showApp(args[0]) : .moveTo(args[0])
             }
+        case "set", "clear":
+            guard let push = args.first, !push.isEmpty,
+                  push.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else {
+                throw CommandError("\(name) takes a push item's name (letters, digits, - and _), e.g. `\(name) deploy`")
+            }
+            if name == "clear" {
+                guard args.count == 1 else { throw CommandError("clear takes only a name, e.g. `clear deploy`") }
+                self = .clear(push)
+            } else {
+                guard args.count > 1 else { throw CommandError("set takes a name and a value, e.g. `set deploy 3`") }
+                // The first line only, as a shell item shows: the control port
+                // splits on newlines, so the rest would arrive as extra words.
+                let value = args.dropFirst().joined(separator: " ")
+                self = .set(push, value.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
+            }
         case "apply":
             guard args.count == 1 else { throw CommandError("apply takes a profile name, e.g. `apply netrunner`") }
             self = .apply(args[0])
@@ -126,13 +143,18 @@ extension Command {
         case let .moveTo(s): "move \(s)"
         case let .cycle(n): "cycle \(n)"
         case let .music(a): a == .pick ? "music" : "music \(a.rawValue)"
+        case let .set(n, v): "set \(n) \(v)"
+        case let .clear(n): "clear \(n)"
         }
     }
 
-    // Any app or web page can open a kurodeck:// URL, so one mustn't write the config.
+    // Any app or web page can open a kurodeck:// URL, so one mustn't write the
+    // config or put words on the bar.
     public var allowedFromURL: Bool {
-        if case .save = self { return false }
-        return true
+        switch self {
+        case .save, .set, .clear: false
+        default: true
+        }
     }
 
     // Cycle can fire in bursts from a scroll and needs no answer.

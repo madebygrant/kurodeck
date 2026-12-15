@@ -113,6 +113,8 @@ final class Hud {
     private var shellOutput: [Int: String] = [:]
     private var shellRan: [Int: Double] = [:]
     private var shellBusy: Set<Int> = []
+    // When a `hideWhen` item last came onto the bar, by item index.
+    private var shownSince: [Int: Double] = [:]
     private var formatters: [String: DateFormatter] = [:]
 
     static let defaultEvery = 10.0
@@ -147,6 +149,7 @@ final class Hud {
         tick?.cancel()
         tick = nil
         drawn = nil
+        shownSince = [:]
         guard visible else { return }
         visible = false
         engine.platform.hideHud()
@@ -187,7 +190,12 @@ final class Hud {
     func rows() -> HudRows {
         var rows = HudRows()
         for (i, item) in items.enumerated() {
-            guard let row = self.row(i, item) else { continue }
+            guard let row = self.row(i, item) else {
+                // Gone for its own reason, so its hold starts over when it's back.
+                shownSince[i] = nil
+                continue
+            }
+            if hidden(i, item, row.value) { continue }
             let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
             var style = row.style
@@ -199,14 +207,66 @@ final class Hud {
         return rows
     }
 
+    // Once on the bar, an item stays `hideHold` seconds, so a value hovering
+    // at the threshold doesn't make the items beside it jump every refresh.
+    static let hideHold = 10.0
+
+    private func hidden(_ i: Int, _ item: HudItem, _ value: String) -> Bool {
+        guard let rule = item.hideWhen else { return false }
+        let now = engine.scheduler.now
+        // A shell that hasn't answered yet would only show its placeholder.
+        if item.shell != nil && shellOutput[i] == nil || Self.hides(value, when: rule) {
+            if let since = shownSince[i], now - since < Self.hideHold { return false }
+            shownSince[i] = nil
+            return true
+        }
+        if shownSince[i] == nil { shownSince[i] = now }
+        return false
+    }
+
+    // `rule` is "< 80", "<= 80", "> 0", ">= 0", or a value matched whole: "0"
+    // matches 0 and 0%, "off" matches OFF.
+    nonisolated static func hides(_ value: String, when rule: String) -> Bool {
+        let r = rule.trimmingCharacters(in: .whitespaces)
+        if let (op, limit) = hideComparison(r) {
+            guard let n = number(value) else { return false }
+            switch op {
+            case "<": return n < limit
+            case "<=": return n <= limit
+            case ">": return n > limit
+            default: return n >= limit
+            }
+        }
+        if let a = number(r), let b = number(value) { return a == b }
+        return value.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(r) == .orderedSame
+    }
+
+    // nil when `rule` doesn't start with an operator; the limit is nil-checked
+    // by validation, so a bad one here never hides.
+    nonisolated static func hideComparison(_ rule: String) -> (String, Double)? {
+        guard let op = ["<=", ">=", "<", ">"].first(where: rule.hasPrefix) else { return nil }
+        return (op, number(String(rule.dropFirst(op.count))) ?? .nan)
+    }
+
+    // "18%" or " 18" as 18.
+    nonisolated static func number(_ s: String) -> Double? {
+        let n = s.trimmingCharacters(in: .whitespaces)
+        return Double(n.hasSuffix("%") ? String(n.dropLast()) : n).flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    // A leading `!` marks the value as an alert, so a command can flag MUTED or OFF.
+    private static func flagged(_ label: String, _ text: String) -> HudRow {
+        let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let out = String(first.trimmingCharacters(in: .whitespaces).prefix(60))
+        return out.hasPrefix("!") ? HudRow(label, String(out.dropFirst()), .alert) : HudRow(label, out)
+    }
+
     private func row(_ i: Int, _ item: HudItem) -> HudRow? {
         if let text = item.text { return HudRow("", text) }
-        if item.shell != nil {
-            // A leading `!` marks the value as an alert, so a command can flag MUTED or OFF.
-            let full = shellOutput[i] ?? "…"
-            let first = full.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-            let out = String(first.trimmingCharacters(in: .whitespaces).prefix(60))
-            return out.hasPrefix("!") ? HudRow("SH", String(out.dropFirst()), .alert) : HudRow("SH", out)
+        if item.shell != nil { return Self.flagged("SH", shellOutput[i] ?? "…") }
+        if let name = item.push {
+            guard let value = engine.pushed[name] else { return nil }
+            return Self.flagged(name.uppercased(), value)
         }
         let sw = engine.switcher!
         switch item.item ?? "" {
@@ -486,9 +546,7 @@ final class Hud {
     }
 
     static func meterLevel(_ value: String) -> Double? {
-        let n = value.trimmingCharacters(in: .whitespaces)
-        guard let level = Double(n.hasSuffix("%") ? String(n.dropLast()) : n) else { return nil }
-        return min(max(level, 0), 100) / 100
+        number(value).map { min(max($0, 0), 100) / 100 }
     }
 
     // Built-ins the bar sends clicks or scrolls for; `clicked` handles only these.

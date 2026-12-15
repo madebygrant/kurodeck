@@ -381,6 +381,16 @@ struct HudActionTests {
         #expect(throws: ConfigError("hud.items[0]: alertBelow only applies to battery")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "item": "battery", "alertBelow": 150 }] },"#
         #expect(throws: ConfigError("hud.items[0].alertBelow should be 0 to 100")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "push": "x", "shell": "y" }] },"#
+        #expect(throws: ConfigError("hud.items[0] needs exactly one of item, text, shell or push")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "push": "a b" }] },"#
+        #expect(throws: ConfigError("hud.items[0].push 'a b' should be letters, digits, - and _, as `kurodeck set` takes it")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "text": "hi", "hideWhen": "0" }] },"#
+        #expect(throws: ConfigError("hud.items[0]: hideWhen doesn't apply to text, which never changes")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "awake", "hideWhen": " " }] },"#
+        #expect(throws: ConfigError(#"hud.items[0].hideWhen is empty; give a value like "0" or a test like "< 80""#)) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "awake", "hideWhen": "< lots" }] },"#
+        #expect(throws: ConfigError("hud.items[0].hideWhen '< lots' needs a number after <")) { try bad.config() }
     }
 
     @Test func aDateClickShowsTodayAndTomorrow() throws {

@@ -26,6 +26,8 @@ public final class Engine {
     private(set) var ice: Ice?
     private(set) var hud: Hud?
     private(set) var music: Music!
+    // `kurodeck set` values by push name, kept for an item added later.
+    private(set) var pushed: [String: String] = [:]
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
@@ -110,11 +112,14 @@ public final class Engine {
         let hudVisible: Bool?
         // Playback isn't stopped by a reload, so neither is its queue.
         let music: Music.Carry
+        // Scripts set these once and don't know about the reload.
+        let pushed: [String: String]
     }
 
-    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible, music: music.carry) }
+    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible, music: music.carry, pushed: pushed) }
 
     public func adopt(_ c: Carry) {
+        pushed = c.pushed
         if let state = c.ice { ice?.adopt(state) }
         music.adopt(c.music)
         music.publish()
@@ -390,6 +395,12 @@ public final class Engine {
         case .prompt: platform.showPrompt()
         case .launcher: toggleLauncher(under: hud?.barItem("launcher"))
         case .mic: return toggleMic()
+        case let .set(name, value):
+            pushed[name] = value
+            hud?.refresh()
+        case let .clear(name):
+            pushed[name] = nil
+            hud?.refresh()
         case .windows:
             // Closing needs no list, and building one asks every app.
             if platform.pickerShowing(Self.windowsTitle) {

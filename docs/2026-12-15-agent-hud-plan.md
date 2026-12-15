@@ -28,7 +28,7 @@ schema, validation and tests.
   (wave 3), and what Lares and Zed's agent can run when an agent changes state
   (wave 2).
 
-## Wave 1: Push channel and quiet items
+## Wave 1: Push channel and quiet items [done 2026-12-15]
 
 Here because the agent item and the mail item need both: agent status is
 pushed in, not polled, and a count of zero should disappear.

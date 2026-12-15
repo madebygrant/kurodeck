@@ -67,7 +67,9 @@ enum CLI {
         } catch {
             return fail("\(error)")
         }
-        switch Control.send(args, wait: command.waitsForReply) {
+        // Sent as parsed, so a value's later lines don't reach the app.
+        let words = if case let .set(name, value) = command { ["set", name, value] } else { args }
+        switch Control.send(words, wait: command.waitsForReply) {
         case let .reply(text):
             switch ControlReply.read(text) {
             case let .failure(error):

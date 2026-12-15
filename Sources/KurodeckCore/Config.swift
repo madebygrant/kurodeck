@@ -155,7 +155,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
 }
 
 // One HUD line: a built-in (`"time"`, or `{ "item": "time", "format": "HH:mm" }`),
-// fixed `text`, or a `shell` command whose first line of output shows.
+// fixed `text`, a `shell` command whose first line of output shows, or a
+// `push` name whose value `kurodeck set` sends in.
 public struct HudItem: Codable, Sendable, Equatable {
     public var item: String?
     public var label: String?
@@ -163,6 +164,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var format: String?
     public var text: String?
     public var shell: String?
+    public var push: String?
     // Seconds between shell runs; 10 unless set.
     public var every: Double?
     // plain (the default), bright, accent, alert or muted.
@@ -181,14 +183,16 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var alertBelow: Int?
     // A percentage (`18%` or `18`) as a segmented meter on the bar.
     public var meter: Bool?
+    // Off the bar while the value matches: "< 80", ">= 5", "0" or "OFF".
+    public var hideWhen: String?
 
     public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi", "battery"]
-    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "meter"]
+    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "meter", "push", "hideWhen"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
                 shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
                 click: String? = nil, scroll: String? = nil, popup: String? = nil, alertBefore: Double? = nil,
-                alertBelow: Int? = nil, meter: Bool? = nil) {
+                alertBelow: Int? = nil, meter: Bool? = nil, push: String? = nil, hideWhen: String? = nil) {
         self.item = item
         self.label = label
         self.format = format
@@ -203,6 +207,8 @@ public struct HudItem: Codable, Sendable, Equatable {
         self.alertBefore = alertBefore
         self.alertBelow = alertBelow
         self.meter = meter
+        self.push = push
+        self.hideWhen = hideWhen
     }
 
     private struct AnyKey: CodingKey {
@@ -237,7 +243,9 @@ public struct HudItem: Codable, Sendable, Equatable {
                   popup: try c.decodeIfPresent(String.self, forKey: .popup),
                   alertBefore: try c.decodeIfPresent(Double.self, forKey: .alertBefore),
                   alertBelow: try c.decodeIfPresent(Int.self, forKey: .alertBelow),
-                  meter: try c.decodeIfPresent(Bool.self, forKey: .meter))
+                  meter: try c.decodeIfPresent(Bool.self, forKey: .meter),
+                  push: try c.decodeIfPresent(String.self, forKey: .push),
+                  hideWhen: try c.decodeIfPresent(String.self, forKey: .hideWhen))
     }
 }
 

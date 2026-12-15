@@ -266,6 +266,20 @@ struct ControlReplyTests {
         #expect(ControlReply.read("Profile desk") == .success("Profile desk"))
     }
 
+    @Test func setAndClearNameAPushItem() throws {
+        #expect(try Command(["set", "deploy", "3", "LEFT"]) == .set("deploy", "3 LEFT"))
+        #expect(try Command(["clear", "deploy"]) == .clear("deploy"))
+        #expect(try Command(["set", "build", "ok\nwarn: x\n!done"]) == .set("build", "ok"))
+        #expect(throws: CommandError("set takes a name and a value, e.g. `set deploy 3`")) { try Command(["set", "deploy"]) }
+        #expect(throws: CommandError("clear takes only a name, e.g. `clear deploy`")) { try Command(["clear", "deploy", "x"]) }
+        #expect(throws: CommandError("set takes a push item's name (letters, digits, - and _), e.g. `set deploy`")) {
+            try Command(["set", "a.b", "1"])
+        }
+        // A web page mustn't be able to write on the bar.
+        #expect(try !Command(url: URL(string: "kurodeck://set/deploy/1")!).allowedFromURL)
+        #expect(try !Command(url: URL(string: "kurodeck://clear/deploy")!).allowedFromURL)
+    }
+
     @Test func onlyCycleSkipsTheReply() throws {
         #expect(try !Command(["cycle"]).waitsForReply)
         #expect(try Command(["apply", "desk"]).waitsForReply)
