@@ -96,6 +96,19 @@ public enum PowerOff: Sendable, Equatable {
     var doing: String { self == .restart ? "Restarting" : "Shutting down" }
 }
 
+public struct Battery: Sendable, Equatable {
+    public let percent: Int
+    public let charging: Bool
+    // On the adapter, charging or held at its limit.
+    public let pluggedIn: Bool
+
+    public init(percent: Int, charging: Bool, pluggedIn: Bool) {
+        self.percent = percent
+        self.charging = charging
+        self.pluggedIn = pluggedIn
+    }
+}
+
 public struct AudioOutput: Sendable, Equatable {
     public let id: UInt32
     public let name: String
@@ -297,6 +310,8 @@ public protocol Platform: AnyObject {
     func setMicMuted(_ muted: Bool)
     // Keeping the Mac and its display awake, since when; nil when it isn't.
     var awakeSince: Date? { get }
+    // Nil on a Mac without one.
+    var battery: Battery? { get }
     func setAwake(_ on: Bool)
     // Nil with no Wi-Fi. Network names need Location, which `wifiDenied` says
     // was turned down; the scan and the join run off main, `done` on main. A

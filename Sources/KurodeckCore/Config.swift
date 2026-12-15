@@ -179,7 +179,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     // A percentage (`18%` or `18`) as a segmented meter on the bar.
     public var meter: Bool?
 
-    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi"]
+    public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi", "battery"]
     static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "meter"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,

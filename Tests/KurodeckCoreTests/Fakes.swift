@@ -272,6 +272,7 @@ final class FakePlatform: Platform {
     var micMuted: Bool? = false
     func setMicMuted(_ muted: Bool) { if micMuted != nil { micMuted = muted } }
     var awakeSince: Date?
+    var battery: Battery?
     func setAwake(_ on: Bool) { awakeSince = on ? wallClock : nil }
     var wifi: WiFiState? = .connected
     var wifiDenied = false

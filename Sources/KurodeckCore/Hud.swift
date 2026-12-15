@@ -246,6 +246,10 @@ final class Hud {
         case "mic":
             guard let muted = engine.platform.micMuted else { return HudRow("MIC", "NONE", .muted, icon: "mic.slash") }
             return muted ? HudRow("MIC", "MUTED", .alert, icon: "mic.slash.fill") : HudRow("MIC", "ON", icon: "mic.fill")
+        case "battery":
+            guard let b = engine.platform.battery else { return HudRow("BAT", "NONE", .muted, icon: "battery.0percent") }
+            return HudRow("BAT", "\(b.percent)%", b.pluggedIn || b.percent > Self.lowBattery ? .plain : .alert,
+                          icon: Self.batteryIcon(b))
         case "awake":
             guard let since = engine.platform.awakeSince else { return HudRow("AWAKE", "OFF", .muted, icon: "cup.and.saucer") }
             return HudRow("AWAKE", Self.duration(engine.platform.wallClock.timeIntervalSince(since)), .accent, icon: "cup.and.saucer.fill")
@@ -467,6 +471,19 @@ final class Hud {
     static let flickers: Set<String> = ["music", "airdrop", "meeting"]
 
     // "18%" or "18" as 0.18; nil for anything else, which then shows as text.
+    // Red at this and under, off the adapter.
+    static let lowBattery = 20
+
+    // The symbol nearest the charge, so the icon never claims more than
+    // there is; a bolt while charging, a plug while held on the adapter.
+    static func batteryIcon(_ b: Battery) -> String {
+        if b.charging { return "battery.100percent.bolt" }
+        if b.pluggedIn { return "powerplug" }
+        let steps = [0, 25, 50, 75, 100]
+        let near = steps.min { abs($0 - b.percent) < abs($1 - b.percent) }!
+        return "battery.\(near)percent"
+    }
+
     static func meterLevel(_ value: String) -> Double? {
         let n = value.trimmingCharacters(in: .whitespaces)
         guard let level = Double(n.hasSuffix("%") ? String(n.dropLast()) : n) else { return nil }

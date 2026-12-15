@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.ps
 import ApplicationServices
 import AudioToolbox
 import CoreAudio
@@ -723,6 +724,22 @@ final class MacPlatform: Platform {
     }
 
     func openConfig() { NSWorkspace.shared.open(ConfigFile.url) }
+
+    var battery: Battery? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
+        else { return nil }
+        for source in list {
+            guard let d = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
+                  (d[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType,
+                  let now = d[kIOPSCurrentCapacityKey] as? Int, let max = d[kIOPSMaxCapacityKey] as? Int, max > 0
+            else { continue }
+            return Battery(percent: Int((Double(now) / Double(max) * 100).rounded()),
+                           charging: d[kIOPSIsChargingKey] as? Bool ?? false,
+                           pluggedIn: (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue)
+        }
+        return nil
+    }
     func showPowerLog(_ lines: [BootLine]?, title: String) { HudWindow.powerLog(lines, title: title) }
     func sweepOut(_ done: @escaping @MainActor () -> Void) { HudWindow.sweepOut(done) }
     var audioOutputs: [AudioOutput] { AudioOutputs.list }

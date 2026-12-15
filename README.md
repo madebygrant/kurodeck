@@ -228,7 +228,8 @@ Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
 mute, right-click to pick the output; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
-`awake`, `wifi`.
+`awake`, `wifi`, `battery` (its icon follows the charge, a bolt while
+charging, a plug when held on the adapter; red at 20% and under on battery).
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
 Give an item `"meter": true` and a percentage it shows (`18%` or `18`) draws as a

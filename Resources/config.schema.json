@@ -780,7 +780,8 @@
         "bluetooth",
         "mic",
         "awake",
-        "wifi"
+        "wifi",
+        "battery"
       ]
     },
     "hudItem": {

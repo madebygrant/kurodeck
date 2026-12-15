@@ -774,6 +774,25 @@ struct HudTests {
         #expect(!engine.powerOffPending && s.platform.alerts.last == "Shutdown cancelled")
     }
 
+    @Test func theBatteryIconFollowsTheCharge() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": [{ "item": "battery", "meter": true }] }"#)
+        func row() -> HudRow? { s.platform.hud?.left.first }
+        #expect(row()?.value == "NONE")
+        for (percent, icon) in [(96, "battery.100percent"), (60, "battery.50percent"), (30, "battery.25percent"), (8, "battery.0percent")] {
+            s.platform.battery = Battery(percent: percent, charging: false, pluggedIn: false)
+            engine.hud?.refresh()
+            #expect(row()?.icon == icon)
+            #expect(row()?.value == "\(percent)%")
+        }
+        #expect(row()?.tone == .alert && row()?.style == .meter(0.08))
+        s.platform.battery = Battery(percent: 8, charging: true, pluggedIn: true)
+        engine.hud?.refresh()
+        #expect(row()?.icon == "battery.100percent.bolt" && row()?.tone == .plain)
+        s.platform.battery = Battery(percent: 80, charging: false, pluggedIn: true)
+        engine.hud?.refresh()
+        #expect(row()?.icon == "powerplug")
+    }
+
     @Test func micMutesFromTheBarAndTheCommand() throws {
         let (s, engine) = try scene(#"{ "position": "top", "items": ["mic"] }"#)
         #expect(s.platform.hud?.left.first?.value == "ON")
@@ -949,7 +968,7 @@ struct HudTests {
 
     @Test func everyBuiltInIsClickableOrPlainlyNot() {
         // A new built-in lands here first, so taking clicks is a choice.
-        #expect(Set(HudItem.builtIns).subtracting(Hud.clickable) == ["profile", "app", "ice", "dive", "time", "uptime"])
+        #expect(Set(HudItem.builtIns).subtracting(Hud.clickable) == ["profile", "app", "ice", "dive", "time", "uptime", "battery"])
     }
 
     @Test func aCustomisedBluetoothItemRunsItsOwnClick() throws {
