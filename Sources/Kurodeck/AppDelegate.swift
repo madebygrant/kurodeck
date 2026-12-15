@@ -43,12 +43,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A screen arriving at login puts the waiting boot back, so it plays on the final layout.
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { [weak self] in
-                if self?.bootWait != nil { self?.bootWhenSettled(Self.screenSettle) }
+                guard let self, self.loginBoot != nil else { return }
+                self.loginBoot?.screenChanged = ProcessInfo.processInfo.systemUptime
+                self.checkLoginBoot()
             }
         }
         // Unlock rather than wake: a wake boot would play behind the lock screen.
         DistributedNotificationCenter.default().addObserver(
-            self, selector: #selector(bootHud), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+            self, selector: #selector(bootOnUnlock), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
         // Letter keys map through the layout, so a layout switch moves them.
         // Delivered immediately: a background app would otherwise get it late.
         DistributedNotificationCenter.default().addObserver(
@@ -97,8 +99,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         warnedHotkeys = []
         bindHotkeys()
         if launching {
-            let atLogin = ProcessInfo.processInfo.systemUptime < Self.loginWindow
-            if atLogin { bootWhenSettled(Self.loginSettle) } else { bootHud() }
+            let uptime = ProcessInfo.processInfo.systemUptime
+            if uptime < LoginBoot.window {
+                loginBoot = (uptime, nil)
+                checkLoginBoot()
+            } else {
+                bootHud("launch")
+            }
         } else if recoloured {
             HudWindow.scrambleAll()
         }
@@ -107,23 +114,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func inputSourceChanged() { bindHotkeys() }
 
-    // At login the desktop is still drawing, other login items are opening and
-    // the external screen may not be there yet, so the boot waits until
-    // nothing has changed for a moment.
-    private static let loginWindow = 300.0, loginSettle = 4.0, screenSettle = 2.0
+    // Set while a boot at login waits: when Kurodeck launched and when a
+    // screen last changed, both in system uptime.
+    private var loginBoot: (launched: Double, screenChanged: Double?)?
     private var bootWait: Timer?
 
-    private func bootWhenSettled(_ delay: Double) {
+    private func checkLoginBoot() {
+        guard let wait = loginBoot else { return }
+        let now = ProcessInfo.processInfo.systemUptime
         bootWait?.invalidate()
-        bootWait = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
-            MainActor.assumeIsolated { [weak self] in self?.bootHud() }
+        bootWait = nil
+        switch LoginBoot.decide(sinceLaunch: now - wait.launched, sinceScreenChange: wait.screenChanged.map { now - $0 },
+                                canBoot: engine?.hudBoots ?? false) {
+        case .now:
+            bootHud("login")
+        case .giveUp:
+            loginBoot = nil
+            log.notice("boot at login skipped: no bar to boot")
+        case let .wait(seconds):
+            bootWait = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in
+                MainActor.assumeIsolated { [weak self] in self?.checkLoginBoot() }
+            }
         }
     }
 
-    @objc private func bootHud() {
-        // An unlock while one waits plays it then, and only once.
+    @objc private func bootOnUnlock() { bootHud("unlock") }
+
+    private func bootHud(_ trigger: String) {
+        // Whatever plays first ends a wait at login, so it plays once.
+        loginBoot = nil
         bootWait?.invalidate()
         bootWait = nil
+        log.notice("boot on \(trigger, privacy: .public)")
         guard let engine, engine.hudBoots else { return }
         HudWindow.boot(engine.bootLines(hotkeyProblems: hotkeyProblems, trusted: AXIsProcessTrusted()))
     }

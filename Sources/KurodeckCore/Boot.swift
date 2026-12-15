@@ -46,3 +46,27 @@ extension Engine {
         return lines
     }
 }
+
+// When a boot at login plays. The desktop is still drawing and the bar's
+// screen may not be connected yet, so it waits until a few seconds after
+// launch and a moment after the last screen change, but no longer than `cap`.
+public enum LoginBoot: Equatable {
+    case now
+    case wait(Double)
+    case giveUp
+
+    // Launched this soon after the Mac started is taken as launched at login;
+    // a relaunch in those minutes just waits a few seconds too.
+    public static let window = 300.0
+    static let settle = 4.0, screenSettle = 2.0, cap = 15.0
+
+    // Seconds since launch and since the last screen change; `canBoot` is
+    // whether there's a bar to boot yet.
+    public static func decide(sinceLaunch: Double, sinceScreenChange: Double?, canBoot: Bool) -> LoginBoot {
+        let left = cap - sinceLaunch
+        guard left > 0 else { return canBoot ? .now : .giveUp }
+        let quiet = max(settle - sinceLaunch, screenSettle - (sinceScreenChange ?? .infinity))
+        if quiet <= 0 { return canBoot ? .now : .wait(left) }
+        return .wait(min(quiet, left))
+    }
+}

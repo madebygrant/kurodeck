@@ -863,6 +863,22 @@ struct HudTests {
         #expect(drop([]) == 0)
     }
 
+    @Test func aBootAtLoginWaitsForTheScreensToSettle() {
+        func at(_ t: Double, screen: Double? = nil, bar: Bool = true) -> LoginBoot {
+            LoginBoot.decide(sinceLaunch: t, sinceScreenChange: screen, canBoot: bar)
+        }
+        #expect(at(0) == .wait(4))
+        #expect(at(4) == .now)
+        // A screen just connected: two quiet seconds first.
+        #expect(at(5, screen: 0.5) == .wait(1.5))
+        // No bar yet waits for its screen, until the cap.
+        #expect(at(5, bar: false) == .wait(10))
+        #expect(at(15, bar: false) == .giveUp)
+        // A screen that keeps changing can't hold it past the cap.
+        #expect(at(14, screen: 0) == .wait(1))
+        #expect(at(15, screen: 0) == .now)
+    }
+
     @Test func aCornerPanelOrHiddenHudDoesntBoot() throws {
         let (_, corner) = try scene(#"{ "position": "topLeft" }"#)
         #expect(!corner.hudBoots)
