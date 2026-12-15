@@ -113,7 +113,7 @@ the pulse fires once per new waiting session, not every second.
 **Risk:** an animation that runs for hours must cost next to nothing: one Core
 Animation layer, no timer.
 
-## Wave 5: The working config and cleanup
+## Wave 5: The working config and cleanup [done 2026-12-15]
 
 Last because it describes and uses what the others leave, and the deletion is
 only safe once the badge item has proved itself.

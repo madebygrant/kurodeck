@@ -174,6 +174,9 @@ The CLI and `kurodeck://` URLs take the same commands:
 | `kurodeck find slack general` | `kurodeck://find/slack` |
 | `kurodeck split left`, `right`, `reset` | `kurodeck://split/left` |
 | `kurodeck save research` | |
+| `kurodeck send heliumWork` | |
+| `kurodeck set deploy 3`, `clear deploy` | |
+| `kurodeck agent running` (from a hook) | |
 | `kurodeck keys` (prints them) | `kurodeck://keys` (shows the sheet) |
 | `kurodeck cycle -1` | `kurodeck://cycle/-1` |
 | `kurodeck maximize`, `previous`, `undo` | `kurodeck://maximize` and so on |
@@ -188,8 +191,9 @@ with an Open URLs action.
 
 Any app can open these URLs, web pages included once you've told the browser to
 allow them. The worst one can do is move your windows or start the apps in your
-config, `launch` commands included. `save` writes the config, so it works only
-from the prompt and the CLI.
+config, `launch` commands included. `save` writes the config, and `set`,
+`clear`, `agent` and `send` put text on the bar or move a page between
+browser profiles, so those work only from the prompt and the CLI.
 
 ## HUD
 
@@ -230,7 +234,8 @@ mute, right-click to pick the output; it follows the volume keys too), `time`, `
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
 `awake`, `wifi`, `battery` (its icon follows the charge, a bolt while
 charging, a plug when held on the adapter; red at `alertBelow`, 20 unless set,
-and under on battery; gone on a Mac without one).
+and under on battery; gone on a Mac without one), `badge` and `agents` (see
+[Unread counts](#unread-counts) and [Coding agents](#coding-agents)).
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
 Give an item `"meter": true` and a percentage it shows (`18%` or `18`) draws as a
@@ -319,6 +324,102 @@ columns; click the item again or anywhere else to close it. After a `click` or
 ```
 
 Longer commands are easier to keep as scripts beside the config, as above.
+
+### Quiet items
+
+`hideWhen` takes an item off the bar while its value matches, so it shows
+only when it has something to say. It takes a test on a number, `"< 80"`,
+`"<= 80"`, `"> 0"` or `">= 5"` (a `%` on the value is fine), or a value
+matched whole, ignoring case: `"0"`, `"ON"`. Once on the bar an item stays at
+least 10 seconds, so a value hovering at the line doesn't make the items
+beside it jump. A shell item with `hideWhen` stays off until its first output.
+
+```json5
+{ "shell": "…/cpu.sh", "label": "CPU", "icon": "cpu", "meter": true, "hideWhen": "< 80" },
+{ "item": "mic", "hideWhen": "ON" },    // only while muted
+```
+
+### Pushed values
+
+A `push` item shows whatever a script last sent it, and nothing until then:
+
+```json5
+{ "push": "deploy", "label": "DEPLOY", "icon": "shippingbox" },
+```
+
+```sh
+kurodeck set deploy 3 LEFT     # shows DEPLOY 3 LEFT
+kurodeck set deploy '!FAILED'  # red, as with shell items
+kurodeck clear deploy          # off the bar
+```
+
+Only the first line of a value shows. Values outlast a config reload, but not
+Kurodeck quitting.
+
+### Unread counts
+
+`badge` shows an app's Dock badge, read every `every` seconds (5 unless set),
+and is gone while the app has none. A click opens the app. `app` is the name
+under its Dock icon:
+
+```json5
+{ "item": "badge", "app": "Wrenfold", "label": "MAIL", "icon": "envelope.fill" },
+{ "item": "badge", "app": "Slack", "icon": "kurodeck.slack" },
+```
+
+### Coding agents
+
+`agents` counts coding agent sessions as their hooks report them: `1 WAITING`
+in red, `2 RUNNING` in the accent colour, `1 DONE` for `doneFor` seconds after
+one finishes (60 unless set). A click lists the sessions by folder; picking
+one focuses the window it runs in, found by walking up from the agent's
+process to the first app with a window, and preferring the window whose title
+names the folder. An agent under a detached server (Herdr, tmux) has no such
+app above it, so `app` names the one to bring forward instead:
+
+```json5
+{ "item": "agents", "app": "Herdr", "doneFor": 60 },
+```
+
+While any session runs, a line scans along the bar's edge, and the edge pulses
+red once as a session starts waiting. `"agentMotion": false` under `hud` keeps
+it still, as does Reduce Motion. `kurodeck status` lists the sessions as
+reported, to check the hooks.
+
+For Claude Code, and the apps that run it (Lares, Zed's Claude agent), add
+these to `hooks` in `~/.claude/settings.json`. Each reads the session from the
+hook's JSON, never waits on Kurodeck, and exits quietly when it isn't running:
+
+```json
+"UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/bin/kurodeck agent running", "timeout": 5 }] }],
+"PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "~/bin/kurodeck agent running", "timeout": 5 }] }],
+"Notification": [{ "matcher": "permission_prompt|elicitation_dialog",
+                  "hooks": [{ "type": "command", "command": "~/bin/kurodeck agent waiting", "timeout": 5 }] }],
+"Stop": [{ "hooks": [{ "type": "command", "command": "~/bin/kurodeck agent done", "timeout": 5 }] }],
+"SessionEnd": [{ "hooks": [{ "type": "command", "command": "~/bin/kurodeck agent end", "timeout": 5 }] }]
+```
+
+Claude Code has no hook for an approved permission, so a session stays
+WAITING through the command you approved and turns RUNNING when it finishes.
+
+Another agent can report with `kurodeck agent <running|waiting|done|end>
+<session> <folder> [pid]`. A session whose process has gone is dropped; one
+reported without a pid is dropped after 6 hours with no word.
+
+### Browser profiles
+
+An `apps` entry can carry a `tag` and a `color`, to tell two windows of one
+browser apart. The tag shows as a chip on its `apps` tab, and switching to it
+flashes a thin border in the colour over its slot:
+
+```json5
+"heliumDev":  { "app": "Helium", "titleSuffix": "Development", "profileDir": "Default", "tag": "DEV", "color": "#5CC8FF" },
+"heliumWork": { "app": "Helium", "titleSuffix": "Work", "profileDir": "Profile 1", "tag": "WORK", "color": "#FFB347" },
+```
+
+`send heliumWork` opens the page in the browser's front window in that entry's
+`profileDir`. Bind it to a key, as `"w": "send heliumWork"`. It reads the page
+by AppleScript, so macOS asks once to let Kurodeck control the browser.
 
 ## Music
 
