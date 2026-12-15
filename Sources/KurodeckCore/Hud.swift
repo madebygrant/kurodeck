@@ -11,6 +11,16 @@ public struct HudTag: Sendable, Equatable {
     }
 }
 
+// A stretch of a text value in its own tone; `value` still holds the whole.
+public struct HudPart: Sendable, Equatable {
+    public let text: String
+    public let tone: HudRow.Tone
+    public init(_ text: String, _ tone: HudRow.Tone) {
+        self.text = text
+        self.tone = tone
+    }
+}
+
 public struct HudRow: Sendable, Equatable {
     // SF Symbols has none of these, so the bar draws them itself; a config's
     // `icon` can name them too.
@@ -47,8 +57,10 @@ public struct HudRow: Sendable, Equatable {
     public let flicker: Bool
     // Level bars after the icon, moving with what's playing.
     public let levels: Bool
+    // The value in differently toned stretches, joined by " · ".
+    public let parts: [HudPart]
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
-                actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false) {
+                actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false, parts: [HudPart] = []) {
         self.label = label
         self.value = value
         self.tone = tone
@@ -57,6 +69,7 @@ public struct HudRow: Sendable, Equatable {
         self.actionItem = actionItem
         self.flicker = flicker
         self.levels = levels
+        self.parts = parts
     }
 }
 
@@ -215,8 +228,10 @@ final class Hud {
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
             var style = row.style
             if item.meter == true, case .text = style, let level = Self.meterLevel(row.value) { style = .meter(level) }
+            // A `tone` set in the config colours the whole value.
             let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: style,
-                             actionItem: acts ? i : nil, flicker: Self.flickers.contains(item.item ?? ""), levels: row.levels)
+                             actionItem: acts ? i : nil, flicker: Self.flickers.contains(item.item ?? ""), levels: row.levels,
+                             parts: item.tone == nil ? row.parts : [])
             if i < leftCount { rows.left.append(out) } else if i < leftCount + middleCount { rows.middle.append(out) } else { rows.right.append(out) }
         }
         return rows
@@ -333,12 +348,11 @@ final class Hud {
         case "agents":
             let list = engine.liveAgents(doneFor: item.doneFor ?? Engine.defaultDoneFor)
             let count = { (s: AgentState) in list.filter { $0.state == s }.count }
-            let (waiting, running, done) = (count(.waiting), count(.running), count(.done))
-            if waiting > 0 {
-                return HudRow("AGENTS", "\(waiting) WAITING" + (running > 0 ? " · \(running) RUNNING" : ""), .alert, icon: "terminal")
+            let parts = [(AgentState.waiting, HudRow.Tone.alert), (.running, .accent), (.done, .plain)].compactMap { state, tone in
+                count(state) > 0 ? HudPart("\(count(state)) \(state.rawValue.uppercased())", tone) : nil
             }
-            if running > 0 { return HudRow("AGENTS", "\(running) RUNNING", .accent, icon: "terminal") }
-            return done > 0 ? HudRow("AGENTS", "\(done) DONE", icon: "terminal") : nil
+            guard let first = parts.first else { return nil }
+            return HudRow("AGENTS", parts.map(\.text).joined(separator: " · "), first.tone, icon: "sparkles", parts: parts)
         case "battery":
             // A Mac without one has nothing to show.
             guard let b = engine.platform.battery else { return nil }

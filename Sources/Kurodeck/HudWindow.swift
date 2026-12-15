@@ -366,6 +366,18 @@ enum HudWindow {
                 let valueColor = row.tone == .plain ? Theme.soft : tint
                 let weight: NSFont.Weight = row.tone == .plain || row.tone == .muted ? .regular : .semibold
                 let v = field(row.value, Theme.mono(12, weight), valueColor)
+                if !row.parts.isEmpty {
+                    let text = NSMutableAttributedString()
+                    for (i, part) in row.parts.enumerated() {
+                        if i > 0 { text.append(NSAttributedString(string: " · ", attributes: [.font: Theme.mono(12), .foregroundColor: Theme.muted])) }
+                        let bold = part.tone != .plain && part.tone != .muted
+                        text.append(NSAttributedString(string: part.text, attributes: [
+                            .font: Theme.mono(12, bold ? .semibold : .regular), .foregroundColor: part.tone == .plain ? Theme.soft : color(part.tone),
+                        ]))
+                    }
+                    v.attributedStringValue = text
+                    v.sizeToFit()
+                }
                 if row.flicker, let key = row.actionItem { root.changed(v, key: key, to: row.value) }
                 // An alert tints its icon too, so a red MUTED reads from across the room.
                 let iconColor = row.tone == .alert ? tint : Theme.muted
