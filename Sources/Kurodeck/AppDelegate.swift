@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var configWatcher: ConfigWatcher?
     // Hotkey problems already shown this session, so a rebind doesn't repeat them.
     private var warnedHotkeys: Set<String> = []
+    // theme.font as last loaded when it wasn't installed, to say so only once.
+    private var missingFont: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -84,9 +86,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toasts.show(Notice("Config not loaded", kept, code: "\(error)", action: .openConfig), seconds: 15)
             return
         }
-        let recoloured = config.palette != Theme.palette
+        // A family that isn't installed is said once per change, then Nordwand.
+        let family = config.font.flatMap { Theme.installed($0) ? $0 : nil }
+        if let font = config.font, family == nil, font != missingFont {
+            Toasts.show(Notice("Font not installed", "theme.font '\(font)' isn't installed, so the HUD uses Nordwand Mono."), seconds: 10)
+        }
+        missingFont = family == nil ? config.font : nil
+        let recoloured = config.palette != Theme.palette || family != Theme.family
         if recoloured {
             Theme.palette = config.palette
+            Theme.family = family
             prompt.themeChanged()
         }
         // A reload rebuilds the HUD too, but only a launch boots it.

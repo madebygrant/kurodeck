@@ -20,10 +20,28 @@ enum Theme {
     @MainActor static var border: NSColor { accent.withAlphaComponent(0.8) }
     static let radius: CGFloat = 12
 
-    // Nordwand Mono, bundled under the OFL (Resources/Fonts). The system
-    // monospace stands in if the fonts didn't load.
+    // The config's `theme.font`, when installed; set on each load.
+    nonisolated(unsafe) static var family: String?
+
+    // The family's nearest weight, else Nordwand Mono, bundled under the OFL
+    // (Resources/Fonts). The system monospace stands in if those didn't load.
     static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
-        NSFont(name: "Nordwand-Mono-" + nordwandStyle(weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight)
+        if let family, let f = NSFontManager.shared.font(withFamily: family, traits: [], weight: managerWeight(weight), size: size) {
+            return f
+        }
+        return NSFont(name: "Nordwand-Mono-" + nordwandStyle(weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight)
+    }
+
+    static func installed(_ family: String) -> Bool { NSFontManager.shared.availableMembers(ofFontFamily: family) != nil }
+
+    // NSFontManager's 0...15 scale: 5 is regular, 9 bold.
+    private static func managerWeight(_ weight: NSFont.Weight) -> Int {
+        switch weight {
+        case ..<NSFont.Weight.medium: 5
+        case ..<NSFont.Weight.semibold: 6
+        case ..<NSFont.Weight.bold: 8
+        default: 9
+        }
     }
 
     private static func nordwandStyle(_ weight: NSFont.Weight) -> String {

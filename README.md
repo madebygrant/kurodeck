@@ -157,6 +157,13 @@ accent fill), `danger`, `muted` (labels), `soft` (ordinary text), `bright` (text
 stands out) and `panel` (backgrounds). Keep `panel` dark: the dive's dimming
 is drawn for a dark panel. A changed theme shows on the next reload.
 
+`font` names an installed font family for the HUD and everything else
+Kurodeck draws, in place of the bundled Nordwand Mono:
+`"theme": { "base": "kuro", "font": "JetBrains Mono" }`. Each weight Kurodeck
+uses takes the family's nearest one. A monospaced family keeps numbers from
+shifting as they change. A family that isn't installed shows a note, and
+Nordwand Mono stays; `kurodeck --check` says so too.
+
 A config from before 0.3 fails to load with a message pointing here. Move it
 to this shape by hand; `config.example.json` is the old example rewritten.
 

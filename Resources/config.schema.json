@@ -164,6 +164,11 @@
             "panel": {
               "$ref": "#/definitions/hexColour",
               "description": "Panel background; drawn slightly see-through. Keep it dark: the dive's dimming is drawn for a dark panel."
+            },
+            "font": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A font family for the HUD and everything Kurodeck draws, e.g. \"JetBrains Mono\"; Nordwand Mono unless set, or if it isn't installed."
             }
           }
         }

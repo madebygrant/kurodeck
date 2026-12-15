@@ -46,12 +46,14 @@ public struct Palette: Sendable, Equatable {
 // change some colours of a preset (kuro unless `base` says).
 struct ThemeSpec: Decodable {
     var palette: Palette
+    // A font family for everything Kurodeck draws; Nordwand Mono unless set.
+    var font: String?
 
     static let colours: [(name: String, path: WritableKeyPath<Palette, RGB> & Sendable)] = [
         ("accent", \.accent), ("onAccent", \.onAccent), ("danger", \.danger),
         ("muted", \.muted), ("soft", \.soft), ("bright", \.bright), ("panel", \.panel),
     ]
-    static let keys = Set(colours.map(\.name) + ["base"])
+    static let keys = Set(colours.map(\.name) + ["base", "font"])
 
     init(from decoder: Decoder) throws {
         if let name = try? decoder.singleValueContainer().decode(String.self) {
@@ -64,6 +66,10 @@ struct ThemeSpec: Decodable {
         try rejectUnknownKeys(decoder, Self.keys)
         let base = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: "base"))
         palette = try base.map { try Self.preset($0, at: "theme.base") } ?? .standard
+        font = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: "font"))
+        if let font, font.trimmingCharacters(in: .whitespaces).isEmpty {
+            throw ConfigError("theme.font is empty; name a font family, e.g. \"JetBrains Mono\", or leave it out for Nordwand Mono")
+        }
         for (name, path) in Self.colours {
             guard let text = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: name)) else { continue }
             guard let rgb = RGB(hex: text) else { throw ConfigError("theme.\(name) '\(text)' should be a colour like \"#E3A83B\"") }

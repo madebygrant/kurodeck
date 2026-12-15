@@ -388,6 +388,14 @@ struct HudActionTests {
         #expect(throws: ConfigError(#"apps.dev.tag is empty; give a short word like "WORK""#)) { try tagged.config() }
         tagged.edits = [(#""f": "maximize""#, #""f": "maximize", "o": "send zed""#)]
         #expect(throws: ConfigError("keys.ctrl+alt.o sends to 'zed', which isn't an apps entry with a profileDir")) { try tagged.config() }
+        var themed = Scene()
+        themed.extra = #""theme": { "base": "phosphor", "font": "JetBrains Mono" },"#
+        #expect(try themed.config().font == "JetBrains Mono")
+        #expect(try themed.config().palette == Palette.presets["phosphor"])
+        themed.extra = #""theme": { "font": " " },"#
+        #expect(throws: ConfigError(#"theme.font is empty; name a font family, e.g. "JetBrains Mono", or leave it out for Nordwand Mono"#)) {
+            try themed.config()
+        }
         bad.extra = #""hud": { "items": ["badge"] },"#
         #expect(throws: ConfigError("hud.items[0]: badge needs app, the name under its Dock icon")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "item": "time", "app": "Mail" }] },"#

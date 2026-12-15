@@ -142,6 +142,9 @@ if CommandLine.arguments.contains("--check") {
         print("keys:")
         for b in config.keyBindings { print("  \(KeyNames.glyphs(b.modifiers))\(KeyNames.label(b.key)): \(b.command.text)") }
         print("keyboard layout: \(KeyLayout.name)")
+        if let font = config.font {
+            print(Theme.installed(font) ? "font: \(font)" : "font: \(font) isn't installed; the HUD uses Nordwand Mono")
+        }
         var clashes = 0
         for h in config.keyBindings {
             guard let code = KeyLayout.code(h.key), let mods = try? KeyNames.modifiers(h.modifiers) else { continue }

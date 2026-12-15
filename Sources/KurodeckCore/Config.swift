@@ -296,6 +296,7 @@ public struct Config: Decodable, Sendable {
     public var ice: Feature?
     public var overlay: OverlayBlock?
     public var palette: Palette = .standard
+    public var font: String?
 
     public func isOn(_ feature: (some FeatureBlock)?) -> Bool {
         feature.map { $0.enabled != false } ?? false
@@ -319,7 +320,9 @@ public struct Config: Decodable, Sendable {
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules)
         hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
         music = try c.decodeIfPresent(MusicBlock.self, forKey: .music)
-        palette = try c.decodeIfPresent(ThemeSpec.self, forKey: .theme)?.palette ?? .standard
+        let theme = try c.decodeIfPresent(ThemeSpec.self, forKey: .theme)
+        palette = theme?.palette ?? .standard
+        font = theme?.font
         profiles = [:]
         if let f = try c.decodeIfPresent(FeaturesSpec.self, forKey: .features) { try lower(f) }
         for (name, spec) in try c.decode([String: ProfileSpec].self, forKey: .profiles).sorted(by: { $0.key < $1.key }) {
