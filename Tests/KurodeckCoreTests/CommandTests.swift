@@ -295,6 +295,11 @@ struct ControlReplyTests {
         #expect(try !Command(url: URL(string: "kurodeck://agent/done/a/b")!).allowedFromURL)
     }
 
+    @Test func sendNamesAnAppsEntry() throws {
+        #expect(try Command(["send", "work"]) == .send("work"))
+        #expect(throws: CommandError("send takes an apps entry with a profileDir, e.g. `send heliumWork`")) { try Command(["send"]) }
+    }
+
     @Test func onlyCycleSkipsTheReply() throws {
         #expect(try !Command(["cycle"]).waitsForReply)
         #expect(try Command(["apply", "desk"]).waitsForReply)

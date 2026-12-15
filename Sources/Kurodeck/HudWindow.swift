@@ -302,21 +302,36 @@ enum HudWindow {
                     if let icon { putIcon(icon, x + 8) }
                     put(t, x + 8 + iconW)
                 })
-            case let .tabs(names, current):
-                var parts: [(NSTextField, NSTextField)] = []
+            case let .tabs(names, current, tags):
+                var parts: [(NSTextField, NSTextField, NSTextField?, NSColor)] = []
                 for (i, name) in names.enumerated() {
                     let on = i == current
+                    let tag = tags.indices.contains(i) ? tags[i] : nil
+                    let tagColor = tag?.color.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: 1) } ?? Theme.accent
+                    let chip = tag?.text.map { field($0, Theme.mono(9, .bold), on ? tagColor : tagColor.withAlphaComponent(0.6), kern: 0.5) }
                     parts.append((field("\(i + 1)", Theme.mono(10, .medium), on ? Theme.accent : Theme.muted.withAlphaComponent(0.7)),
-                                  field(name, Theme.mono(12, on ? .semibold : .regular), on ? Theme.bright : Theme.muted)))
+                                  field(name, Theme.mono(12, on ? .semibold : .regular), on ? Theme.bright : Theme.muted), chip, tagColor))
                 }
                 let gap: CGFloat = 14
-                let w = parts.map { $0.0.frame.width + 5 + $0.1.frame.width }.reduce(0, +) + gap * CGFloat(max(parts.count - 1, 0))
+                let chipW = { (c: NSTextField?) in c.map { $0.frame.width + 14 } ?? 0 }
+                let w = parts.map { $0.0.frame.width + 5 + $0.1.frame.width + chipW($0.2) }.reduce(0, +)
+                    + gap * CGFloat(max(parts.count - 1, 0))
                 return (w, { x in
                     var x = x
-                    for (i, (n, name)) in parts.enumerated() {
+                    for (i, (n, name, chip, tagColor)) in parts.enumerated() {
                         put(n, x)
                         put(name, x + n.frame.width + 5)
-                        let tabW = n.frame.width + 5 + name.frame.width
+                        if let chip {
+                            let cx = x + n.frame.width + 5 + name.frame.width + 6
+                            let cw = chip.frame.width + 8
+                            let r = NSRect(x: cx, y: ((h - 14) / 2).rounded(), width: cw, height: 14)
+                            let b = fill(root, r, tagColor.withAlphaComponent(i == current ? 0.16 : 0.08))
+                            b.layer?.borderColor = tagColor.withAlphaComponent(i == current ? 0.8 : 0.4).cgColor
+                            b.layer?.borderWidth = 1
+                            b.layer?.cornerRadius = 2
+                            put(chip, cx + 4)
+                        }
+                        let tabW = n.frame.width + 5 + name.frame.width + chipW(chip)
                         // Ahead of the whole item's region, so a click finds the tab first.
                         if let item = row.actionItem {
                             root.regions.append((NSRect(x: x - 5, y: 0, width: tabW + 10, height: h), item, i))

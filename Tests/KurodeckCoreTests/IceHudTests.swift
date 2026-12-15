@@ -508,6 +508,48 @@ struct HudTests {
         #expect(s.platform.focusLog.last == app)
     }
 
+    @Test func taggedAppsCarryTheirTagOnTheTabs() throws {
+        var s = Scene()
+        s.edits = [(#""profileDir": "Default" }"#, ##""profileDir": "Default", "tag": "dev", "color": "#5CC8FF" }"##)]
+        s.extra = #""hud": { "items": ["apps"] },"#
+        s.platform.addWindow("Zed")
+        s.platform.addWindow("Helium", title: "x - Development")
+        s.platform.addWindow("Herdr")
+        let engine = try s.start()
+        guard case let .tabs(_, _, tags)? = s.platform.hud?.left.first?.style else { Issue.record("no tabs"); return }
+        #expect(tags == [HudTag("DEV", RGB(0x5CC8FF)), nil])
+        // Switching to it flashes its colour on the slot; to an untagged one, nothing.
+        engine.switcher.press(1)
+        #expect(s.platform.borders.isEmpty)
+        engine.switcher.press(0)
+        #expect(s.platform.borders.map(\.rect) == [CGRect(x: 1000, y: 0, width: 1000, height: 1000)] && s.platform.borders.first?.color == RGB(0x5CC8FF))
+    }
+
+    @Test func sendOpensTheFrontPageInTheOtherProfile() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        // Not from another app: Helium's front window could be any profile.
+        func front(_ app: String) { s.platform.bringToFront(s.platform.windows(pid: s.platform.process(app).pid)[0].ref) }
+        front("Zed")
+        #expect(throws: CommandError("send takes the page from the Helium window in front; switch to one first")) {
+            try engine.run(.send("work"))
+        }
+        front("Helium")
+        _ = try engine.run(.send("work"))
+        #expect(s.platform.shells.last?.command.contains(#"tell application id "com.test.helium" to get URL of active tab"#) == true)
+        s.platform.finishShell(s.platform.shells.count - 1, "https://example.com/a\n")
+        #expect(s.platform.launches.last == "Profile 1 https://example.com/a")
+        // A failed run's ERR or TIMEOUT is no page.
+        for failed in ["ERR 1", "TIMEOUT", ""] {
+            _ = try engine.run(.send("work"))
+            s.platform.finishShell(s.platform.shells.count - 1, failed)
+            #expect(s.platform.alerts.last == "Couldn't read Helium's page")
+        }
+        #expect(s.platform.launches.last == "Profile 1 https://example.com/a")
+        #expect(throws: CommandError("this window is already dev")) { try engine.run(.send("dev")) }
+        #expect(throws: CommandError("send needs an apps entry with a profileDir; there's dev, work")) { try engine.run(.send("zed")) }
+    }
+
     @Test func agentsSurviveAReload() throws {
         let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
         _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: 900))

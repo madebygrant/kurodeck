@@ -20,6 +20,14 @@ extension Config {
         }
         try checkCommandNames()
 
+        for (ref, entry) in apps {
+            if let color = entry.color, RGB(hex: color) == nil {
+                throw ConfigError("apps.\(ref).color '\(color)' should be a colour like \"#5CC8FF\"")
+            }
+            if let tag = entry.tag, tag.trimmingCharacters(in: .whitespaces).isEmpty {
+                throw ConfigError("apps.\(ref).tag is empty; give a short word like \"WORK\"")
+            }
+        }
         let managed = Set(apps.values.map(\.app))
         for (i, rule) in (rules ?? []).enumerated() {
             try slot(rule.slot, "rules[\(i)]")
@@ -68,6 +76,8 @@ extension Config {
                 throw ConfigError("\(b.purpose) applies '\(name)', which isn't a profile; there's \(profiles.keys.sorted().joined(separator: ", "))")
             case let .showApp(name) where !appNames.contains(name.lowercased()):
                 throw ConfigError("\(b.purpose) switches to '\(name)', which no profile cycles")
+            case let .send(ref) where apps[ref]?.profileDir == nil:
+                throw ConfigError("\(b.purpose) sends to '\(ref)', which isn't an apps entry with a profileDir")
             case let .moveTo(name) where !slotNames.contains(name.lowercased()):
                 throw ConfigError("\(b.purpose) moves to '\(name)', which isn't a slot of any profile")
             default: break

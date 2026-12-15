@@ -200,6 +200,44 @@ enum Glitch {
     }
 }
 
+// A thin frame in a tagged entry's colour, held briefly then faded.
+@MainActor
+enum TagBorder {
+    private static var panel: NSPanel?
+    private static var generation = 0
+
+    static func flash(_ rect: CGRect, color: NSColor) {
+        guard rect.width > 0 else { return }
+        let panel = self.panel ?? clickThroughPanel(level: NSWindow.Level(rawValue: diveLevel.rawValue + 1))
+        self.panel = panel
+        generation += 1
+        let mine = generation
+        let view = NSView(frame: NSRect(origin: .zero, size: rect.size))
+        view.wantsLayer = true
+        view.layer?.borderColor = color.cgColor
+        view.layer?.borderWidth = 2
+        view.layer?.shadowColor = color.cgColor
+        view.layer?.shadowRadius = 6
+        view.layer?.shadowOpacity = 0.9
+        panel.contentView = view
+        panel.setFrame(cocoa(rect), display: true)
+        // Through the animator, so the last flash's fade stops instead of
+        // running on over this one.
+        NSAnimationContext.runAnimationGroup { $0.duration = 0; panel.animator().alphaValue = 1 }
+        panel.orderFrontRegardless()
+        // Reduce Motion gets it without the fade.
+        let fade = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.35
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            MainActor.assumeIsolated {
+                guard generation == mine else { return }
+                NSAnimationContext.runAnimationGroup({ $0.duration = fade; panel.animator().alphaValue = 0 }) {
+                    MainActor.assumeIsolated { if generation == mine { panel.orderOut(nil) } }
+                }
+            }
+        }
+    }
+}
+
 private final class GlitchView: NSView {
     var seed = UInt64.random(in: 1...UInt64.max)
 

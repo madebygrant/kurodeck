@@ -394,6 +394,7 @@ public final class Engine {
         case let .showApp(name): switcher.press(switcherIndex(named: name)!)
         case let .moveTo(name): moveFocused(toSlot: slotIndex(named: name)!)
         case let .find(query): focusFound(query)
+        case let .send(ref): sendPage(to: ref)
         case let .split(step): split(step)
         case let .save(name): return try save(name)
         case .keys: showKeys()
@@ -647,6 +648,10 @@ public final class Engine {
         case .ice where ice == nil: throw CommandError("ice is off; add \"ice\": {} to the config")
         case .hud where hud == nil: throw CommandError("hud is off; add \"hud\": {} to the config")
         case let .find(query) where found(query).isEmpty: throw CommandError("no window matches `\(query)`")
+        case let .send(ref) where config.apps[ref]?.profileDir == nil:
+            let named = config.apps.filter { $0.value.profileDir != nil }.keys.sorted()
+            throw CommandError("send needs an apps entry with a profileDir; there's \(named.isEmpty ? "none" : named.joined(separator: ", "))")
+        case let .send(ref): _ = try sendSource(to: ref)
         case .split where splitLine(profile) == nil:
             throw CommandError("\(profile ?? "this profile")'s anchor and other slots don't share an edge, so there's no split to move")
         default: break
@@ -718,6 +723,7 @@ public final class Engine {
         case "move": options = slotLabels
         case "save": options = config.profiles.keys.sorted()
         case "split": options = ["left", "right", "reset"]
+        case "send": options = config.apps.filter { $0.value.profileDir != nil }.keys.sorted()
         default: options = []
         }
         return starting(options, partial).map { "\(verb) \($0)" }
@@ -725,8 +731,11 @@ public final class Engine {
 
     // Whenever the switcher's slot shows a different app.
     func glitch() {
-        guard config.isOn(config.glitch), let block = switcher.block else { return }
-        platform.glitch(frame(ofSlot: switcher.maximized ? block.fullSlot : block.otherSlot))
+        guard let block = switcher.block else { return }
+        let rect = frame(ofSlot: switcher.maximized ? block.fullSlot : block.otherSlot)
+        if config.isOn(config.glitch) { platform.glitch(rect) }
+        let entry = switcher.workspace.indices.contains(switcher.index) ? switcher.workspace[switcher.index] : nil
+        if let color = entry?.color.flatMap(RGB.init(hex:)) { platform.flashBorder(rect, color: color) }
     }
 
     // Only the windows the bar meets move: re-applying the profile would undo

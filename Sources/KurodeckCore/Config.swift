@@ -38,12 +38,19 @@ public struct AppEntry: Codable, Sendable, Equatable {
     public var titleSuffix: String?
     public var profileDir: String?
     public var launch: String?
+    // Tells two windows of one app apart: a chip on the switcher's tab, and a
+    // border flashed in `color` on switching to it.
+    public var tag: String?
+    public var color: String?
 
-    public init(app: String, titleSuffix: String? = nil, profileDir: String? = nil, launch: String? = nil) {
+    public init(app: String, titleSuffix: String? = nil, profileDir: String? = nil, launch: String? = nil,
+                tag: String? = nil, color: String? = nil) {
         self.app = app
         self.titleSuffix = titleSuffix
         self.profileDir = profileDir
         self.launch = launch
+        self.tag = tag
+        self.color = color
     }
 
     // Built the same way by the switcher and the profile applier, so the

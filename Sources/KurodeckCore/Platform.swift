@@ -211,6 +211,8 @@ public protocol Platform: AnyObject {
     // False when the entry has no launch recipe of its own.
     func spawn(_ entry: AppEntry) -> Bool
     func open(_ app: String)
+    // In the entry's `profileDir`, where the browser opens it as a tab.
+    func openInProfile(_ entry: AppEntry, url: String)
     func openNewWindow(pid: Int32)
 
     // Apps whose window events should reach the engine.
@@ -230,6 +232,8 @@ public protocol Platform: AnyObject {
     func showDive(hole: CGRect?)
     func hideDive()
     func glitch(_ rect: CGRect)
+    // A thin border in an app entry's colour, on switching to it.
+    func flashBorder(_ rect: CGRect, color: RGB)
     // Red edges on `rects`: all of them as ICE arms, one as a window snaps back.
     func icePulse(_ rects: [CGRect], armed: Bool)
     // Other apps' normal on-screen windows meeting `rect`, from CoreGraphics.

@@ -147,6 +147,7 @@ final class FakePlatform: Platform {
     }
 
     func open(_ app: String) { launches.append("open \(app)") }
+    func openInProfile(_ entry: AppEntry, url: String) { launches.append("\(entry.profileDir ?? "?") \(url)") }
 
     func openNewWindow(pid: Int32) {
         launches.append("new \(procs.first { $0.pid == pid }?.name ?? "?")")
@@ -180,6 +181,8 @@ final class FakePlatform: Platform {
     func hideDive() { dive = nil }
     private(set) var glitches: [CGRect] = []
     func glitch(_ rect: CGRect) { glitches.append(rect) }
+    private(set) var borders: [(rect: CGRect, color: RGB)] = []
+    func flashBorder(_ rect: CGRect, color: RGB) { borders.append((rect, color)) }
     private(set) var pulses: [(rects: [CGRect], armed: Bool)] = []
     func icePulse(_ rects: [CGRect], armed: Bool) { pulses.append((rects, armed)) }
     // Off screen: minimized or on another Space.

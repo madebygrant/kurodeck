@@ -1,6 +1,16 @@
 import CoreGraphics
 import Foundation
 
+// An app entry's `tag` and `color`, on its switcher tab.
+public struct HudTag: Sendable, Equatable {
+    public let text: String?
+    public let color: RGB?
+    public init(_ text: String?, _ color: RGB?) {
+        self.text = text
+        self.color = color
+    }
+}
+
 public struct HudRow: Sendable, Equatable {
     // SF Symbols has none of these, so the bar draws them itself; a config's
     // `icon` can name them too.
@@ -18,8 +28,9 @@ public struct HudRow: Sendable, Equatable {
         case pill
         // Outlined in its tone: a state that's on (ICE armed, diving).
         case chip
-        // Numbered names, `current` marked: the switcher's apps.
-        case tabs([String], current: Int)
+        // Numbered names, `current` marked: the switcher's apps. `tags` is
+        // empty, or one per name.
+        case tabs([String], current: Int, tags: [HudTag?] = [])
         // A 0...1 level as segments, the value after it: an item with `meter`.
         case meter(Double)
     }
@@ -284,7 +295,13 @@ final class Hud {
         case "apps":
             let names = (sw.block?.apps ?? []).map { prettyName($0).uppercased() }
             let text = names.enumerated().map { $0 == sw.index ? "[\($1)]" : $1 }.joined(separator: " ")
-            return HudRow("APPS", names.isEmpty ? "—" : text, style: .tabs(names, current: sw.index))
+            let tags = (sw.block?.apps ?? []).map { ref in
+                engine.config.apps[ref].flatMap { e in
+                    e.tag == nil && e.color == nil ? nil : HudTag(e.tag?.uppercased(), e.color.flatMap { RGB(hex: $0) })
+                }
+            }
+            return HudRow("APPS", names.isEmpty ? "—" : text,
+                          style: .tabs(names, current: sw.index, tags: tags.contains { $0 != nil } ? tags : []))
         case "ice":
             guard let ice = engine.ice, ice.on else { return nil }
             return HudRow("ICE", "ARMED · \(ice.count)", .alert, icon: "snowflake", style: .chip)

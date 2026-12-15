@@ -234,6 +234,16 @@
         "launch": {
           "type": "string",
           "description": "Shell command to run instead; wins over profileDir."
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A short word shown as a chip on this entry's switcher tab, e.g. WORK."
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#?[0-9A-Fa-f]{6}$",
+          "description": "The tag's colour, and a border flashed on switching to this window, e.g. #5CC8FF."
         }
       },
       "additionalProperties": false,
@@ -682,13 +692,16 @@
           "pattern": "^save [\\p{L}\\p{N}_-]+$"
         },
         {
+          "pattern": "^send [^ ]+$"
+        },
+        {
           "pattern": "^find .+$"
         },
         {
           "pattern": "^split ([lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[uU][pP]|[dD][oO][wW][nN]|[rR][eE][sS][eE][tT])$"
         }
       ],
-      "description": "A command, as the CLI takes it: apply <profile>, switch <n|app>, move <n|region>, find <words>, ..."
+      "description": "A command, as the CLI takes it: apply <profile>, switch <n|app>, move <n|region>, find <words>, send <app>, ..."
     },
     "hud": {
       "type": "object",

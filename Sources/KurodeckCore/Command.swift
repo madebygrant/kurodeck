@@ -18,17 +18,19 @@ public enum Command: Equatable, Sendable {
     case showApp(String), moveTo(String)
     case cycle(Int)
     case music(MusicAction)
+    // The front browser window's page, opened in an `apps` entry's profile.
+    case send(String)
     // A `push` item's value, from scripts and hooks; clear takes it off the bar.
     case set(String, String), clear(String)
     // From a coding agent's hooks; `pid` is the agent's process.
     case agent(AgentState, session: String, folder: String, pid: Int32?)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
 
     // In the order the prompt offers them; set and clear are for scripts.
     public static let verbs = [
-        "switch", "find", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
+        "switch", "find", "send", "apply", "move", "maximize", "previous", "undo", "split", "save", "dive", "ice", "hud", "keys",
         "cycle", "prompt", "launcher", "windows", "mic", "music", "status",
     ]
 
@@ -111,6 +113,9 @@ public enum Command: Equatable, Sendable {
                 pid = p
             }
             self = .agent(state, session: args[1], folder: args[2], pid: pid)
+        case "send":
+            guard args.count == 1 else { throw CommandError("send takes an apps entry with a profileDir, e.g. `send heliumWork`") }
+            self = .send(args[0])
         case "apply":
             guard args.count == 1 else { throw CommandError("apply takes a profile name, e.g. `apply netrunner`") }
             self = .apply(args[0])
@@ -151,6 +156,7 @@ extension Command {
         case .mic: "mic"
         case let .apply(p): "apply \(p)"
         case let .find(q): "find \(q)"
+        case let .send(a): "send \(a)"
         case let .split(s): "split " + (s < 0 ? "left" : s > 0 ? "right" : "reset")
         case let .save(p): "save \(p)"
         case let .show(n): "switch \(n)"
@@ -169,7 +175,7 @@ extension Command {
     // config or put words on the bar.
     public var allowedFromURL: Bool {
         switch self {
-        case .save, .set, .clear, .agent: false
+        case .save, .set, .clear, .agent, .send: false
         default: true
         }
     }

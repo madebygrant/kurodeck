@@ -355,6 +355,11 @@ final class MacPlatform: Platform {
         return false
     }
 
+    func openInProfile(_ entry: AppEntry, url: String) {
+        guard let dir = entry.profileDir else { return }
+        run("/usr/bin/open", ["-na", entry.app, "--args", "--profile-directory=\(dir)", url])
+    }
+
     // On a running app with no windows, `open` sends a reopen, which makes most
     // apps open one.
     func open(_ app: String) {
@@ -500,6 +505,9 @@ final class MacPlatform: Platform {
     func showDive(hole: CGRect?) { DiveWindows.show(hole: hole) }
     func hideDive() { DiveWindows.hide() }
     func glitch(_ rect: CGRect) { Glitch.flash(rect) }
+    func flashBorder(_ rect: CGRect, color: RGB) {
+        TagBorder.flash(rect, color: NSColor(srgbRed: color.r, green: color.g, blue: color.b, alpha: 1))
+    }
     func icePulse(_ rects: [CGRect], armed: Bool) { IcePulse.flash(rects, armed: armed) }
     // The HUD bars' frames while they keep windows off them.
     private var hudReserved: [CGRect] = []

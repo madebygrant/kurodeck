@@ -78,7 +78,7 @@ email in Wrenfold shows `MAIL 1` within 5 seconds.
 - Matching a session to its window by folder name is a guess when two
   sessions share a folder.
 
-## Wave 3: Helium profiles
+## Wave 3: Helium profiles [done 2026-12-15]
 
 Independent of waves 1 and 2, so it can run beside them or move earlier. Third
 only because it's worth less.

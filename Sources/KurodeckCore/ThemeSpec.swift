@@ -9,7 +9,7 @@ public struct RGB: Sendable, Equatable {
         b = Double(hex & 0xFF) / 255
     }
 
-    init?(hex text: String) {
+    public init?(hex text: String) {
         let digits = text.hasPrefix("#") ? text.dropFirst() : Substring(text)
         // UInt32(_:radix:) takes a leading + or -, which isn't a colour.
         guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let n = UInt32(digits, radix: 16) else { return nil }

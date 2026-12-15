@@ -381,6 +381,13 @@ struct HudActionTests {
         #expect(throws: ConfigError("hud.items[0]: alertBelow only applies to battery")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "item": "battery", "alertBelow": 150 }] },"#
         #expect(throws: ConfigError("hud.items[0].alertBelow should be 0 to 100")) { try bad.config() }
+        var tagged = Scene()
+        tagged.edits = [(#""profileDir": "Default" }"#, #""profileDir": "Default", "color": "blue" }"#)]
+        #expect(throws: ConfigError(##"apps.dev.color 'blue' should be a colour like "#5CC8FF""##)) { try tagged.config() }
+        tagged.edits = [(#""profileDir": "Default" }"#, #""profileDir": "Default", "tag": " " }"#)]
+        #expect(throws: ConfigError(#"apps.dev.tag is empty; give a short word like "WORK""#)) { try tagged.config() }
+        tagged.edits = [(#""f": "maximize""#, #""f": "maximize", "o": "send zed""#)]
+        #expect(throws: ConfigError("keys.ctrl+alt.o sends to 'zed', which isn't an apps entry with a profileDir")) { try tagged.config() }
         bad.extra = #""hud": { "items": ["badge"] },"#
         #expect(throws: ConfigError("hud.items[0]: badge needs app, the name under its Dock icon")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "item": "time", "app": "Mail" }] },"#
