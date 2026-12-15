@@ -120,6 +120,7 @@ enum HudWindow {
             _ = barContent(left: content.left, right: content.right, size: rect.size, top: top,
                            mark: content.mark, into: view)
             if bar.contentView !== view { bar.contentView = view }
+            view.scan(scanning, top: top)
             bar.orderFrontRegardless()
             view.passThrough = passThrough
             bar.ignoresMouseEvents = passThrough
@@ -183,6 +184,18 @@ enum HudWindow {
         let screen = bar.convertToScreen(view.convert(local, to: nil))
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return (CGRect(x: screen.minX, y: primaryHeight - screen.maxY, width: screen.width, height: screen.height), bar)
+    }
+
+    // Kept here, as bars come and go while an agent runs.
+    private static var scanning = false
+
+    static func agentScan(_ on: Bool) {
+        scanning = on
+        for bar in bars { (bar.contentView as? BarView)?.scan(on, top: barTop) }
+    }
+
+    static func agentPulse() {
+        for bar in bars where bar.isVisible { (bar.contentView as? BarView)?.pulse(top: barTop) }
     }
 
     static func hide() {
@@ -633,10 +646,71 @@ final class BarView: NSView {
         spark = nil
     }
 
-    // Clears the last drawing; the wash and the scroll leftover stay.
+    // A bright stretch travelling the edge, one layer whose animation Core
+    // Animation runs on its own: nothing wakes the app while it moves.
+    private var scanLine: CAGradientLayer?
+    private let pulseLine = CALayer()
+    static let scanWidth: CGFloat = 140
+    // Points a second, so a wide bar doesn't scan faster than a narrow one.
+    static let scanSpeed: CGFloat = 220
+
+    func scan(_ on: Bool, top: Bool) {
+        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else {
+            scanLine?.removeFromSuperlayer()
+            scanLine = nil
+            return
+        }
+        let w = Self.scanWidth
+        let frame = CGRect(x: -w, y: top ? 0 : bounds.height - 1, width: w, height: 1)
+        // Still running at this size: leave it, or the line jumps back to the start.
+        if let scanLine, scanLine.superlayer === layer, scanLine.bounds.size == frame.size,
+           scanLine.position.y == frame.midY, scanLine.animation(forKey: "scan") != nil,
+           (scanLine.value(forKey: "barWidth") as? CGFloat) == bounds.width { return }
+        scanLine?.removeFromSuperlayer()
+        let line = CAGradientLayer()
+        line.startPoint = CGPoint(x: 0, y: 0.5)
+        line.endPoint = CGPoint(x: 1, y: 0.5)
+        line.colors = [Theme.accent.withAlphaComponent(0), Theme.accent, Theme.accent.withAlphaComponent(0)].map(\.cgColor)
+        line.frame = frame
+        line.zPosition = 10
+        line.shadowColor = Theme.accent.cgColor
+        line.shadowRadius = 3
+        line.shadowOpacity = 0.9
+        line.shadowOffset = .zero
+        line.setValue(bounds.width, forKey: "barWidth")
+        let move = CABasicAnimation(keyPath: "position.x")
+        move.fromValue = -w / 2
+        move.toValue = bounds.width + w / 2
+        move.duration = CFTimeInterval((bounds.width + w) / Self.scanSpeed)
+        move.repeatCount = .infinity
+        line.add(move, forKey: "scan")
+        layer.addSublayer(line)
+        scanLine = line
+    }
+
+    func pulse(top: Bool) {
+        guard let layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        pulseLine.frame = CGRect(x: 0, y: top ? 0 : bounds.height - 2, width: bounds.width, height: 2)
+        pulseLine.backgroundColor = Theme.danger.cgColor
+        pulseLine.shadowColor = Theme.danger.cgColor
+        pulseLine.shadowRadius = 5
+        pulseLine.shadowOpacity = 1
+        pulseLine.shadowOffset = .zero
+        pulseLine.zPosition = 11
+        pulseLine.opacity = 0
+        if pulseLine.superlayer !== layer { layer.addSublayer(pulseLine) }
+        let flash = CAKeyframeAnimation(keyPath: "opacity")
+        flash.values = [0, 1, 0.6, 1, 0]
+        flash.keyTimes = [0, 0.1, 0.3, 0.45, 1]
+        flash.duration = 0.9
+        pulseLine.add(flash, forKey: "pulse")
+    }
+
+    // Clears the last drawing; the wash, the scroll leftover and the agent
+    // lines stay.
     func reset() {
         subviews.forEach { $0.removeFromSuperview() }
-        layer?.sublayers?.filter { $0 !== wash && $0 !== spark }.forEach { $0.removeFromSuperlayer() }
+        layer?.sublayers?.filter { $0 !== wash && $0 !== spark && $0 !== scanLine && $0 !== pulseLine }.forEach { $0.removeFromSuperlayer() }
         regions = []
     }
 

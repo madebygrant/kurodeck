@@ -553,6 +553,34 @@ struct HudTests {
         #expect(throws: CommandError("send needs an apps entry with a profileDir; there's dev, work")) { try engine.run(.send("zed")) }
     }
 
+    @Test func theEdgeScansWhileAnAgentRunsAndPulsesOncePerWait() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["agents"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        #expect(s.platform.scans.isEmpty)
+        _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: nil))
+        _ = try engine.run(.agent(.running, session: "b", folder: "/code/api", pid: nil))
+        #expect(s.platform.scans == [true])
+        _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: nil))
+        _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: nil))
+        #expect(s.platform.agentPulses == 1)
+        _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: nil))
+        _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: nil))
+        #expect(s.platform.agentPulses == 2)
+        _ = try engine.run(.agent(.done, session: "b", folder: "/code/api", pid: nil))
+        #expect(s.platform.scans == [true, false])
+        s.clock.advance(5)
+        #expect(s.platform.scans == [true, false])
+    }
+
+    @Test func agentMotionOffOrACornerPanelKeepsTheEdgeStill() throws {
+        for hud in [#"{ "agentMotion": false, "items": ["agents"] }"#, #"{ "position": "topRight", "items": ["agents"] }"#] {
+            let (s, engine) = try scene(hud)
+            _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: nil))
+            _ = try engine.run(.agent(.waiting, session: "b", folder: "/code/api", pid: nil))
+            #expect(s.platform.scans.isEmpty && s.platform.agentPulses == 0, "\(hud)")
+        }
+    }
+
     @Test func agentsSurviveAReload() throws {
         let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
         _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: 900))

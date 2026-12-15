@@ -246,6 +246,11 @@ public protocol Platform: AnyObject {
     // screen's usable area, and a change to that posts `hudSpaceChanged`.
     func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect])
     func hideHud()
+    // A line travelling the bars' edge, on until turned off; Reduce Motion
+    // leaves it off.
+    func agentScan(_ on: Bool)
+    // One red pulse along the bars' edge; none under Reduce Motion.
+    func agentPulse()
     // What the bars take off their screens now, as `hudSpaceChanged` last said.
     var hudSpace: [CGRect] { get }
     // Whether a top bar moves aside for a menu bar that hides and shows.

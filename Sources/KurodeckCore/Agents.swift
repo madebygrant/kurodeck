@@ -29,6 +29,8 @@ extension Engine {
     static let agentsTitle = "AGENTS"
 
     func report(_ state: AgentState, session id: String, folder: String, pid: Int32?) {
+        // Once per session as it starts waiting, not on every repeat report.
+        if state == .waiting, agents.first(where: { $0.id == id })?.state != .waiting { hud?.agentStartedWaiting() }
         if state == .end {
             agents.removeAll { $0.id == id }
         } else if let i = agents.firstIndex(where: { $0.id == id }) {

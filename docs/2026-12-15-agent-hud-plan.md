@@ -99,7 +99,7 @@ the key opens the current page in the other profile's window.
 **Risk:** asking Helium for its tab URL makes macOS show an Automation prompt
 the first time.
 
-## Wave 4: Agent motion
+## Wave 4: Agent motion [done 2026-12-15]
 
 Here because it draws the state wave 2 creates.
 

@@ -147,6 +147,9 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     public var followMenuBar: Bool?
     // Starts hidden until its key or `kurodeck hud`.
     public var hidden: Bool?
+    // A bar's edge scans while an agent runs and pulses red when one starts
+    // waiting; false keeps it still.
+    public var agentMotion: Bool?
 
     public static let positions = ["top", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight"]
     public static let allScreens = "all"

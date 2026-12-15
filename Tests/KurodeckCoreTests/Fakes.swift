@@ -183,6 +183,10 @@ final class FakePlatform: Platform {
     func glitch(_ rect: CGRect) { glitches.append(rect) }
     private(set) var borders: [(rect: CGRect, color: RGB)] = []
     func flashBorder(_ rect: CGRect, color: RGB) { borders.append((rect, color)) }
+    private(set) var scans: [Bool] = []
+    private(set) var agentPulses = 0
+    func agentScan(_ on: Bool) { scans.append(on) }
+    func agentPulse() { agentPulses += 1 }
     private(set) var pulses: [(rects: [CGRect], armed: Bool)] = []
     func icePulse(_ rects: [CGRect], armed: Bool) { pulses.append((rects, armed)) }
     // Off screen: minimized or on another Space.

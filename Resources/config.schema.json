@@ -755,6 +755,10 @@
         "hidden": {
           "type": "boolean",
           "description": "Starts hidden until its key or `kurodeck hud`."
+        },
+        "agentMotion": {
+          "type": "boolean",
+          "description": "On a bar: a line scans along its edge while an agent runs, and the edge pulses red once when one starts waiting. Reduce Motion turns it off too. Defaults to true."
         }
       },
       "additionalProperties": false,

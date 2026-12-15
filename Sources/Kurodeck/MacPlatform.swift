@@ -875,6 +875,9 @@ final class MacPlatform: Platform {
 
     func followMenuBar(_ on: Bool) { MenuBar.follows = on }
 
+    func agentScan(_ on: Bool) { HudWindow.agentScan(on) }
+    func agentPulse() { HudWindow.agentPulse() }
+
     func hideHud() {
         HudPopup.close()
         HudWindow.hide()

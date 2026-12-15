@@ -173,6 +173,7 @@ final class Hud {
     func hide() {
         // A click waiting to be written still counts.
         writeAirDrop()
+        setScanning(false)
         tick?.cancel()
         tick = nil
         drawn = nil
@@ -192,6 +193,7 @@ final class Hud {
             drawn = (rows, screens)
             engine.platform.showHud(rows, at: block.placement, screens: screens)
         }
+        setScanning(motion && engine.liveAgents(doneFor: engine.agentsDoneFor).contains { $0.state == .running })
         // An open agenda keeps up as events end and the calendar changes.
         for (i, item) in items.enumerated() where showsAgenda(item) {
             engine.platform.updateHudPopup(item: i, lines: agenda())
@@ -235,6 +237,23 @@ final class Hud {
             if i < leftCount { rows.left.append(out) } else if i < leftCount + middleCount { rows.middle.append(out) } else { rows.right.append(out) }
         }
         return rows
+    }
+
+    // Only a bar has an edge to move along.
+    private var motion: Bool {
+        guard block.agentMotion != false, case .bar = block.placement else { return false }
+        return true
+    }
+    private var scanning = false
+
+    private func setScanning(_ on: Bool) {
+        guard on != scanning else { return }
+        scanning = on
+        engine.platform.agentScan(on)
+    }
+
+    func agentStartedWaiting() {
+        if visible && motion { engine.platform.agentPulse() }
     }
 
     // Once on the bar, an item stays `hideHold` seconds, so a value hovering
