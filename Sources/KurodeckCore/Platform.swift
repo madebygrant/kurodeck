@@ -312,6 +312,11 @@ public protocol Platform: AnyObject {
     var awakeSince: Date? { get }
     // Nil on a Mac without one.
     var battery: Battery? { get }
+    // Badges on Dock icons (unread counts), by the icon's name.
+    func dockBadges() -> [String: String]
+    func parentPid(_ pid: Int32) -> Int32?
+    // When the process started; nil once it's gone.
+    func processStart(pid: Int32) -> Double?
     func setAwake(_ on: Bool)
     // Nil with no Wi-Fi. Network names need Location, which `wifiDenied` says
     // was turned down; the scan and the join run off main, `done` on main. A

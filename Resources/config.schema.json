@@ -781,7 +781,9 @@
         "mic",
         "awake",
         "wifi",
-        "battery"
+        "battery",
+        "badge",
+        "agents"
       ]
     },
     "hudItem": {
@@ -813,9 +815,13 @@
               "type": "string",
               "description": "A name `kurodeck set <name> <value>` sends a value to; hidden until set and after `kurodeck clear <name>`. Starting with ! shows red."
             },
+            "app": {
+              "type": "string",
+              "description": "badge: the app whose Dock badge (unread count) shows, by the name under its Dock icon. agents: the app to bring forward when an agent runs under a detached server (Herdr, tmux)."
+            },
             "every": {
               "type": "number",
-              "description": "Seconds between shell runs; 10 unless set.",
+              "description": "Seconds between shell runs, 10 unless set; between badge reads, 5.",
               "minimum": 1
             },
             "tone": {
@@ -863,6 +869,11 @@
               "minLength": 1,
               "pattern": "^\\s*(?:(?:<=|>=|<|>)\\s*-?[0-9]+(?:\\.[0-9]+)?%?\\s*|[^<>\\s].*)$",
               "description": "Off the bar while the value matches: a test like \"< 80\" or \">= 5\", or a value like \"0\" or \"OFF\"."
+            },
+            "doneFor": {
+              "type": "number",
+              "minimum": 0,
+              "description": "agents: seconds a finished session stays listed; 60 unless set."
             }
           },
           "additionalProperties": false,
@@ -917,8 +928,22 @@
                 ]
               },
               "then": {
-                "required": [
-                  "shell"
+                "anyOf": [
+                  {
+                    "required": [
+                      "shell"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "item"
+                    ],
+                    "properties": {
+                      "item": {
+                        "const": "badge"
+                      }
+                    }
+                  }
                 ]
               }
             },
@@ -982,6 +1007,60 @@
                   "required": [
                     "text"
                   ]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "app"
+                ]
+              },
+              "then": {
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "enum": [
+                      "badge",
+                      "agents"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "const": "badge"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "app"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "doneFor"
+                ]
+              },
+              "then": {
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "const": "agents"
+                  }
                 }
               }
             }

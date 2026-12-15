@@ -48,7 +48,7 @@ threshold.
 **Risk:** `hideWhen` changes the bar's width as items come and go; the middle
 group shouldn't jump around.
 
-## Wave 2: Counts that matter
+## Wave 2: Counts that matter [done 2026-12-15]
 
 Here because both are small once wave 1 exists, and they deliver the most.
 

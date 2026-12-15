@@ -381,6 +381,14 @@ struct HudActionTests {
         #expect(throws: ConfigError("hud.items[0]: alertBelow only applies to battery")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "item": "battery", "alertBelow": 150 }] },"#
         #expect(throws: ConfigError("hud.items[0].alertBelow should be 0 to 100")) { try bad.config() }
+        bad.extra = #""hud": { "items": ["badge"] },"#
+        #expect(throws: ConfigError("hud.items[0]: badge needs app, the name under its Dock icon")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "time", "app": "Mail" }] },"#
+        #expect(throws: ConfigError("hud.items[0]: app only applies to badge and agents")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "time", "doneFor": 5 }] },"#
+        #expect(throws: ConfigError("hud.items[0]: doneFor only applies to agents")) { try bad.config() }
+        bad.extra = #""hud": { "items": [{ "item": "agents", "doneFor": -1 }] },"#
+        #expect(throws: ConfigError("hud.items[0].doneFor can't be negative")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "push": "x", "shell": "y" }] },"#
         #expect(throws: ConfigError("hud.items[0] needs exactly one of item, text, shell or push")) { try bad.config() }
         bad.extra = #""hud": { "items": [{ "push": "a b" }] },"#

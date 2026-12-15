@@ -113,6 +113,9 @@ final class Hud {
     private var shellOutput: [Int: String] = [:]
     private var shellRan: [Int: Double] = [:]
     private var shellBusy: Set<Int> = []
+    private var badges: [String: String] = [:]
+    private var badgesRan: [Int: Double] = [:]
+    static let defaultBadgeEvery = 5.0
     // When a `hideWhen` item last came onto the bar, by item index.
     private var shownSince: [Int: Double] = [:]
     private var formatters: [String: DateFormatter] = [:]
@@ -158,6 +161,7 @@ final class Hud {
     func refresh() {
         guard visible else { return }
         runDueShells()
+        readDueBadges()
         let rows = self.rows()
         let screens = self.screens
         if drawn.map({ $0.rows != rows || $0.screens != screens }) ?? true {
@@ -306,6 +310,18 @@ final class Hud {
         case "mic":
             guard let muted = engine.platform.micMuted else { return HudRow("MIC", "NONE", .muted, icon: "mic.slash") }
             return muted ? HudRow("MIC", "MUTED", .alert, icon: "mic.slash.fill") : HudRow("MIC", "ON", icon: "mic.fill")
+        case "badge":
+            guard let app = item.app, let badge = badges[app], !badge.isEmpty else { return nil }
+            return HudRow(app.uppercased(), badge, .accent, icon: "app.badge")
+        case "agents":
+            let list = engine.liveAgents(doneFor: item.doneFor ?? Engine.defaultDoneFor)
+            let count = { (s: AgentState) in list.filter { $0.state == s }.count }
+            let (waiting, running, done) = (count(.waiting), count(.running), count(.done))
+            if waiting > 0 {
+                return HudRow("AGENTS", "\(waiting) WAITING" + (running > 0 ? " · \(running) RUNNING" : ""), .alert, icon: "terminal")
+            }
+            if running > 0 { return HudRow("AGENTS", "\(running) RUNNING", .accent, icon: "terminal") }
+            return done > 0 ? HudRow("AGENTS", "\(done) DONE", icon: "terminal") : nil
         case "battery":
             // A Mac without one has nothing to show.
             guard let b = engine.platform.battery else { return nil }
@@ -490,6 +506,8 @@ final class Hud {
             if let link = shownMeeting(soon: item.alertBefore ?? Self.defaultAlertBefore)?.link { engine.platform.open(url: link) } else { engine.platform.open("Calendar") }
         }
         if isBuiltIn("launcher", item) { engine.toggleLauncher(under: i) }
+        if isBuiltIn("badge", item), let app = item.app { engine.platform.open(app) }
+        if isBuiltIn("agents", item) { engine.toggleAgents(under: i, doneFor: item.doneFor ?? Engine.defaultDoneFor, app: item.app) }
         if isBuiltIn("music", item) { engine.music.toggle(under: i) }
         if isBuiltIn("bluetooth", item) { engine.toggleBluetooth(under: i) }
         if isBuiltIn("mic", item) { engine.toggleMic() }
@@ -550,7 +568,7 @@ final class Hud {
     }
 
     // Built-ins the bar sends clicks or scrolls for; `clicked` handles only these.
-    static let clickable: Set<String> = ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi"]
+    static let clickable: Set<String> = ["volume", "apps", "meeting", "date", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi", "badge", "agents"]
 
     private func isBuiltIn(_ name: String, _ item: HudItem) -> Bool {
         assert(Self.clickable.contains(name), "\(name) takes clicks but isn't in Hud.clickable")
@@ -612,6 +630,20 @@ final class Hud {
             self.acting.remove(i)
             self.shellRan[i] = nil
             self.refresh()
+        }
+    }
+
+    // One walk of the Dock covers every badge item that's due.
+    private func readDueBadges() {
+        let now = engine.scheduler.now
+        let due = items.indices.filter { i in
+            items[i].item == "badge" && badgesRan[i].map { now - $0 >= items[i].every ?? Self.defaultBadgeEvery } ?? true
+        }
+        guard !due.isEmpty else { return }
+        let read = engine.platform.dockBadges()
+        for i in due {
+            badgesRan[i] = now
+            if let app = items[i].app { badges[app] = read[app] }
         }
     }
 

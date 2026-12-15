@@ -20,9 +20,11 @@ public enum Command: Equatable, Sendable {
     case music(MusicAction)
     // A `push` item's value, from scripts and hooks; clear takes it off the bar.
     case set(String, String), clear(String)
+    // From a coding agent's hooks; `pid` is the agent's process.
+    case agent(AgentState, session: String, folder: String, pid: Int32?)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle] | set <name> <value> | clear <name>"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
 
     // In the order the prompt offers them; set and clear are for scripts.
     public static let verbs = [
@@ -95,6 +97,20 @@ public enum Command: Equatable, Sendable {
                 let value = args.dropFirst().joined(separator: " ")
                 self = .set(push, value.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
             }
+        case "agent":
+            let states = AgentState.allCases.map(\.rawValue).joined(separator: ", ")
+            guard let state = args.first.flatMap({ AgentState(rawValue: $0.lowercased()) }) else {
+                throw CommandError("agent takes \(states), then the session and its folder (or a hook's JSON on stdin)")
+            }
+            guard args.count == 3 || args.count == 4, !args[1].isEmpty, !args[2].isEmpty else {
+                throw CommandError("agent \(args[0]) takes a session id and its folder, e.g. `agent running 1f2e ~/code/site`, or a hook's JSON on stdin")
+            }
+            var pid: Int32?
+            if args.count == 4 {
+                guard let p = Int32(args[3]), p > 0 else { throw CommandError("agent's pid should be a process id, e.g. 4121") }
+                pid = p
+            }
+            self = .agent(state, session: args[1], folder: args[2], pid: pid)
         case "apply":
             guard args.count == 1 else { throw CommandError("apply takes a profile name, e.g. `apply netrunner`") }
             self = .apply(args[0])
@@ -145,6 +161,7 @@ extension Command {
         case let .music(a): a == .pick ? "music" : "music \(a.rawValue)"
         case let .set(n, v): "set \(n) \(v)"
         case let .clear(n): "clear \(n)"
+        case let .agent(s, id, folder, pid): "agent \(s.rawValue) \(id) \(folder)" + (pid.map { " \($0)" } ?? "")
         }
     }
 
@@ -152,15 +169,16 @@ extension Command {
     // config or put words on the bar.
     public var allowedFromURL: Bool {
         switch self {
-        case .save, .set, .clear: false
+        case .save, .set, .clear, .agent: false
         default: true
         }
     }
 
-    // Cycle can fire in bursts from a scroll and needs no answer.
+    // Cycle can fire in bursts from a scroll and needs no answer; an agent's
+    // hook mustn't wait on a busy app.
     public var waitsForReply: Bool {
         switch self {
-        case .cycle: false
+        case .cycle, .agent: false
         default: true
         }
     }

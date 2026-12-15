@@ -273,6 +273,17 @@ final class FakePlatform: Platform {
     func setMicMuted(_ muted: Bool) { if micMuted != nil { micMuted = muted } }
     var awakeSince: Date?
     var battery: Battery?
+    var badges: [String: String] = [:]
+    private(set) var badgeReads = 0
+    func dockBadges() -> [String: String] {
+        badgeReads += 1
+        return badges
+    }
+    var parents: [Int32: Int32] = [:]
+    var dead: Set<Int32> = []
+    func parentPid(_ pid: Int32) -> Int32? { parents[pid] }
+    var starts: [Int32: Double] = [:]
+    func processStart(pid: Int32) -> Double? { dead.contains(pid) ? nil : starts[pid] ?? 1 }
     func setAwake(_ on: Bool) { awakeSince = on ? wallClock : nil }
     var wifi: WiFiState? = .connected
     var wifiDenied = false

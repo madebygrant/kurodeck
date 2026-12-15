@@ -63,12 +63,21 @@ enum CLI {
     static func run(_ args: [String]) -> Int32 {
         let command: Command
         do {
-            command = try Command(args)
+            command = try Command(args.count == 2 && args[0] == "agent" ? args + hookSession() : args)
         } catch {
             return fail("\(error)")
         }
         // Sent as parsed, so a value's later lines don't reach the app.
-        let words = if case let .set(name, value) = command { ["set", name, value] } else { args }
+        let words = switch command {
+        case let .set(name, value): ["set", name, value]
+        case let .agent(state, id, folder, pid): ["agent", state.rawValue, id, folder] + (pid.map { ["\($0)"] } ?? [])
+        default: args
+        }
+        // A hook shouldn't fail its agent because Kurodeck is closed or busy.
+        if case .agent = command {
+            _ = Control.send(words, wait: false)
+            return 0
+        }
         switch Control.send(words, wait: command.waitsForReply) {
         case let .reply(text):
             switch ControlReply.read(text) {
@@ -83,6 +92,15 @@ enum CLI {
         case .busy:
             return fail("Kurodeck is running but didn't answer in 5s; an app it's talking to may be hung")
         }
+    }
+
+    // Claude Code's hook JSON on stdin: the session and its folder, plus the
+    // agent's process found from ours.
+    private static func hookSession() -> [String] {
+        guard isatty(0) == 0,
+              let json = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+              let id = json["session_id"] as? String, let folder = json["cwd"] as? String else { return [] }
+        return [id, folder] + (Proc.hookCaller().map { [String($0)] } ?? [])
     }
 
     private static func fail(_ message: String) -> Int32 {

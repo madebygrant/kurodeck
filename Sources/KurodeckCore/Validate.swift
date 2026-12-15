@@ -133,8 +133,16 @@ extension Config {
                 if item.format != nil && !["time", "date", "meeting"].contains(item.item ?? "") {
                     throw ConfigError("\(at): format only applies to time, date and meeting")
                 }
+                if item.item == "badge" && item.app == nil { throw ConfigError("\(at): badge needs app, the name under its Dock icon") }
+                if item.app != nil && !["badge", "agents"].contains(item.item ?? "") {
+                    throw ConfigError("\(at): app only applies to badge and agents")
+                }
+                if let done = item.doneFor {
+                    if item.item != "agents" { throw ConfigError("\(at): doneFor only applies to agents") }
+                    if done < 0 { throw ConfigError("\(at).doneFor can't be negative") }
+                }
                 if let every = item.every {
-                    if item.shell == nil { throw ConfigError("\(at): every only applies to shell") }
+                    if item.shell == nil && item.item != "badge" { throw ConfigError("\(at): every only applies to shell and badge") }
                     if every < 1 { throw ConfigError("\(at).every must be at least 1 second") }
                 }
                 if let before = item.alertBefore {

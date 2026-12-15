@@ -394,6 +394,130 @@ struct HudTests {
         #expect(values(s) == ["PROFILE=DESK"])
     }
 
+    @Test func aBadgeShowsWhileItsAppHasOne() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "item": "badge", "app": "Wrenfold", "label": "MAIL" }, { "item": "badge", "app": "Slack" }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        #expect(values(s) == ["PROFILE=DESK"])
+        s.platform.badges = ["Wrenfold": "3", "Slack": "•"]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        #expect(values(s) == ["PROFILE=DESK", "MAIL=3", "SLACK=•"])
+        // One walk of the Dock per read, whatever the number of items.
+        #expect(s.platform.badgeReads == 2)
+        s.platform.badges = [:]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        #expect(values(s) == ["PROFILE=DESK"])
+        s.platform.badges = ["Wrenfold": "1"]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        engine.handle(.hudClicked(1))
+        #expect(s.platform.launches.last == "open Wrenfold")
+    }
+
+    @Test func agentsCountBySessionAndWaitingIsRed() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "item": "agents", "doneFor": 30 }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        #expect(values(s) == ["PROFILE=DESK"])
+        _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: 900))
+        _ = try engine.run(.agent(.running, session: "b", folder: "/code/api", pid: 901))
+        #expect(values(s) == ["PROFILE=DESK", "AGENTS=2 RUNNING"])
+        _ = try engine.run(.agent(.waiting, session: "b", folder: "/code/api", pid: 901))
+        #expect(values(s) == ["PROFILE=DESK", "AGENTS=1 WAITING · 1 RUNNING"])
+        #expect(s.platform.hud?.left.last?.tone == .alert)
+        _ = try engine.run(.agent(.done, session: "a", folder: "/code/site", pid: 900))
+        _ = try engine.run(.agent(.end, session: "b", folder: "/code/api", pid: 901))
+        #expect(values(s) == ["PROFILE=DESK", "AGENTS=1 DONE"])
+        s.clock.advance(30)
+        #expect(values(s) == ["PROFILE=DESK"])
+    }
+
+    @Test func anAgentWhoseProcessDiedIsDropped() throws {
+        let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: 900))
+        _ = try engine.run(.agent(.running, session: "b", folder: "/code/api", pid: nil))
+        #expect(values(s) == ["AGENTS=2 RUNNING"])
+        s.platform.dead = [900]
+        s.clock.advance(1)
+        #expect(values(s) == ["AGENTS=1 RUNNING"])
+        // With no process to watch, only silence ends it.
+        s.clock.advance(Engine.agentSilence)
+        #expect(values(s) == [])
+    }
+
+    @Test func pickingAnAgentFocusesTheWindowItRunsIn() throws {
+        let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.addWindow("Ghostty", title: "api — zsh")
+        let site = s.platform.addWindow("Ghostty", title: "✳ site")
+        // agent 900 under shell 800 under the terminal.
+        s.platform.parents = [900: 800, 800: site.pid]
+        _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: 900))
+        _ = try engine.run(.agent(.waiting, session: "b", folder: "/code/api", pid: nil))
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.pickers.last?.choices == ["api\tWAITING", "site\tRUNNING"])
+        engine.handle(.picked(1))
+        #expect(s.platform.focusLog.last == site)
+        engine.handle(.hudClicked(0))
+        engine.handle(.hudClicked(0))
+        engine.handle(.picked(0))
+        #expect(s.platform.alerts.last == "No window for api")
+    }
+
+    @Test func anAgentUnderADetachedServerBringsItsAppForward() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "item": "agents", "app": "Herdr" }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        // claude 900 under a shell under herdr-core 700, whose parent is launchd.
+        s.platform.parents = [900: 800, 800: 700, 700: 1]
+        _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: 900))
+        engine.handle(.hudClicked(0))
+        engine.handle(.picked(0))
+        #expect(s.platform.launches.last == "open Herdr")
+        #expect(s.platform.alerts.isEmpty)
+    }
+
+    @Test func aReusedPidDoesNotKeepACrashedAgent() throws {
+        let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.starts[900] = 50
+        _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: 900))
+        #expect(values(s) == ["AGENTS=1 WAITING"])
+        s.platform.starts[900] = 80
+        s.clock.advance(1)
+        #expect(values(s) == [])
+    }
+
+    @Test func eachAgentsItemKeepsDoneForItsOwnTime() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "item": "agents", "doneFor": 10 }], "right": [{ "item": "agents", "doneFor": 300 }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        _ = try engine.run(.agent(.done, session: "a", folder: "/code/site", pid: nil))
+        s.clock.advance(10)
+        #expect(values(s) == [])
+        #expect(s.platform.hud?.right.map(\.value) == ["1 DONE"])
+        s.clock.advance(290)
+        #expect(s.platform.hud?.right.isEmpty == true)
+    }
+
+    @Test func aWindowNamingTheFolderAsAWordWins() throws {
+        let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.addWindow("Ghostty", title: "webapp — zsh")
+        let app = s.platform.addWindow("Ghostty", title: "app — zsh")
+        s.platform.parents = [900: app.pid]
+        _ = try engine.run(.agent(.running, session: "a", folder: "/code/app", pid: 900))
+        engine.handle(.hudClicked(0))
+        engine.handle(.picked(0))
+        #expect(s.platform.focusLog.last == app)
+    }
+
+    @Test func agentsSurviveAReload() throws {
+        let (s, engine) = try scene(#"{ "items": ["agents"] }"#)
+        _ = try engine.run(.agent(.waiting, session: "a", folder: "/code/site", pid: 900))
+        let carry = engine.carry
+        engine.stop()
+        let next = try s.start()
+        next.adopt(carry)
+        #expect(values(s) == ["AGENTS=1 WAITING"])
+    }
+
     @Test func hideWhenMatchesBuiltInValues() throws {
         let (s, engine) = try scene(#"{ "items": ["profile", { "item": "awake", "hideWhen": "off" }] }"#)
         #expect(values(s) == ["PROFILE=DESK"])
@@ -601,7 +725,7 @@ struct HudTests {
             (#"{ "items": [{ "text": "a", "shell": "b" }] }"#, "hud.items[0] needs exactly one of item, text, shell or push"),
             (#"{ "items": [{ "item": "app", "format": "HH" }] }"#, "hud.items[0]: format only applies to time, date and meeting"),
             (#"{ "items": [{ "shell": "x", "every": 0 }] }"#, "hud.items[0].every must be at least 1 second"),
-            (#"{ "items": [{ "item": "time", "every": 5 }] }"#, "hud.items[0]: every only applies to shell"),
+            (#"{ "items": [{ "item": "time", "every": 5 }] }"#, "hud.items[0]: every only applies to shell and badge"),
             (#"{ "items": [{ "item": "time", "fromat": "HH" }] }"#, "hud.items[0] has an unknown key `fromat`"),
             (#"{ "items": [{ "item": "app", "tone": "neon" }] }"#, "hud.items[0].tone 'neon' should be plain, bright, accent, alert or muted"),
             (#"{ "position": "middle" }"#, "hud.position 'middle' should be one of top, bottom, topLeft, topRight, bottomLeft, bottomRight"),

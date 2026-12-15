@@ -280,6 +280,21 @@ struct ControlReplyTests {
         #expect(try !Command(url: URL(string: "kurodeck://clear/deploy")!).allowedFromURL)
     }
 
+    @Test func agentTakesAStateSessionAndFolder() throws {
+        #expect(try Command(["agent", "Waiting", "1f2e", "/code/my site", "4121"])
+            == .agent(.waiting, session: "1f2e", folder: "/code/my site", pid: 4121))
+        #expect(try Command(["agent", "done", "1f2e", "/code"]) == .agent(.done, session: "1f2e", folder: "/code", pid: nil))
+        #expect(throws: CommandError("agent takes running, waiting, done, end, then the session and its folder (or a hook's JSON on stdin)")) {
+            try Command(["agent", "busy", "1f2e", "/code"])
+        }
+        #expect(throws: CommandError("agent running takes a session id and its folder, e.g. `agent running 1f2e ~/code/site`, or a hook's JSON on stdin")) {
+            try Command(["agent", "running"])
+        }
+        #expect(throws: CommandError("agent's pid should be a process id, e.g. 4121")) { try Command(["agent", "done", "a", "/b", "x"]) }
+        #expect(try !Command(["agent", "done", "a", "/b"]).waitsForReply)
+        #expect(try !Command(url: URL(string: "kurodeck://agent/done/a/b")!).allowedFromURL)
+    }
+
     @Test func onlyCycleSkipsTheReply() throws {
         #expect(try !Command(["cycle"]).waitsForReply)
         #expect(try Command(["apply", "desk"]).waitsForReply)

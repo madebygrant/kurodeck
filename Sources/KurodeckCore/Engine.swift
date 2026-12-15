@@ -28,11 +28,13 @@ public final class Engine {
     private(set) var music: Music!
     // `kurodeck set` values by push name, kept for an item added later.
     private(set) var pushed: [String: String] = [:]
+    // In the order they first reported.
+    var agents: [AgentSession] = []
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
         case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
-            wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme
+            wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
     }
     private var picking: Picking?
     private var powerCheck: Cancellable?
@@ -114,12 +116,14 @@ public final class Engine {
         let music: Music.Carry
         // Scripts set these once and don't know about the reload.
         let pushed: [String: String]
+        let agents: [AgentSession]
     }
 
-    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible, music: music.carry, pushed: pushed) }
+    public var carry: Carry { Carry(ice: ice?.carry, hudVisible: hud?.visible, music: music.carry, pushed: pushed, agents: agents) }
 
     public func adopt(_ c: Carry) {
         pushed = c.pushed
+        agents = c.agents
         if let state = c.ice { ice?.adopt(state) }
         music.adopt(c.music)
         music.publish()
@@ -208,6 +212,7 @@ public final class Engine {
                 do { _ = try setTheme(Palette.presetNames[i]) } catch {
                     platform.showAlert(Notice("Theme not changed", "\(error)"))
                 }
+            case let .agents(ids, app) where ids.indices.contains(i): focusAgent(ids[i], app: app)
             case let .outputs(list) where list.indices.contains(i):
                 platform.setAudioOutput(list[i].id)
                 hud?.refresh()
@@ -401,6 +406,7 @@ public final class Engine {
         case let .clear(name):
             pushed[name] = nil
             hud?.refresh()
+        case let .agent(state, session, folder, pid): report(state, session: session, folder: folder, pid: pid)
         case .windows:
             // Closing needs no list, and building one asks every app.
             if platform.pickerShowing(Self.windowsTitle) {
@@ -869,7 +875,9 @@ public final class Engine {
         if let profile, case let shift = splitShift(profile), shift != 0 {
             lines.append(String(format: "Split moved %+.0f%%", shift * 100))
         }
-        return lines + (ice.map { ["ICE \($0.on ? "armed, holding \($0.count) windows" : "off")"] } ?? [])
+        lines += ice.map { ["ICE \($0.on ? "armed, holding \($0.count) windows" : "off")"] } ?? []
+        // As reported, before the bar drops dead and finished ones, to check hooks by.
+        return lines + agents.map { "Agent \($0.name) \($0.state.rawValue)" + ($0.pid.map { ", pid \($0)" } ?? "") }
     }
 
     // MARK: Profile state

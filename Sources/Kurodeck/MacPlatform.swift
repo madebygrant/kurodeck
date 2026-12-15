@@ -104,6 +104,23 @@ final class MacPlatform: Platform {
         NSRunningApplication(processIdentifier: pid)?.localizedName
     }
 
+    func parentPid(_ pid: Int32) -> Int32? { Proc.parent(pid) }
+    func processStart(pid: Int32) -> Double? { Proc.started(pid) }
+
+    // The Dock's items carry their badge as AXStatusLabel.
+    func dockBadges() -> [String: String] {
+        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return [:] }
+        var out: [String: String] = [:]
+        for list in axElements(axCopy(axApp(dock.processIdentifier), kAXChildrenAttribute)) {
+            for item in axElements(axCopy(list, kAXChildrenAttribute)) {
+                guard let title = axCopy(item, kAXTitleAttribute) as? String,
+                      let badge = axCopy(item, "AXStatusLabel") as? String, !badge.isEmpty else { continue }
+                out[title] = badge
+            }
+        }
+        return out
+    }
+
     func processes(named app: String) -> [AppProcess] {
         NSWorkspace.shared.runningApplications
             .filter { !$0.isTerminated && ($0.localizedName == app || $0.bundleIdentifier == app) }
