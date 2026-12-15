@@ -21,15 +21,21 @@ enum Theme {
     static let radius: CGFloat = 12
 
     // The config's `theme.font`, when installed; set on each load.
-    nonisolated(unsafe) static var family: String?
+    @MainActor static var family: String? { didSet { fonts = [:] } }
+    // Looking a family up costs about 40 times a lookup by name, and the bar
+    // asks for its fonts on every redraw.
+    @MainActor private static var fonts: [Int: NSFont] = [:]
 
     // The family's nearest weight, else Nordwand Mono, bundled under the OFL
     // (Resources/Fonts). The system monospace stands in if those didn't load.
+    @MainActor
     static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
-        if let family, let f = NSFontManager.shared.font(withFamily: family, traits: [], weight: managerWeight(weight), size: size) {
-            return f
-        }
-        return NSFont(name: "Nordwand-Mono-" + nordwandStyle(weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight)
+        let key = Int((size * 10).rounded()) * 16 + managerWeight(weight)
+        if let f = fonts[key] { return f }
+        let f = family.flatMap { NSFontManager.shared.font(withFamily: $0, traits: [], weight: managerWeight(weight), size: size) }
+            ?? NSFont(name: "Nordwand-Mono-" + nordwandStyle(weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight)
+        fonts[key] = f
+        return f
     }
 
     static func installed(_ family: String) -> Bool { NSFontManager.shared.availableMembers(ofFontFamily: family) != nil }

@@ -66,8 +66,8 @@ struct ThemeSpec: Decodable {
         try rejectUnknownKeys(decoder, Self.keys)
         let base = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: "base"))
         palette = try base.map { try Self.preset($0, at: "theme.base") } ?? .standard
-        font = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: "font"))
-        if let font, font.trimmingCharacters(in: .whitespaces).isEmpty {
+        font = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: "font"))?.trimmingCharacters(in: .whitespaces)
+        if let font, font.isEmpty {
             throw ConfigError("theme.font is empty; name a font family, e.g. \"JetBrains Mono\", or leave it out for Nordwand Mono")
         }
         for (name, path) in Self.colours {

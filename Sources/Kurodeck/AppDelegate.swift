@@ -92,8 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toasts.show(Notice("Font not installed", "theme.font '\(font)' isn't installed, so the HUD uses Nordwand Mono."), seconds: 10)
         }
         missingFont = family == nil ? config.font : nil
-        let recoloured = config.palette != Theme.palette || family != Theme.family
-        if recoloured {
+        let restyled = config.palette != Theme.palette || family != Theme.family
+        if restyled {
             Theme.palette = config.palette
             Theme.family = family
             prompt.themeChanged()
@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else {
                 bootHud("launch")
             }
-        } else if recoloured {
+        } else if restyled {
             HudWindow.scrambleAll()
         }
         log.info("started, profile \(engine.profile ?? "none", privacy: .public)")

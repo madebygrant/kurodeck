@@ -392,6 +392,8 @@ struct HudActionTests {
         themed.extra = #""theme": { "base": "phosphor", "font": "JetBrains Mono" },"#
         #expect(try themed.config().font == "JetBrains Mono")
         #expect(try themed.config().palette == Palette.presets["phosphor"])
+        themed.extra = #""theme": { "font": " JetBrains Mono " },"#
+        #expect(try themed.config().font == "JetBrains Mono")
         themed.extra = #""theme": { "font": " " },"#
         #expect(throws: ConfigError(#"theme.font is empty; name a font family, e.g. "JetBrains Mono", or leave it out for Nordwand Mono"#)) {
             try themed.config()

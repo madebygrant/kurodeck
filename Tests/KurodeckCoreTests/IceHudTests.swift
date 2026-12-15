@@ -1005,6 +1005,13 @@ struct HudTests {
         _ = try engine.setTheme("synth")
         let mine = try Config.decode(Data(s.platform.configText!.utf8))
         #expect(mine.palette.accent == RGB(hex: "#00E5FF") && mine.palette.danger == Palette.presets["synth"]!.danger)
+
+        // A font with no base keeps the font; the pick adds a base beside it.
+        s.platform.configText = s.json().replacingOccurrences(of: "{", with: #"{ "theme": { "font": "JetBrains Mono" },"#,
+                                                               options: [], range: s.json().range(of: "{"))
+        _ = try engine.setTheme("phosphor")
+        let font = try Config.decode(Data(s.platform.configText!.utf8))
+        #expect(font.font == "JetBrains Mono" && font.palette == Palette.presets["phosphor"])
     }
 
     @Test func rightClickingVolumePicksTheOutput() throws {
