@@ -49,7 +49,7 @@ Today the engine sends every menu to the window code as a list of strings: a tab
 
 **Exit criterion:** no menu has an action row. Every action from `6feb155` is still reachable by a key shown in its footer, and tests cover each one.
 
-## Wave 4: Instruments
+## Wave 4: Instruments [done 2026-12-16]
 **Why here:** they need the frame (wave 2) and the keys (wave 3), and they're the first content that changes while a menu is open, which needs `updateMenu` from 1.2. Size: large.
 
 - **4.1** Platform data, added only to the core's protocol and the Mac code: the playing track's length (`AudioPlayer.duration`, `AudioPlayer.swift:35`), its cover art from the existing cache (`MacPlatform.swift:846`), and each output's kind (headphones, speakers or display) and whether its level is fixed, building on the existing headphones detection.
@@ -61,7 +61,7 @@ Today the engine sends every menu to the window code as a list of strings: a tab
 
 **Exit criterion:** with music playing, the queue menu's progress bar advances and moves to the next track without reopening. The output menu's meter follows the volume keys while open.
 
-## Wave 5: The arc power menu and hold-to-confirm
+## Wave 5: The arc power menu and hold-to-confirm [done 2026-12-16]
 **Why here:** it's a separate window type, independent of the panel's internals but using the same colours, keys and menu model. Saving it until last means the riskiest new interaction lands on a stable base. Size: large.
 
 - **5.1** Arc layout as a function in the core, with tests: each segment sized to its label plus 10 px either side, leftover space shared out, starting at the bar's bottom edge (E as refined, the `ring()` function on the canvas).
@@ -70,7 +70,7 @@ Today the engine sends every menu to the window code as a list of strings: a tab
 - **5.4** Hold-to-confirm: holding Return or the mouse for 1.5 s fills the red edge, letting go cancels, and a card says what it will do ("Quits 6 apps first"). This replaces the restart/shut down confirmation list and the `.confirmPowerOff` menu (`Engine.swift:207-211`). `[risk: visible]`
 - **5.5** While a power-off is pending, the arc shows only Cancel. The design doesn't cover this; it's the plan author's addition, matching today's behaviour (`Engine.swift:489-492`).
 - **5.6** Theme opens the theme panel from the arc, as "Theme ›" does today.
-- **5.7** Use the same hold on panel rows marked as needing it. Its first user is "Quit all apps" if it stays a row; otherwise it's ready for later.
+- **5.7** Use the same hold on panel rows marked as needing it. Its first user is "Quit all apps" if it stays a row; otherwise it's ready for later. *Dropped 2026-12-16: Quit all went to the arc, so no panel row needs a hold yet. `MenuRow.hold` stays in the model for when one does.*
 
 **Exit criterion:** the mark opens the arc. Every power action works by key and by click, restart and shut down need a full hold and cancel on release, and the arc layout tests pass.
 
