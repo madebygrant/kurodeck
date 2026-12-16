@@ -33,7 +33,7 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL]), tracks, bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
+        case launcher([URL]), music([URL]), tracks([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
             wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
     }
     private var picking: Picking?
@@ -195,7 +195,7 @@ public final class Engine {
                 findCache = nil
                 platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
-            case .tracks: music.pickedTrackRow(i)
+            case let .tracks(listed): music.pickedTrackRow(i, listed: listed)
             case .power where Self.powerChoices.indices.contains(i):
                 guard let choice = Self.powerChoices[i] else { break }
                 switch choice {
@@ -626,9 +626,9 @@ public final class Engine {
     static let windowsTitle = "WINDOWS"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
-    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?, preselect: Int? = 0) {
+    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?, preselect: Int? = 0, actions: Int = 0) {
         picking = what
-        platform.togglePicker(title, names, under: item, preselect: preselect)
+        platform.togglePicker(title, names, under: item, preselect: preselect, actions: actions)
     }
 
     // Checks names and counts without acting, so the prompt can keep a typo

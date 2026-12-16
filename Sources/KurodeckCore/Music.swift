@@ -96,32 +96,36 @@ final class Music {
         listTracks(under: item)
     }
 
-    var tracksTitle: String { (folder ?? root).lastPathComponent.uppercased() }
+    var tracksTitle: String { "QUEUE · " + (folder ?? root).lastPathComponent.uppercased() }
     // Back to the folders, shuffle, and a rule, above the tracks.
     static let tracksHead = 3
     // Where the list opened, so a shuffle reopens it there.
     private var listedUnder: Int?
 
-    // In play order, so a shuffled queue shows what's coming. Titles come from
-    // tags only for tracks already played, as reading them all would be slow.
+    // In play order, so a shuffled queue shows what's coming. File names, as
+    // reading every file's tags would be slow and would hold all their covers.
     private func listTracks(under item: Int?) {
         listedUnder = item
         let names = tracks.enumerated().map { i, url in
-            let name = tags[url]?.title ?? url.deletingPathExtension().lastPathComponent
+            let name = url.deletingPathExtension().lastPathComponent
             return i == index ? "● \(name)" : name
         }
-        engine.togglePicker(.tracks, title: tracksTitle, ["◂ Folders", "Shuffle\t\(shuffle ? "ON" : "OFF")", ""] + names,
-                            under: item, preselect: Self.tracksHead + index)
+        engine.togglePicker(.tracks(tracks), title: tracksTitle, ["◂ Folders", "Shuffle\t\(shuffle ? "ON" : "OFF")", ""] + names,
+                            under: item, preselect: Self.tracksHead + index, actions: Self.tracksHead)
     }
 
-    func pickedTrackRow(_ row: Int) {
+    // By file, as a shuffle while the list was open reorders the queue under it.
+    func pickedTrackRow(_ row: Int, listed: [URL]) {
         switch row {
         case 0: pick(under: listedUnder)
         case 1:
             toggleShuffle()
             listTracks(under: listedUnder)
-        case let r where tracks.indices.contains(r - Self.tracksHead):
-            index = r - Self.tracksHead
+        case let r where listed.indices.contains(r - Self.tracksHead):
+            guard let i = tracks.firstIndex(of: listed[r - Self.tracksHead]) else { return }
+            // The track already playing carries on; a paused one resumes.
+            if i == index, !stopped { return playing ? () : toggle(under: nil) }
+            index = i
             start()
         default: break
         }

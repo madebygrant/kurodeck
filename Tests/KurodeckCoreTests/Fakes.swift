@@ -249,7 +249,9 @@ final class FakePlatform: Platform {
     private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
     private(set) var pickerOpen: String?
     private(set) var preselected: [Int?] = []
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?) {
+    private(set) var actions: [Int] = []
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?, actions: Int) {
+        self.actions.append(actions)
         pickers.append((title, choices, item))
         preselected.append(preselect)
         pickerOpen = pickerOpen == title ? nil : title
@@ -342,8 +344,11 @@ final class FakePlatform: Platform {
     var unplayable: Set<URL> = []
     private(set) var playing: URL?
     private(set) var paused = false
+    // Tracks started from the top, to tell a restart from a resume.
+    private(set) var plays = 0
     func playAudio(_ url: URL) -> Bool {
         guard !unplayable.contains(url) else { return false }
+        plays += 1
         playing = url
         paused = false
         return true

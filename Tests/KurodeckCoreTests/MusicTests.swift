@@ -127,7 +127,8 @@ struct MusicTests {
         _ = try engine.run(.music(.next))
         engine.handle(.hudRightClicked(0))
         let picker = try #require(s.platform.pickers.last)
-        #expect(picker.title == "ALBUM")
+        #expect(picker.title == "QUEUE · ALBUM")
+        #expect(s.platform.actions.last == Music.tracksHead)
         #expect(picker.choices == ["◂ Folders", "Shuffle\tOFF", "", "1 One", "● 2 Two", "10 Ten"])
         #expect(s.platform.preselected.last == Music.tracksHead + 1)
         engine.handle(.picked(Music.tracksHead + 2))
@@ -146,6 +147,29 @@ struct MusicTests {
         s.platform.closePicker()
         engine.handle(.picked(0))
         #expect(s.platform.pickers.last?.title == "MUSIC")
+    }
+
+    @Test func aPickPlaysTheTrackListedEvenAfterAShuffle() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.tracks))
+        _ = try engine.run(.music(.shuffle))
+        s.platform.closePicker()
+        engine.handle(.picked(Music.tracksHead + 2))
+        #expect(s.platform.playing == file("Album/10 Ten.mp3"))
+    }
+
+    @Test func pickingThePlayingTrackLetsItCarryOn() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.toggle))
+        #expect(engine.music.playing == false)
+        _ = try engine.run(.music(.tracks))
+        s.platform.closePicker()
+        let plays = s.platform.plays
+        engine.handle(.picked(Music.tracksHead))
+        #expect(engine.music.playing)
+        #expect(s.platform.plays == plays)
     }
 
     @Test func oneTrackPerScrollBurst() throws {

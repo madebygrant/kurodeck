@@ -285,7 +285,8 @@ public protocol Platform: AnyObject {
     // the top of the screen with the pointer. A pick closes it and posts `picked`.
     // `preselect` is the choice picked on opening; without one no row is picked
     // until an arrow or a filter picks one, so a stray Return does nothing.
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?)
+    // The first `actions` rows aren't choices, so a filter leaves them out.
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?, actions: Int)
     // A list with this title is open, which a toggle would close.
     func pickerShowing(_ title: String) -> Bool
     func subfolders(of folder: URL) -> [URL]
@@ -521,6 +522,6 @@ public func usableFrame(containing rect: CGRect, screens: [ScreenInfo]) -> CGRec
 
 extension Platform {
     public func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
-        togglePicker(title, choices, under: item, preselect: 0)
+        togglePicker(title, choices, under: item, preselect: 0, actions: 0)
     }
 }

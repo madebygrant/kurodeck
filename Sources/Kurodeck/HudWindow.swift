@@ -837,7 +837,7 @@ enum HudPopup {
 
     // Under `item` on the bar clicked, or for a key the bar under the pointer;
     // without one, near the top of the screen with the pointer.
-    static func toggle(item: Int?, title: String, choices: [String], preselect: Int? = 0) {
+    static func toggle(item: Int?, title: String, choices: [String], preselect: Int? = 0, actions: Int = 0) {
         // The bar the item is on, which on a split bar can be another screen's.
         let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }
         let anchor = found?.frame
@@ -852,7 +852,7 @@ enum HudPopup {
             place(content(title: title, lines: ["(nothing)"]), anchor: anchor, key: false)
             return closeOnClicks()
         }
-        let picker = Picker(title: title, choices: choices, preselect: preselect) { choice in
+        let picker = Picker(title: title, choices: choices, preselect: preselect, actions: actions) { choice in
             close()
             HudWindow.onEvent?(.picked(choice))
         }
@@ -1102,9 +1102,14 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private let choices: [String]
     private let pick: (Int) -> Void
     private var shown: [Int] = []
-    private var rows: [PickerRow] = []
+    // Where each shown row starts, and how tall it is.
+    private var tops: [CGFloat] = []
+    private var heights: [CGFloat] = []
+    // Only the rows on screen have views, so a list of thousands opens at once.
+    private var rows: [Int: PickerRow] = [:]
     private var selected = 0
     private let preselect: Int?
+    private let actions: Int
     private let filters: Bool
     private static let rowH: CGFloat = 22, ruleH: CGFloat = 9
     private var rowH: CGFloat { Self.rowH }
@@ -1113,15 +1118,17 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     // which would narrow it with nothing to show why.
     private static let filterFrom = 9
 
-    init(title: String, choices: [String], preselect: Int?, pick: @escaping (Int) -> Void) {
+    init(title: String, choices: [String], preselect: Int?, actions: Int, pick: @escaping (Int) -> Void) {
         self.choices = choices
         self.preselect = preselect
+        self.actions = actions
         self.pick = pick
         let pad = HudPopup.pad, headerH = HudPopup.headerH
         filters = choices.filter { !$0.isEmpty }.count >= Self.filterFrom
         let fieldH: CGFloat = filters ? 28 : 4
         let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
-        let widest = choices.map { choice in
+        // Measuring is slow, so only the longest few, which are near enough the widest.
+        let widest = choices.sorted { $0.count > $1.count }.prefix(32).map { choice in
             let (label, detail) = Self.split(choice)
             return HudPopup.field(label, Theme.mono(12), Theme.soft).frame.width
                 + (detail.map { HudPopup.field($0, Theme.mono(10), Theme.muted).frame.width + 24 } ?? 0)
@@ -1158,8 +1165,13 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         scroll.scrollerStyle = .overlay
         scroll.documentView = list
         view.addSubview(scroll)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                                               object: scroll.contentView)
         refilter()
     }
+
+    @objc private func scrolled(_ note: Notification) { placeRows() }
 
     func focus() {
         field.window?.makeFirstResponder(field)
@@ -1174,60 +1186,79 @@ private final class Picker: NSObject, NSTextFieldDelegate {
 
     private func refilter() {
         // Rules drop out of a filtered list, which has no groups left to part.
-        shown = pickerMatches(choices.map { Self.split($0).0 }, field.stringValue)
-        rows.forEach { $0.removeFromSuperview() }
-        let width = scroll.frame.width, pad = HudPopup.pad
-        let heights = shown.map { choices[$0].isEmpty ? ruleH : rowH }
+        let query = field.stringValue
+        shown = pickerMatches(choices.map { Self.split($0).0 }, query, actions: actions)
+        heights = shown.map { choices[$0].isEmpty ? ruleH : rowH }
+        tops = heights.reduce(into: [0]) { $0.append($0.last! + $1) }.dropLast()
+        rows.values.forEach { $0.removeFromSuperview() }
+        rows = [:]
         // At least the scroll's height: a shorter list would sit at its bottom.
-        list.frame = NSRect(x: 0, y: 0, width: width, height: max(heights.reduce(0, +), scroll.frame.height))
-        var y: CGFloat = 0
-        rows = shown.enumerated().map { n, choice in
-            defer { y += heights[n] }
-            let frame = NSRect(x: 0, y: y, width: width, height: heights[n])
-            guard !choices[choice].isEmpty else {
-                let row = PickerRow(frame: frame, pick: nil)
-                let rule = NSView(frame: NSRect(x: pad, y: (ruleH / 2).rounded(), width: width - pad * 2, height: 1))
-                rule.wantsLayer = true
-                rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
-                row.addSubview(rule)
-                list.addSubview(row)
-                return row
-            }
-            let row = PickerRow(frame: frame) { [weak self] in self?.pick(choice) }
-            let (text, detail) = Self.split(choices[choice])
-            let label = HudPopup.field(text, Theme.mono(12), Theme.soft)
-            label.frame = NSRect(x: pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
-                                 width: width - pad * 2, height: label.frame.height)
-            row.addSubview(label)
-            if let detail {
-                let dim = HudPopup.field(detail, Theme.mono(10), Theme.muted)
-                let baseline = label.frame.minY + label.lastBaselineOffsetFromBottom
-                dim.setFrameOrigin(NSPoint(x: width - pad - dim.frame.width, y: (baseline - dim.lastBaselineOffsetFromBottom).rounded()))
-                row.addSubview(dim)
-            }
-            list.addSubview(row)
-            return row
-        }
+        list.frame = NSRect(x: 0, y: 0, width: scroll.frame.width, height: max(heights.reduce(0, +), scroll.frame.height))
         // Typing to filter is a choice, so it picks the first match.
-        if !field.stringValue.isEmpty { selected = step(from: -1, by: 1) }
-        else if let p = preselect { selected = if let n = shown.firstIndex(of: p), rows[n].pickable { n } else { step(from: -1, by: 1) } }
+        if !query.isEmpty { selected = step(from: -1, by: 1) }
+        else if let p = preselect { selected = if let n = shown.firstIndex(of: p), pickable(n) { n } else { step(from: -1, by: 1) } }
         else { selected = -1 }
         // A row picked deep in the list sits a few rows down, not at the bottom edge.
-        let top = field.stringValue.isEmpty && rows.indices.contains(selected) ? max(0, rows[selected].frame.minY - rowH * 3) : 0
+        let top = query.isEmpty && shown.indices.contains(selected) ? max(0, tops[selected] - rowH * 3) : 0
         list.scroll(NSPoint(x: 0, y: min(top, list.frame.height - scroll.contentSize.height)))
+        placeRows()
         highlight()
+    }
+
+    private func pickable(_ n: Int) -> Bool { !choices[shown[n]].isEmpty }
+    private func frame(_ n: Int) -> NSRect { NSRect(x: 0, y: tops[n], width: list.frame.width, height: heights[n]) }
+
+    // Views for the rows in sight and a screen either side; the rest go.
+    private func placeRows() {
+        let seen = scroll.contentView.bounds.insetBy(dx: 0, dy: -scroll.frame.height)
+        let near = shown.indices.filter { tops[$0] + heights[$0] > seen.minY && tops[$0] < seen.maxY }
+        for (n, row) in rows where !near.contains(n) {
+            row.removeFromSuperview()
+            rows[n] = nil
+        }
+        for n in near where rows[n] == nil {
+            let row = makeRow(n)
+            row.selected = n == selected
+            list.addSubview(row)
+            rows[n] = row
+        }
+    }
+
+    private func makeRow(_ n: Int) -> PickerRow {
+        let width = list.frame.width, pad = HudPopup.pad, choice = shown[n]
+        guard pickable(n) else {
+            let row = PickerRow(frame: frame(n), pick: nil)
+            let rule = NSView(frame: NSRect(x: pad, y: (ruleH / 2).rounded(), width: width - pad * 2, height: 1))
+            rule.wantsLayer = true
+            rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
+            row.addSubview(rule)
+            return row
+        }
+        let row = PickerRow(frame: frame(n)) { [weak self] in self?.pick(choice) }
+        let (text, detail) = Self.split(choices[choice])
+        let label = HudPopup.field(text, Theme.mono(12), Theme.soft)
+        label.frame = NSRect(x: pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
+                             width: width - pad * 2, height: label.frame.height)
+        row.addSubview(label)
+        if let detail {
+            let dim = HudPopup.field(detail, Theme.mono(10), Theme.muted)
+            let baseline = label.frame.minY + label.lastBaselineOffsetFromBottom
+            dim.setFrameOrigin(NSPoint(x: width - pad - dim.frame.width, y: (baseline - dim.lastBaselineOffsetFromBottom).rounded()))
+            row.addSubview(dim)
+        }
+        return row
     }
 
     // The next row that can be picked, past any rules; stays put at either end.
     private func step(from n: Int, by dir: Int) -> Int {
         var i = n + dir
-        while rows.indices.contains(i), !rows[i].pickable { i += dir }
-        return rows.indices.contains(i) ? i : (rows.indices.contains(n) ? n : -1)
+        while shown.indices.contains(i), !pickable(i) { i += dir }
+        return shown.indices.contains(i) ? i : (shown.indices.contains(n) ? n : -1)
     }
 
     private func highlight() {
-        for (n, row) in rows.enumerated() { row.selected = n == selected }
-        if rows.indices.contains(selected) { list.scrollToVisible(rows[selected].frame) }
+        for (n, row) in rows { row.selected = n == selected }
+        if shown.indices.contains(selected) { list.scrollToVisible(frame(selected)) }
     }
 
     func controlTextDidChange(_ obj: Notification) {

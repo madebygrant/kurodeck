@@ -1361,6 +1361,11 @@ struct HudTests {
         #expect(pickerMatches(apps, "t") == [5, 0, 2, 3, 4])
         #expect(pickerMatches(apps, "act mon") == [0])
         #expect(pickerMatches(apps, "zz").isEmpty)
+        // Actions above the choices drop out of a filtered list, even where they'd match first.
+        let queue = ["◂ Folders", "Shuffle", "", "1 One", "2 Sunday"]
+        #expect(pickerMatches(queue, "", actions: 3) == [0, 1, 2, 3, 4])
+        #expect(pickerMatches(queue, "s", actions: 3) == [4])
+        #expect(pickerMatches(queue, "e", actions: 3) == [3])
     }
 
     @Test func allCantAlsoBeAScreenName() throws {

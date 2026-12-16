@@ -664,8 +664,8 @@ final class MacPlatform: Platform {
 
     func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
 
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?) {
-        HudPopup.toggle(item: item, title: title, choices: choices, preselect: preselect)
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?, actions: Int) {
+        HudPopup.toggle(item: item, title: title, choices: choices, preselect: preselect, actions: actions)
     }
 
     func pickerShowing(_ title: String) -> Bool { HudPopup.showing(title: title) }
