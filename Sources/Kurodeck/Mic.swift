@@ -58,6 +58,25 @@ final class Mic {
         return name?.takeRetainedValue() as String?
     }
 
+    // Some process reads audio in. Asked per process, as a device-wide "running"
+    // is also true for a headset that's only playing.
+    var inUse: Bool {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return false }
+        var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &processes) == noErr else { return false }
+        return processes.contains { process in
+            var input = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningInput,
+                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            var running = UInt32(0)
+            var n = UInt32(MemoryLayout<UInt32>.size)
+            return AudioObjectGetPropertyData(process, &input, 0, nil, &n, &running) == noErr && running != 0
+        }
+    }
+
     var muted: Bool? {
         guard let id = device() else { return nil }
         if let first = elements(id, kAudioDevicePropertyMute).first {

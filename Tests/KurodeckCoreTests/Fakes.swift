@@ -211,6 +211,9 @@ final class FakePlatform: Platform {
         hudDraws += 1
     }
     func hideHud() { hud = nil }
+    private(set) var edges = Edges()
+    func showEdges(_ edges: Edges) { self.edges = edges }
+    var micInUse = false
     private(set) var followsMenuBar: Bool?
     func followMenuBar(_ on: Bool) { followsMenuBar = on }
     // Commands run so far; answer them with `finishShell`.

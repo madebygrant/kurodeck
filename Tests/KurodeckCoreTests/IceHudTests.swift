@@ -874,6 +874,50 @@ struct HudTests {
         }
     }
 
+    @Test func theEdgesGoOnAirWhileTheMicRecordsUnmuted() throws {
+        let (s, engine) = try scene(#"{ "items": ["time"] }"#)
+        #expect(s.platform.edges == Edges())
+        s.platform.micInUse = true
+        engine.hud?.refresh()
+        #expect(s.platform.edges == Edges(onAir: true))
+        s.platform.micMuted = true
+        engine.hud?.refresh()
+        #expect(s.platform.edges == Edges())
+        // Hiding the HUD takes the light away too.
+        s.platform.micMuted = false
+        engine.hud?.refresh()
+        _ = try engine.run(.hud)
+        #expect(s.platform.edges == Edges())
+    }
+
+    @Test func theEdgesBreatheAsAMeetingStartsAndShowALowBattery() throws {
+        let (s, engine) = try scene(#"{ "items": ["time", "meeting"] }"#)
+        let now = s.platform.wallClock
+        s.platform.meetingFeed = .ready([Meeting(title: "Crit", start: now.addingTimeInterval(90), end: now.addingTimeInterval(1800))])
+        s.platform.battery = Battery(percent: 15, charging: false, pluggedIn: false)
+        engine.hud?.refresh()
+        // Not yet a minute out.
+        #expect(s.platform.edges == Edges(battery: 0.15))
+        s.platform.wallClock = now.addingTimeInterval(45)
+        engine.hud?.refresh()
+        #expect(s.platform.edges == Edges(meeting: true, battery: 0.15))
+        s.platform.wallClock = now.addingTimeInterval(90 + 121)
+        s.platform.battery = Battery(percent: 15, charging: true, pluggedIn: true)
+        engine.hud?.refresh()
+        #expect(s.platform.edges == Edges())
+    }
+
+    @Test func eachEdgeCanBeTurnedOff() throws {
+        let (s, engine) = try scene(#"{ "items": ["time"], "edges": { "onAir": false, "battery": false } }"#)
+        s.platform.micInUse = true
+        s.platform.battery = Battery(percent: 5, charging: false, pluggedIn: false)
+        // No meeting item, so the calendar isn't read for the frame.
+        let now = s.platform.wallClock
+        s.platform.meetingFeed = .ready([Meeting(title: "Crit", start: now.addingTimeInterval(30), end: now.addingTimeInterval(1800))])
+        engine.hud?.refresh()
+        #expect(s.platform.edges == Edges())
+    }
+
     @Test func spanPutsTheHigherOfStackedScreensFirst() throws {
         let (s, engine) = try scene(#"{ "screen": "span" }"#)
         let above = CGRect(x: 0, y: -1440, width: 2560, height: 1440)

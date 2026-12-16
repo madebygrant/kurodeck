@@ -128,6 +128,15 @@ public struct PeekBlock: Sendable, FeatureBlock {
     public var after: Double?
 }
 
+public struct EdgesBlock: Codable, Sendable, Equatable {
+    // A red line on top while an app records from the mic, unmuted.
+    public var onAir: Bool?
+    // With a meeting item, the frame breathes green from a minute before a meeting to two after it starts.
+    public var meeting: Bool?
+    // The built-in's bottom edge as the charge, off the adapter at 20% and under.
+    public var battery: Bool?
+}
+
 public struct HudBlock: Codable, Sendable, FeatureBlock {
     public var enabled: Bool?
     // top or bottom (the default) for a bar across the screen, or a corner
@@ -154,6 +163,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     public var quiet: Bool?
     // With "span", the bar on screens without the focused window dims; false keeps it lit.
     public var dimUnfocused: Bool?
+    // Light along the screens' edges, each on unless false.
+    public var edges: EdgesBlock?
 
     public static let positions = ["top", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight"]
     public static let allScreens = "all"

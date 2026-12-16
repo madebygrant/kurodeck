@@ -278,6 +278,8 @@ public protocol Platform: AnyObject {
     // screen's usable area, and a change to that posts `hudSpaceChanged`.
     func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect])
     func hideHud()
+    // Light along the screens' edges; nil, or nothing on, takes it away.
+    func showEdges(_ edges: Edges)
     // A line travelling the bars' edge, on until turned off; Reduce Motion
     // leaves it off.
     func agentScan(_ on: Bool)
@@ -355,6 +357,8 @@ public protocol Platform: AnyObject {
     func sleepNow()
     // The default input's mute; nil with no input or none it can mute.
     var micMuted: Bool? { get }
+    // Some app is recording from the default input.
+    var micInUse: Bool { get }
     var micName: String? { get }
     func setMicMuted(_ muted: Bool)
     // Keeping the Mac and its display awake, since when; nil when it isn't.
@@ -423,6 +427,21 @@ public struct Meeting: Sendable, Equatable {
         self.link = link
         self.allDay = allDay
     }
+}
+
+// What the screens' edges show: a red line on top while the mic is live,
+// the frame breathing green as a meeting starts, and the built-in's bottom
+// edge as a low battery, lit to its charge.
+public struct Edges: Sendable, Equatable {
+    public var onAir = false
+    public var meeting = false
+    public var battery: Double?
+    public init(onAir: Bool = false, meeting: Bool = false, battery: Double? = nil) {
+        self.onAir = onAir
+        self.meeting = meeting
+        self.battery = battery
+    }
+    public var any: Bool { onAir || meeting || battery != nil }
 }
 
 public enum MeetingFeed: Sendable, Equatable {

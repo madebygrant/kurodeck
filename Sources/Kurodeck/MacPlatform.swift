@@ -805,6 +805,7 @@ final class MacPlatform: Platform {
     private let mic = Mic()
     var micMuted: Bool? { mic.muted }
     var micName: String? { mic.name }
+    var micInUse: Bool { mic.inUse }
     func setMicMuted(_ muted: Bool) { mic.set(muted: muted) }
 
     private var awakeAssertion: IOPMAssertionID?
@@ -885,6 +886,8 @@ final class MacPlatform: Platform {
 
     func agentScan(_ on: Bool) { HudWindow.agentScan(on) }
     func agentPulse() { HudWindow.agentPulse() }
+
+    func showEdges(_ edges: Edges) { EdgeLight.show(edges) }
 
     func hideHud() {
         HudPopup.close()

@@ -55,7 +55,7 @@ Checked against `d406ef4` on 2026-12-16
 
 **Exit criterion:** a config with modules loads and validates; old configs load unchanged; framed modules show on both screens and the widest case fits.
 
-## Wave 5: Edge light
+## Wave 5: Edge light [done 2026-12-16]
 **Why here:** it reads states waves 1–2 already compute, in its own window, so it can't break the bar. Size: medium.
 
 - **5.1** Mic in use from `kAudioDevicePropertyDeviceIsRunningSomewhere` on the default input (`Mic.swift`), as a platform event. On air means in use and not muted.

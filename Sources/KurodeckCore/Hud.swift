@@ -259,6 +259,8 @@ final class Hud {
         tick = nil
         drawn = nil
         newsSince = [:]
+        if shownEdges.any { engine.platform.showEdges(Edges()) }
+        shownEdges = Edges()
         shownSince = [:]
         guard visible else { return }
         visible = false
@@ -274,6 +276,13 @@ final class Hud {
         if drawn.map({ $0.rows != rows || $0.screens != screens }) ?? true {
             drawn = (rows, screens)
             engine.platform.showHud(rows, at: block.placement, screens: screens)
+        }
+        // Again on a screen change too, so a new or resized screen gets its light.
+        let edges = self.edges(), displays = engine.platform.screens.map(\.frame)
+        if edges != shownEdges || edges.any && displays != edgeScreens {
+            shownEdges = edges
+            edgeScreens = displays
+            engine.platform.showEdges(edges)
         }
         setScanning(motion && engine.liveAgents(doneFor: engine.agentsDoneFor).contains { $0.state == .running })
         // An open agenda keeps up as events end and the calendar changes.
@@ -313,6 +322,26 @@ final class Hud {
         lit(&rows.middle)
         lit(&rows.right)
         lit(&rows.clock)
+    }
+
+    private var shownEdges = Edges()
+    private var edgeScreens: [CGRect] = []
+
+    // Each light is on unless `edges` turns it off.
+    private func edges() -> Edges {
+        let set = block.edges, p = engine.platform
+        var out = Edges()
+        out.onAir = set?.onAir != false && p.micInUse && p.micMuted != true
+        // Only with a meeting on the bar, whose calendar access is already asked for.
+        if set?.meeting != false, items.contains(where: { $0.item == "meeting" }), case let .ready(list) = p.meetings() {
+            let now = p.wallClock
+            out.meeting = list.contains { !$0.allDay && now >= $0.start - 60 && now < $0.start + 120 }
+        }
+        if set?.battery != false, let b = p.battery, !b.pluggedIn,
+           b.percent <= items.first(where: { $0.item == "battery" })?.alertBelow ?? Self.lowBattery {
+            out.battery = Double(b.percent) / 100
+        }
+        return out
     }
 
     // The last screen found to hold the focused window, kept while the front
