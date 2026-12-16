@@ -150,6 +150,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     // A bar's edge scans while an agent runs and pulses red when one starts
     // waiting; false keeps it still.
     public var agentMotion: Bool?
+    // On a bar, items at their normal reading draw as shapes, not words.
+    public var quiet: Bool?
 
     public static let positions = ["top", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight"]
     public static let allScreens = "all"
@@ -200,17 +202,19 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var alertAbove: Int?
     // Off the bar while the value matches: "< 80", ">= 5", "0" or "OFF".
     public var hideWhen: String?
+    // On a bar, drawn as a shape without words while the value matches, as hideWhen.
+    public var quietWhen: String?
     // For `agents`: seconds a finished session stays listed; 60 unless set.
     public var doneFor: Double?
 
     public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi", "battery", "badge", "agents"]
-    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "alertAbove", "meter", "push", "hideWhen", "app", "doneFor"]
+    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "alertAbove", "meter", "push", "hideWhen", "quietWhen", "app", "doneFor"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
                 shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
                 click: String? = nil, scroll: String? = nil, popup: String? = nil, alertBefore: Double? = nil,
                 alertBelow: Int? = nil, meter: Bool? = nil, push: String? = nil, hideWhen: String? = nil,
-                app: String? = nil, doneFor: Double? = nil, alertAbove: Int? = nil) {
+                app: String? = nil, doneFor: Double? = nil, alertAbove: Int? = nil, quietWhen: String? = nil) {
         self.item = item
         self.label = label
         self.format = format
@@ -225,6 +229,7 @@ public struct HudItem: Codable, Sendable, Equatable {
         self.alertBefore = alertBefore
         self.alertBelow = alertBelow
         self.alertAbove = alertAbove
+        self.quietWhen = quietWhen
         self.meter = meter
         self.push = push
         self.hideWhen = hideWhen
@@ -269,7 +274,8 @@ public struct HudItem: Codable, Sendable, Equatable {
                   hideWhen: try c.decodeIfPresent(String.self, forKey: .hideWhen),
                   app: try c.decodeIfPresent(String.self, forKey: .app),
                   doneFor: try c.decodeIfPresent(Double.self, forKey: .doneFor),
-                  alertAbove: try c.decodeIfPresent(Int.self, forKey: .alertAbove))
+                  alertAbove: try c.decodeIfPresent(Int.self, forKey: .alertAbove),
+                  quietWhen: try c.decodeIfPresent(String.self, forKey: .quietWhen))
     }
 }
 

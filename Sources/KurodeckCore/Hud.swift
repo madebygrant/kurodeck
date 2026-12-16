@@ -66,8 +66,14 @@ public struct HudRow: Sendable, Equatable {
     public let levels: Bool
     // The value in differently toned stretches, joined by " · ".
     public let parts: [HudPart]
+    // How it draws at rest under `quiet`: its gauge's ticks, or a square lit
+    // for on and dim for off, without words; nil speaks.
+    public enum Rest: Sendable, Equatable {
+        case ticks, square(lit: Bool)
+    }
+    public let rest: Rest?
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
-                actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false, parts: [HudPart] = []) {
+                actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false, parts: [HudPart] = [], rest: Rest? = nil) {
         self.label = label
         self.value = value
         self.tone = tone
@@ -77,6 +83,11 @@ public struct HudRow: Sendable, Equatable {
         self.flicker = flicker
         self.levels = levels
         self.parts = parts
+        self.rest = rest
+    }
+
+    func resting(_ rest: Rest?) -> HudRow {
+        HudRow(label, value, tone, icon: icon, style: style, actionItem: actionItem, flicker: flicker, levels: levels, parts: parts, rest: rest)
     }
 }
 
@@ -217,6 +228,7 @@ final class Hud {
         tick?.cancel()
         tick = nil
         drawn = nil
+        newsSince = [:]
         shownSince = [:]
         guard visible else { return }
         visible = false
@@ -262,11 +274,16 @@ final class Hud {
         var lastDate: ((side: Int, count: Int), HudRow)?
         for (i, item) in items.enumerated() {
             guard let row = self.row(i, item) else {
-                // Gone for its own reason, so its hold starts over when it's back.
+                // Gone for its own reason, so its hold starts over when it's back,
+                // and it's news again.
                 shownSince[i] = nil
+                newsSince[i] = nil
                 continue
             }
-            if hidden(i, item, row.value) { continue }
+            if hidden(i, item, row.value) {
+                newsSince[i] = nil
+                continue
+            }
             var tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
             var style = row.style
@@ -291,9 +308,65 @@ final class Hud {
                 out = HudRow(out.label, out.value, out.tone, style: .clock(date: prior.value), actionItem: prior.actionItem)
             }
             lastDate = item.item == "date" ? ((side, rows.count(side) + 1), out) : nil
+            if case .bar = block.placement { out = out.resting(rest(i, item, out, ownTone: row.tone)) }
             rows.append(out, side)
         }
         return rows
+    }
+
+    // News speaks this long after it changes, then rests lit until it changes again.
+    static let newsFor = 60.0
+    // When a news item's value last changed, by item index.
+    private var newsSince: [Int: (value: String, at: Double)] = [:]
+    // When a `quietWhen` item last started speaking, by item index.
+    private var speakingSince: [Int: Double] = [:]
+
+    // Nil speaks. `quietWhen` rests an item whatever `quiet` says; `quiet`
+    // rests built-ins at their normal reading, judged by their own tone, not
+    // one the config sets.
+    private func rest(_ i: Int, _ item: HudItem, _ row: HudRow, ownTone: HudRow.Tone) -> HudRow.Rest? {
+        let shape: HudRow.Rest
+        if case .gauge = row.style { shape = .ticks } else { shape = .square(lit: true) }
+        if let rule = item.quietWhen { return quiet(i, Self.hides(row.value, when: rule)) ? shape : nil }
+        guard block.quiet == true, item.click == nil, item.popup == nil else { return nil }
+        let calm = ownTone == .plain || ownTone == .muted
+        switch item.item ?? "" {
+        case "volume", "battery", "wifi": return calm && shape == .ticks ? .ticks : nil
+        case "mic": return row.value == "ON" ? .square(lit: true) : row.value == "NONE" ? .square(lit: false) : nil
+        case "airdrop": return row.value == "CONTACTS" ? .square(lit: true) : row.value == "OFF" ? .square(lit: false) : nil
+        case "awake": return row.value == "OFF" ? .square(lit: false) : nil
+        case "music":
+            guard let m = engine.music, !m.playing else { return nil }
+            return .square(lit: m.title != nil)
+        case "meeting":
+            // Muted is a meeting later on, or no access, which should say so.
+            return ownTone == .muted && engine.platform.meetings() != .denied ? .square(lit: true) : nil
+        case "badge", "agents":
+            // Waiting or running agents always speak; done ones are news.
+            if item.item == "agents" && !calm {
+                newsSince[i] = nil
+                return nil
+            }
+            let now = engine.scheduler.now
+            if newsSince[i]?.value != row.value { newsSince[i] = (row.value, now) }
+            return now - (newsSince[i]?.at ?? now) >= Self.newsFor ? .square(lit: true) : nil
+        default:
+            // Shell meters rest below their line.
+            return item.meter == true && calm && shape == .ticks ? .ticks : nil
+        }
+    }
+
+    // Once speaking, a `quietWhen` item speaks `hideHold` seconds, so a value
+    // at its line doesn't make the items beside it jump every refresh.
+    private func quiet(_ i: Int, _ matches: Bool) -> Bool {
+        let now = engine.scheduler.now
+        if matches {
+            if let since = speakingSince[i], now - since < Self.hideHold { return false }
+            speakingSince[i] = nil
+            return true
+        }
+        if speakingSince[i] == nil { speakingSince[i] = now }
+        return false
     }
 
     // Only a bar has an edge to move along.

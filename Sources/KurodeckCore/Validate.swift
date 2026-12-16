@@ -129,12 +129,13 @@ extension Config {
                 if let push = item.push, push.isEmpty || !push.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) {
                     throw ConfigError("\(at).push '\(push)' should be letters, digits, - and _, as `kurodeck set` takes it")
                 }
-                if let rule = item.hideWhen {
-                    if item.text != nil { throw ConfigError("\(at): hideWhen doesn't apply to text, which never changes") }
+                for (key, rule) in [("hideWhen", item.hideWhen), ("quietWhen", item.quietWhen)] {
+                    guard let rule else { continue }
+                    if item.text != nil { throw ConfigError("\(at): \(key) doesn't apply to text, which never changes") }
                     let r = rule.trimmingCharacters(in: .whitespaces)
-                    if r.isEmpty { throw ConfigError("\(at).hideWhen is empty; give a value like \"0\" or a test like \"< 80\"") }
+                    if r.isEmpty { throw ConfigError("\(at).\(key) is empty; give a value like \"0\" or a test like \"< 80\"") }
                     if let (op, limit) = Hud.hideComparison(r), limit.isNaN {
-                        throw ConfigError("\(at).hideWhen '\(rule)' needs a number after \(op)")
+                        throw ConfigError("\(at).\(key) '\(rule)' needs a number after \(op)")
                     }
                 }
                 if let name = item.item, !HudItem.builtIns.contains(name) {

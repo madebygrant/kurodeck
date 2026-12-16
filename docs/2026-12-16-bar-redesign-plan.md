@@ -25,7 +25,7 @@ Checked against `d406ef4` on 2026-12-16
 
 **Exit criterion:** `make test` passes; the installed bar shows volume, battery, Wi-Fi, Bluetooth, CPU and RAM as the same gauge on both screens, and every other item as it was.
 
-## Wave 2: The quiet rule, opt-in
+## Wave 2: The quiet rule, opt-in [done 2026-12-16]
 **Why here:** it only changes how a wave 1 gauge is drawn, and it makes the bar narrow enough for modules (wave 4) to fit the built-in screen. Size: medium.
 
 - **2.1** `"quiet": true` on `hud` turns the rule on; off (the default) keeps today's words. Add to `Config.swift` beside `hideWhen` (`:200`), the keys set (`:205`) and `Resources/config.schema.json`.

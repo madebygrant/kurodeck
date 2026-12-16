@@ -118,7 +118,7 @@ enum HudWindow {
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
             bar.setFrame(MenuBar.placed(bar, cocoa(rect)), display: false)
             _ = barContent(left: content.left, right: content.right, size: rect.size, top: top,
-                           mark: content.mark, into: view)
+                           mark: content.mark, speakAll: view.speaking, into: view)
             if bar.contentView !== view { bar.contentView = view }
             view.scan(scanning, top: top)
             bar.orderFrontRegardless()
@@ -141,6 +141,14 @@ enum HudWindow {
     }
 
     private static var moveMonitor: Any?
+
+    // Each bar as if the pointer just moved, as after a popup closes.
+    static func rehover() {
+        for bar in bars where bar.isVisible {
+            guard let view = bar.contentView as? BarView else { continue }
+            view.hover(at: view.convert(bar.mouseLocationOutsideOfEventStream, from: nil))
+        }
+    }
 
     // Takes the mouse only while the pointer is over an item.
     static func pointerMoved() {
@@ -219,10 +227,12 @@ enum HudWindow {
 
     // The wordmark, then the left items; the right items pack in from the far
     // end. Spacing does the grouping, with one rule after the wordmark.
+    // With `speakAll` (the pointer over this bar), resting items show their words.
     static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark showMark: Bool = true,
-                           into view: BarView? = nil) -> BarView {
+                           speakAll: Bool = false, into view: BarView? = nil) -> BarView {
         let root = view ?? BarView(frame: NSRect(origin: .zero, size: size))
         root.reset()
+        root.drawn = (left, right, size, top, showMark)
         root.layer?.backgroundColor = Theme.panel.cgColor
         let h = size.height
         // A faint raster, lighter than deep dive's.
@@ -298,7 +308,41 @@ enum HudWindow {
             v.layer?.masksToBounds = false
         }
 
+        // At rest: the icon (or a small label) and the shape, no words.
+        func resting(_ row: HudRow, _ rest: HudRow.Rest) -> Piece {
+            let icon = symbol(row.icon, Theme.muted)
+            let l = icon == nil && !row.label.isEmpty
+                ? field(row.label.uppercased(), Theme.mono(Theme.labelSize, .medium), Theme.muted, kern: 0.5) : nil
+            let lead = (icon?.frame.width ?? l?.frame.width ?? -6) + 6
+            func head(_ x: CGFloat) {
+                if let icon { putIcon(icon, x) }
+                if let l { l.setFrameOrigin(NSPoint(x: x, y: ((h - l.frame.height) / 2).rounded())); root.addSubview(l) }
+            }
+            switch rest {
+            case .ticks:
+                let n = HudRow.ticks, tickW: CGFloat = 3, tickGap: CGFloat = 2, tickH: CGFloat = 4
+                let level: Double = if case let .gauge(v, _) = row.style { v } else { 0 }
+                let lit = Int((level * Double(n)).rounded())
+                return (lead + CGFloat(n) * tickW + CGFloat(n - 1) * tickGap, { x in
+                    head(x)
+                    let y = ((h - tickH) / 2).rounded()
+                    for i in 0..<n {
+                        _ = fill(root, NSRect(x: x + lead + CGFloat(i) * (tickW + tickGap), y: y, width: tickW, height: tickH),
+                                 i < lit ? Theme.accent.withAlphaComponent(0.8) : NSColor(white: 1, alpha: 0.1))
+                    }
+                })
+            case let .square(lit):
+                let side: CGFloat = 6
+                return (lead + side, { x in
+                    head(x)
+                    _ = fill(root, NSRect(x: x + lead, y: ((h - side) / 2).rounded(), width: side, height: side),
+                             lit ? Theme.accent.withAlphaComponent(0.8) : NSColor(white: 1, alpha: 0.15))
+                })
+            }
+        }
+
         func piece(_ row: HudRow) -> Piece {
+            if !speakAll, let rest = row.rest { return resting(row, rest) }
             let tint = color(row.tone)
             switch row.style {
             case .pill:
@@ -578,6 +622,10 @@ final class BarView: NSView {
     // A tab of the `apps` item has its own, ahead of the item's.
     var regions: [(rect: NSRect, item: Int, tab: Int?)] = []
     var passThrough = false
+    // What it last drew, to draw again when the pointer comes or goes.
+    var drawn: (left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark: Bool)?
+    // The pointer is over it, so resting items show their words.
+    private(set) var speaking = false
     private let wash = CALayer()
     // A trackpad scrolls in points; this many make one step.
     private var pending: CGFloat = 0
@@ -770,6 +818,13 @@ final class BarView: NSView {
     }
 
     func hover(at point: NSPoint) {
+        let inside = bounds.contains(point) || HudPopup.isOpen(on: window)
+        if inside != speaking, let d = drawn, d.left.contains(where: { $0.rest != nil }) || d.right.contains(where: { $0.rest != nil }) {
+            speaking = inside
+            _ = HudWindow.barContent(left: d.left, right: d.right, size: d.size, top: d.top, mark: d.mark, speakAll: inside, into: self)
+        } else {
+            speaking = inside
+        }
         let hit = regions.first { $0.rect.contains(point) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -847,6 +902,8 @@ enum HudPopup {
     private static var openTitle: String?
 
     static func showing(title: String) -> Bool { open != nil && openTitle == title }
+    // A popup hangs from this bar, so its items stay where the popup points.
+    static func isOpen(on bar: NSWindow?) -> Bool { open != nil && bar != nil && openOn === bar }
     // The bar it hangs from: the same item clicked on another screen's bar moves it there.
     private static weak var openOn: NSWindow?
     private static var monitor: Any?
@@ -954,6 +1011,7 @@ enum HudPopup {
         for p in [panel, keyPanel as NSPanel?].compactMap({ $0 }) where p.isVisible { collapse(p) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        HudWindow.rehover()
     }
 
     // Folds to a line, then goes; a popup opened meanwhile keeps its panel.

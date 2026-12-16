@@ -420,6 +420,69 @@ struct HudTests {
         #expect(values(s) == ["PROFILE=DESK"])
     }
 
+    private func rests(_ s: Scene) -> [HudRow.Rest?] { s.platform.hud?.left.map(\.rest) ?? [] }
+
+    @Test func withoutQuietEveryItemSpeaks() throws {
+        let (s, _) = try scene(#"{ "items": ["profile", "volume", "mic", "airdrop", "awake"] }"#)
+        #expect(rests(s) == [nil, nil, nil, nil, nil])
+    }
+
+    @Test func quietRestsBuiltInsAtTheirNormalReading() throws {
+        let (s, engine) = try scene(#"{ "quiet": true, "items": ["profile", "volume", "mic", "airdrop", "awake", "music", "bluetooth", "time"] }"#)
+        #expect(rests(s) == [nil, .ticks, .square(lit: true), .square(lit: true), .square(lit: false), .square(lit: false), nil, nil])
+        // Off normal, it speaks.
+        s.platform.volume = (0.5, true)
+        s.platform.micMuted = true
+        s.platform.airDropMode = .everyone
+        engine.hud?.refresh()
+        #expect(rests(s) == [nil, nil, nil, nil, .square(lit: false), .square(lit: false), nil, nil])
+    }
+
+    @Test func aConfiguredToneDoesntQuietAMute() throws {
+        let (s, engine) = try scene(#"{ "quiet": true, "items": [{ "item": "volume", "tone": "plain" }, "meeting"] }"#)
+        s.platform.volume = (0.5, true)
+        s.platform.meetingFeed = .denied
+        engine.hud?.refresh()
+        #expect(rests(s) == [nil, nil])
+    }
+
+    @Test func quietWhenRestsOneItemWithoutQuiet() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "item": "volume", "quietWhen": "< 80" }, { "push": "build", "quietWhen": "OK" }] }"#)
+        _ = try engine.run(.set("build", "OK"))
+        #expect(rests(s) == [.ticks, .square(lit: true)])
+        _ = try engine.run(.set("build", "FAILED"))
+        #expect(rests(s) == [.ticks, nil])
+        // Once speaking it holds, so a value at the line doesn't flicker.
+        _ = try engine.run(.set("build", "OK"))
+        #expect(rests(s) == [.ticks, nil])
+        s.clock.advance(Hud.hideHold)
+        engine.hud?.refresh()
+        #expect(rests(s) == [.ticks, .square(lit: true)])
+        // Not on a corner panel, which lists words.
+        let (corner, _) = try scene(#"{ "position": "topLeft", "items": [{ "item": "volume", "quietWhen": "< 80" }] }"#)
+        #expect(rests(corner) == [nil])
+    }
+
+    @Test func newsSpeaksForAMinuteThenRestsLit() throws {
+        let (s, engine) = try scene(#"{ "quiet": true, "items": [{ "item": "badge", "app": "Wrenfold" }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.badges = ["Wrenfold": "3"]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        #expect(rests(s) == [nil])
+        s.clock.advance(Hud.newsFor)
+        #expect(rests(s) == [.square(lit: true)])
+        s.platform.badges = ["Wrenfold": "4"]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        #expect(rests(s) == [nil])
+        // Gone, then back with the same count: news again.
+        s.clock.advance(Hud.newsFor)
+        s.platform.badges = [:]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        s.platform.badges = ["Wrenfold": "4"]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        #expect(rests(s) == [nil])
+    }
+
     @Test func aBadgeShowsWhileItsAppHasOne() throws {
         let (s, engine) = try scene(#"{ "items": ["profile", { "item": "badge", "app": "Wrenfold", "label": "MAIL" }, { "item": "badge", "app": "Slack" }] }"#)
         defer { withExtendedLifetime(engine) {} }
