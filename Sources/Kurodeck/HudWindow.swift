@@ -790,6 +790,8 @@ enum HudPopup {
     }
 
     private static var panel: NSPanel?
+    // A track's cover, from the platform's cache.
+    static var cover: ((URL) -> NSImage?)?
     // A picker's panel, which takes typing for its filter.
     private static var keyPanel: KeyPanel?
     private static var picker: Picker?
@@ -1128,9 +1130,10 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var items: [MenuItem] = []
     private var keys: [MenuKey] = []
     private let footer = NSView()
+    private var instrument: InstrumentView?
     // The rows' names, for the filter.
     private var names: [String] = []
-    // Name and readings together, which say which row is which across an
+    // Name and second line together, which say which row is which across an
     // update: two songs called Rain differ by their folders.
     private var ids: [String] = []
     private var preselect: Int?
@@ -1215,8 +1218,19 @@ private final class Picker: NSObject, NSTextFieldDelegate {
 
     private static func size(_ menu: Menu) -> (height: CGFloat, listH: CGFloat) {
         // Sized for the whole list, so it doesn't jump as the filter narrows.
-        let listH = menu.items.prefix(HudPopup.maxLines).reduce(0) { $0 + height($1) }
-        return (headerH + listH + padY * 2 + footerHeight(menu.keys), listH)
+        let fixed = headerH + instrumentHeight(menu.instrument) + padY * 2 + footerHeight(menu.keys)
+        // What's left of a short screen under the bar; the list scrolls for the rest.
+        let room = (NSScreen.main?.visibleFrame.height ?? .infinity) - 48 - fixed
+        let listH = min(menu.items.prefix(HudPopup.maxLines).reduce(0) { $0 + height($1) }, max(room, 27 * 4))
+        return (fixed + listH, listH)
+    }
+
+    private static func instrumentHeight(_ i: MenuInstrument?) -> CGFloat {
+        switch i {
+        case .player: 100
+        case .level: 70
+        case nil: 0
+        }
     }
 
     init(menu: Menu, keeping: Kept?, pick: @escaping (Int) -> Void) {
@@ -1277,11 +1291,22 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         rule.wantsLayer = true
         rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.25).cgColor
         view.addSubview(rule)
+        let instH = Self.instrumentHeight(menu.instrument)
+        if instH > 0 {
+            let frame = NSRect(x: 0, y: headerY - instH, width: width, height: instH)
+            let v: InstrumentView = if case .player = menu.instrument { PlayerCardView(frame: frame) } else { LevelMeterView(frame: frame) }
+            view.addSubview(v)
+            instrument = v
+            let under = NSView(frame: NSRect(x: pad, y: headerY - instH, width: width - pad * 2, height: 1))
+            under.wantsLayer = true
+            under.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.15).cgColor
+            view.addSubview(under)
+        }
         footer.frame = NSRect(x: 0, y: 0, width: width, height: footerSpace)
         view.addSubview(footer)
 
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = menu.items.count > HudPopup.maxLines
+        scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay
         scroll.documentView = list
         view.addSubview(scroll)
@@ -1294,11 +1319,12 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     }
 
     private func take(_ menu: Menu) {
+        if let i = menu.instrument { instrument?.show(i) }
         if menu.keys != keys { drawFooter(menu.keys) }
         keys = menu.keys
         items = menu.items
         names = menu.names
-        ids = menu.items.map { if case let .row(r) = $0 { r.name + "\u{0}" + (r.meta ?? "") } else { "" } }
+        ids = menu.items.map { if case let .row(r) = $0 { r.name + "\u{0}" + (r.sub ?? "") } else { "" } }
         preselect = menu.preselect
         actions = menu.actions
         let rows = items.compactMap { if case let .row(r) = $0 { r } else { nil } }
@@ -1385,11 +1411,16 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     var kept: Kept { (field.stringValue, shown.indices.contains(selected) ? ids[shown[selected]] : nil) }
 
     func fits(_ menu: Menu) -> Bool {
-        menu.filters == filters && Self.size(menu).height == view.frame.height
+        menu.filters == filters && Self.size(menu).height == view.frame.height && (menu.instrument == nil) == (instrument == nil)
     }
 
     // New contents in the same window; the filter, the row picked and the scroll stay.
     func replace(_ menu: Menu) {
+        // A tick of the card's progress: the rows stay as they are, hover and all.
+        if menu.items == items, menu.keys == keys, menu.preselect == preselect {
+            if let i = menu.instrument { instrument?.show(i) }
+            return
+        }
         let name = kept.name, y = scroll.contentView.bounds.minY
         take(menu)
         refilter(keep: name, scrolledTo: y)
@@ -1607,6 +1638,194 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         }
         highlight()
         return true
+    }
+}
+
+// What a menu controls, drawn between its header and rows; redrawn in place
+// as the menu updates.
+@MainActor
+private class InstrumentView: NSView {
+    func show(_ i: MenuInstrument) {}
+
+    // Buttons post the menu's keys, so a click does what the key would.
+    fileprivate static func send(_ id: String) { HudWindow.onEvent?(.menuKey(id, row: nil)) }
+}
+
+// Cover, title over artist and album, progress, and the transport.
+private final class PlayerCardView: InstrumentView {
+    private let art = NSView()
+    private var cover: NSImage?
+    private let rings = CAShapeLayer()
+    private let title = NSTextField(labelWithString: "")
+    private let sub = NSTextField(labelWithString: "")
+    private let time = NSTextField(labelWithString: "")
+    private var ticks: [CALayer] = []
+    private var buttons: [String: CardButton] = [:]
+    private var shown: PlayerCard?
+    private static let steps = 32
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        let pad = HudPopup.pad, side: CGFloat = 72
+        art.frame = NSRect(x: pad, y: frame.height - pad - side, width: side, height: side)
+        art.wantsLayer = true
+        art.layer?.contentsGravity = .resizeAspectFill
+        art.layer?.borderColor = Theme.accent.withAlphaComponent(0.25).cgColor
+        art.layer?.borderWidth = 1
+        // Rings for a track without a cover.
+        let path = CGMutablePath()
+        for r in stride(from: CGFloat(6), through: side * 0.7, by: 7) {
+            path.addEllipse(in: CGRect(x: side / 2 - r, y: side / 2 - r, width: r * 2, height: r * 2))
+        }
+        rings.path = path
+        rings.fillColor = nil
+        rings.strokeColor = Theme.accent.withAlphaComponent(0.45).cgColor
+        rings.lineWidth = 1
+        art.layer?.addSublayer(rings)
+        art.layer?.masksToBounds = true
+        addSubview(art)
+
+        let x = art.frame.maxX + 12, w = frame.width - x - pad
+        for (field, font, color) in [(title, Theme.mono(14, .medium), Theme.bright), (sub, Theme.mono(11), Theme.muted),
+                                     (time, Theme.mono(10), Theme.muted)] {
+            field.font = font
+            field.textColor = color
+            field.lineBreakMode = .byTruncatingTail
+            field.maximumNumberOfLines = 1
+            addSubview(field)
+        }
+        title.frame = NSRect(x: x, y: art.frame.maxY - 18, width: w, height: 18)
+        sub.frame = NSRect(x: x, y: title.frame.minY - 17, width: w, height: 15)
+        let barY = sub.frame.minY - 14, gap: CGFloat = 2
+        let tw = (w - gap * CGFloat(Self.steps - 1)) / CGFloat(Self.steps)
+        for i in 0..<Self.steps {
+            let t = CALayer()
+            t.frame = CGRect(x: x + CGFloat(i) * (tw + gap), y: barY, width: tw, height: 6)
+            layer?.addSublayer(t)
+            ticks.append(t)
+        }
+        var bx = x
+        for (id, symbol, bw) in [(PlayerCard.back, "backward.fill", 32.0), (PlayerCard.playPause, "pause.fill", 40.0),
+                                 (PlayerCard.skip, "forward.fill", 32.0)] {
+            let b = CardButton(frame: NSRect(x: bx, y: art.frame.minY, width: bw, height: 24), symbol: symbol,
+                               filled: id == PlayerCard.playPause) { Self.send(id) }
+            addSubview(b)
+            buttons[id] = b
+            bx = b.frame.maxX + 6
+        }
+        time.alignment = .right
+        time.frame = NSRect(x: bx, y: art.frame.minY + 4, width: frame.width - pad - bx, height: 14)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func show(_ i: MenuInstrument) {
+        guard case let .player(card) = i, card != shown else { return }
+        let found = card.track.flatMap { HudPopup.cover?($0) }
+        if card.track != shown?.track || found != cover {
+            cover = found
+            art.layer?.contents = found?.layerContents(forContentsScale: art.layer?.contentsScale ?? 2)
+            rings.isHidden = found != nil
+        }
+        shown = card
+        title.stringValue = card.title
+        sub.stringValue = card.sub ?? ""
+        let done = card.duration.map { d in d > 0 ? min(1, (card.elapsed ?? 0) / d) : 0 } ?? 0
+        let lit = Int((done * Double(Self.steps)).rounded())
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (n, t) in ticks.enumerated() { t.backgroundColor = (n < lit ? Theme.accent : Theme.muted.withAlphaComponent(0.2)).cgColor }
+        CATransaction.commit()
+        time.stringValue = card.duration.map { "\(Self.clock(card.elapsed ?? 0)) / \(Self.clock($0))" } ?? ""
+        buttons[PlayerCard.playPause]?.symbol = card.playing ? "pause.fill" : "play.fill"
+    }
+
+    private static func clock(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }
+}
+
+// A small button with an SF Symbol, clicked without taking the keys.
+private final class CardButton: NSView {
+    private let image = NSImageView()
+    private let filled: Bool
+    private let act: () -> Void
+    var symbol: String { didSet { if symbol != oldValue { draw(symbol) } } }
+
+    init(frame: NSRect, symbol: String, filled: Bool, act: @escaping () -> Void) {
+        self.symbol = symbol
+        self.filled = filled
+        self.act = act
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = filled ? Theme.accent.cgColor : nil
+        layer?.borderColor = Theme.muted.withAlphaComponent(0.45).cgColor
+        layer?.borderWidth = filled ? 0 : 1
+        image.frame = bounds.insetBy(dx: 8, dy: 5)
+        image.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+        image.contentTintColor = filled ? Theme.onAccent : Theme.soft
+        addSubview(image)
+        draw(symbol)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func draw(_ name: String) { image.image = NSImage(systemSymbolName: name, accessibilityDescription: nil) }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { act() }
+    }
+}
+
+// Bars rising left to right, lit up to the level, and the level in figures.
+private final class LevelMeterView: InstrumentView {
+    private var bars: [CALayer] = []
+    private let figure = NSTextField(labelWithString: "")
+    private var shown: LevelMeter?
+    private static let count = 24
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        let pad = HudPopup.pad, figureW: CGFloat = 84, gap: CGFloat = 3
+        let w = frame.width - pad * 2 - figureW - 12
+        let bw = (w - gap * CGFloat(Self.count - 1)) / CGFloat(Self.count)
+        for i in 0..<Self.count {
+            let b = CALayer()
+            let h = 6 + CGFloat(i) * 0.5
+            b.frame = CGRect(x: pad + CGFloat(i) * (bw + gap), y: 18, width: bw, height: h)
+            layer?.addSublayer(b)
+            bars.append(b)
+        }
+        figure.alignment = .right
+        figure.frame = NSRect(x: frame.width - pad - figureW, y: 14, width: figureW, height: 28)
+        addSubview(figure)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func show(_ i: MenuInstrument) {
+        guard case let .level(m) = i, m != shown else { return }
+        shown = m
+        let lit = Int(((m.level ?? 0) * Double(Self.count)).rounded())
+        let on = m.muted ? Theme.danger.withAlphaComponent(0.5) : Theme.accent
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (n, b) in bars.enumerated() { b.backgroundColor = (m.level != nil && n < lit ? on : Theme.muted.withAlphaComponent(0.2)).cgColor }
+        CATransaction.commit()
+        let text: NSAttributedString
+        if m.muted {
+            text = NSAttributedString(string: "MUTED", attributes: [.font: Theme.mono(13, .medium), .foregroundColor: Theme.danger])
+        } else if let level = m.level {
+            let t = NSMutableAttributedString(string: "\(Int((level * 100).rounded()))",
+                                              attributes: [.font: Theme.mono(22, .medium), .foregroundColor: Theme.bright])
+            t.append(NSAttributedString(string: "%", attributes: [.font: Theme.mono(11), .foregroundColor: Theme.muted]))
+            text = t
+        } else {
+            text = NSAttributedString(string: "FIXED", attributes: [.font: Theme.mono(13, .medium), .foregroundColor: Theme.muted])
+        }
+        figure.attributedStringValue = text
     }
 }
 

@@ -48,6 +48,16 @@ final class Mic {
         }
     }
 
+    var name: String? {
+        guard let id = device() else { return nil }
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var name: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &name) == noErr else { return nil }
+        return name?.takeRetainedValue() as String?
+    }
+
     var muted: Bool? {
         guard let id = device() else { return nil }
         if let first = elements(id, kAudioDevicePropertyMute).first {

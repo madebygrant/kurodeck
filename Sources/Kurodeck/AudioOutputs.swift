@@ -1,3 +1,4 @@
+import AudioToolbox
 import CoreAudio
 import CoreBluetooth
 import IOBluetooth
@@ -46,12 +47,29 @@ enum AudioOutputs {
         guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
         let now = current
         // By name, so the list keeps its order as devices come and go.
-        return ids.filter(playsSound).compactMap { id in name(id).map { AudioOutput(id: id, name: $0, current: id == now) } }
+        return ids.filter(playsSound).compactMap { id in
+            name(id).map { AudioOutput(id: id, name: $0, current: id == now, kind: kind(id), fixedLevel: !settableVolume(id)) }
+        }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static var headphones: Headphones? {
-        guard let id = current else { return nil }
+    static var headphones: Headphones? { current.flatMap(headphones) }
+
+    static func kind(_ id: AudioDeviceID) -> OutputKind {
+        switch uint32(id, address(kAudioDevicePropertyTransportType)) {
+        case kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAutoAggregate, kAudioDeviceTransportTypeVirtual: return .other
+        case kAudioDeviceTransportTypeDisplayPort, kAudioDeviceTransportTypeHDMI: return .display
+        default: return headphones(id).map { .headphones($0) } ?? .speakers
+        }
+    }
+
+    private static func settableVolume(_ id: AudioDeviceID) -> Bool {
+        var addr = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
+        var settable: DarwinBoolean = false
+        return AudioObjectHasProperty(id, &addr) && AudioObjectIsPropertySettable(id, &addr, &settable) == noErr && settable.boolValue
+    }
+
+    static func headphones(_ id: AudioDeviceID) -> Headphones? {
         let byName = Headphones(name: name(id) ?? "")
         switch uint32(id, address(kAudioDevicePropertyTransportType)) {
         case kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAutoAggregate, kAudioDeviceTransportTypeVirtual:

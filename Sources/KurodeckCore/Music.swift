@@ -117,10 +117,22 @@ final class Music {
     private func listTracks(under item: Int?) {
         listedUnder = item
         engine.toggleMenu(.tracks(tracks), tracksMenu, under: item)
+        tick()
     }
 
-    // The open list, after a key changed the queue under it.
+    // The open list, after the queue or the track changed under it.
     private func relist() { engine.updateMenu(.tracks(tracks), tracksMenu) }
+
+    private var ticking: Cancellable?
+
+    // Once a second while the list is open, for the card's progress.
+    private func tick() {
+        ticking?.cancel()
+        ticking = nil
+        guard engine.platform.pickerShowing(tracksTitle) else { return }
+        relist()
+        ticking = engine.scheduler.after(1) { [weak self] in self?.tick() }
+    }
 
     // In play order, so a shuffled queue shows what's coming.
     private var tracksMenu: Menu {
@@ -132,12 +144,22 @@ final class Music {
             let (url, title) = pair
             // A name the queue has twice says which folder each is from.
             let folder = seen[title, default: 0] > 1 ? url.deletingLastPathComponent().lastPathComponent : nil
-            return .row(title, meta: folder, marker: i == index ? .on : .none)
+            let away = i == index ? "NOW" : i < index ? "−\(index - i)" : "+\(i - index)"
+            return .row(MenuRow(title, sub: folder, meta: away, marker: .number(String(format: "%02d", i + 1)),
+                                tone: i == index ? .current : .plain))
         }
         let keys = [MenuKey("play", on: .return, name: "play"), MenuKey("next", on: .shiftReturn, name: "next"),
                     MenuKey("shuffle", on: .tab, name: shuffle ? "shuffle on" : "shuffle off"),
                     MenuKey("folders", on: .shiftTab, name: "folders")]
-        return Menu(title: tracksTitle, items: rows, filters: true, preselect: index, keys: keys)
+        return Menu(title: tracksTitle, items: rows, filters: true, preselect: index, keys: keys, instrument: .player(card))
+    }
+
+    private var card: PlayerCard {
+        let found = current.flatMap { tags[$0] }
+        let from = found?.album ?? current?.deletingLastPathComponent().lastPathComponent
+        let sub = [found?.artist, from].compactMap { $0 }.joined(separator: " · ")
+        return PlayerCard(title: title ?? "Nothing playing", sub: sub.isEmpty ? nil : sub, track: current, playing: playing,
+                          elapsed: stopped ? nil : engine.platform.audioPosition, duration: stopped ? nil : engine.platform.audioDuration)
     }
 
     func trackKey(_ id: String, row: Int?, listed: [URL]) {
@@ -146,6 +168,9 @@ final class Music {
             toggleShuffle()
             relist()
         case "folders": pick(under: listedUnder)
+        case PlayerCard.back: previous()
+        case PlayerCard.playPause: toggle(under: nil)
+        case PlayerCard.skip: step(1)
         case "next":
             guard let row, listed.indices.contains(row) else { return }
             playNext(listed[row])
@@ -296,6 +321,7 @@ final class Music {
 
     private func changed() {
         publish()
+        relist()
         engine.stateChanged()
     }
 

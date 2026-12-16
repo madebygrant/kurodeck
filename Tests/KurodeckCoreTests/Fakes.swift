@@ -293,6 +293,7 @@ final class FakePlatform: Platform {
         if holdListing { heldListings.append { _ in done(files) } } else { done(files) }
     }
     var audioPosition: Double?
+    var audioDuration: Double?
     var bluetoothDevices: [BluetoothDevice]? = []
     var bluetoothDenied = false
     var calendarDenied = false
@@ -305,6 +306,7 @@ final class FakePlatform: Platform {
     private(set) var locks = 0
     private(set) var sleeps = 0
     var micMuted: Bool? = false
+    var micName: String? = "MacBook Air Microphone"
     func setMicMuted(_ muted: Bool) { if micMuted != nil { micMuted = muted } }
     var awakeSince: Date?
     var battery: Battery?
@@ -454,4 +456,9 @@ struct Scene {
     func start() throws -> Engine {
         try Engine(config: config(), platform: platform, scheduler: clock)
     }
+}
+
+extension Menu {
+    var rows: [MenuRow] { items.compactMap { item -> MenuRow? in if case let .row(r) = item { return r } else { return nil } } }
+    var headings: [String] { items.compactMap { item -> String? in if case let .heading(h) = item { return h } else { return nil } } }
 }

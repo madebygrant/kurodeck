@@ -66,7 +66,8 @@ struct MenuTests {
         let (s, engine) = try scene(#"["volume", "bluetooth"]"#)
         s.platform.audioOutputs = [AudioOutput(id: 1, name: "Speakers", current: false), AudioOutput(id: 2, name: "AirPods", current: true)]
         engine.handle(.hudRightClicked(0))
-        #expect(try last(s).items == [.row("Speakers"), .row("AirPods", marker: .on)])
+        let markers = try last(s).rows.map(\.marker)
+        #expect(markers == [.off, .on, .none])
         s.platform.closePicker()
         s.platform.bluetoothDevices = [BluetoothDevice(name: "Keyboard", address: "k", connected: true)]
         engine.handle(.hudClicked(1))
@@ -81,8 +82,39 @@ struct MenuTests {
         _ = try engine.run(.music(.tracks))
         let menu = try last(s)
         #expect(menu.actions == 0)
-        #expect(menu.items == [.row("One", marker: .on)])
+        #expect(menu.items == [.row(MenuRow("One", meta: "NOW", marker: .number("01"), tone: .current))])
         #expect(menu.keys.map(\.id) == ["play", "next", "shuffle", "folders"])
+    }
+
+    @Test func outputsAreGroupedByKindUnderTheirLevelWithTheMicLast() throws {
+        let (s, engine) = try scene(#"["volume"]"#)
+        s.platform.audioOutputs = [AudioOutput(id: 1, name: "AirPods", current: true, kind: .headphones(.airPodsPro)),
+                                   AudioOutput(id: 2, name: "Speakers", current: false),
+                                   AudioOutput(id: 3, name: "LF32", current: false, kind: .display, fixedLevel: true),
+                                   AudioOutput(id: 4, name: "Teams Audio", current: false, kind: .other)]
+        engine.handle(.hudRightClicked(0))
+        let menu = try last(s)
+        #expect(menu.instrument == .level(LevelMeter(level: 0.5, muted: false)))
+        #expect(menu.headings == ["Headphones", "Speakers", "Displays", "Other", "Input"])
+        let rows = menu.rows
+        #expect(rows.map(\.glyph) == ["airpods.pro", "hifispeaker", "display", "waveform", "mic"])
+        #expect(rows[2].meta == "FIXED LEVEL")
+        #expect(rows.last?.name == "MacBook Air Microphone")
+        // The mic's row mutes it; a heading picks nothing.
+        engine.handle(.picked(menu.items.count - 1))
+        #expect(s.platform.micMuted == true)
+        engine.handle(.hudRightClicked(0))
+        engine.handle(.picked(0))
+        #expect(s.platform.outputSets.isEmpty)
+    }
+
+    @Test func theMeterFollowsTheVolumeKeysWhileOpen() throws {
+        let (s, engine) = try scene(#"["volume"]"#)
+        s.platform.audioOutputs = [AudioOutput(id: 1, name: "Speakers", current: true)]
+        engine.handle(.hudRightClicked(0))
+        s.platform.volume = (0.8, false)
+        engine.handle(.volumeChanged)
+        #expect(s.platform.menuUpdates.last?.instrument == .level(LevelMeter(level: 0.8, muted: false)))
     }
 
     @Test func theOutputMenuStepsTheLevelAndMutesTheMic() throws {

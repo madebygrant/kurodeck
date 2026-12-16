@@ -128,7 +128,8 @@ struct MusicTests {
         engine.handle(.hudRightClicked(0))
         let picker = try #require(s.platform.pickers.last)
         #expect(picker.title == "queue/Album")
-        #expect(picker.choices == ["One", "● Two", "Ten"])
+        // Each says how far it is from the one playing.
+        #expect(picker.choices == ["One\t−1", "Two\tNOW", "Ten\t+1"])
         #expect(s.platform.preselected.last == 1)
         engine.handle(.picked(2))
         #expect(s.platform.playing == file("Album/10 Ten.mp3"))
@@ -144,10 +145,44 @@ struct MusicTests {
         #expect(s.platform.playing == file("Album/1 One.flac"))
         // The list stays open, redrawn in the new order with the key's new name.
         let update = try #require(s.platform.menuUpdates.last)
-        #expect(update.items.first == .row("One", marker: .on))
+        #expect(update.items.first == .row(MenuRow("One", meta: "NOW", marker: .number("01"), tone: .current)))
         #expect(update.keys.first { $0.id == "shuffle" }?.name == "shuffle on")
         engine.handle(.menuKey("folders", row: nil))
         #expect(s.platform.pickers.last?.title == "music")
+    }
+
+    @Test func theQueueOpensUnderACardOfTheTrackThatKeepsTime() throws {
+        let (s, engine) = try scene()
+        s.platform.tags[file("Album/1 One.flac")] = AudioTags(title: "One", artist: "Band", album: "Debut")
+        try playAlbum(s, engine)
+        s.platform.audioPosition = 12
+        s.platform.audioDuration = 200
+        _ = try engine.run(.music(.tracks))
+        let card = PlayerCard(title: "One", sub: "Band · Debut", track: file("Album/1 One.flac"), playing: true, elapsed: 12, duration: 200)
+        #expect(s.platform.menus.last?.instrument == .player(card))
+        // Ticks while it's open, then stops.
+        s.platform.audioPosition = 13
+        s.clock.advance(1)
+        #expect(s.platform.menuUpdates.last?.instrument == .player(PlayerCard(title: "One", sub: "Band · Debut", track: file("Album/1 One.flac"),
+                                                                              playing: true, elapsed: 13, duration: 200)))
+        s.platform.closePicker()
+        let ticks = s.platform.menuUpdates.count
+        s.clock.advance(3)
+        #expect(s.platform.menuUpdates.count == ticks)
+    }
+
+    @Test func theCardsButtonsSkipAndPause() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.tracks))
+        engine.handle(.menuKey(PlayerCard.skip, row: nil))
+        #expect(s.platform.playing == file("Album/2 Two.mp3"))
+        // The open list follows the track.
+        #expect(s.platform.menuUpdates.last?.preselect == 1)
+        engine.handle(.menuKey(PlayerCard.playPause, row: nil))
+        #expect(engine.music.playing == false)
+        engine.handle(.menuKey(PlayerCard.back, row: nil))
+        #expect(s.platform.playing == file("Album/1 One.flac"))
     }
 
     @Test func shiftReturnPlaysTheSelectedTrackNext() throws {
@@ -156,7 +191,7 @@ struct MusicTests {
         _ = try engine.run(.music(.tracks))
         engine.handle(.menuKey("next", row: 2))
         #expect(engine.music.tracks == [file("Album/1 One.flac"), file("Album/10 Ten.mp3"), file("Album/2 Two.mp3")])
-        #expect(s.platform.menuUpdates.last?.items.map { if case let .row(r) = $0 { r.name } else { "" } } == ["One", "Ten", "Two"])
+        #expect(s.platform.menuUpdates.last?.rows.map(\.name) == ["One", "Ten", "Two"])
         engine.handle(.audioEnded)
         #expect(s.platform.playing == file("Album/10 Ten.mp3"))
         // The one playing stays where it is.
@@ -198,17 +233,20 @@ struct MusicTests {
         s.platform.closePicker()
         engine.handle(.picked(0))
         _ = try engine.run(.music(.tracks))
-        #expect(s.platform.pickers.last?.choices == ["● Rain\tA", "Rain\tB", "Sun ny", "99 Luftballons", "Other"])
+        let rows = s.platform.menus.last?.rows ?? []
+        #expect(rows.map(\.name) == ["Rain", "Rain", "Sun ny", "99 Luftballons", "Other"])
+        #expect(rows.map(\.sub) == ["A", "B", nil, nil, nil])
     }
 
-    @Test func aPickPlaysTheTrackListedEvenAfterAShuffle() throws {
+    @Test func aShuffleRedrawsTheOpenListSoAPickPlaysTheRowShown() throws {
         let (s, engine) = try scene()
         try playAlbum(s, engine)
         _ = try engine.run(.music(.tracks))
         _ = try engine.run(.music(.shuffle))
+        let shown = try #require(s.platform.menuUpdates.last?.rows.map(\.name))
         s.platform.closePicker()
         engine.handle(.picked(2))
-        #expect(s.platform.playing == file("Album/10 Ten.mp3"))
+        #expect(s.platform.playing.map { Music.songName($0, numbered: true) } == shown[2])
     }
 
     @Test func pickingThePlayingTrackLetsItCarryOn() throws {

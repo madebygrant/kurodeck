@@ -34,7 +34,7 @@ public final class Engine {
     // the folders since doesn't shift it.
     enum Picking {
         case launcher([URL]), music([URL]), tracks([URL]), bluetooth([BluetoothDevice]), windows([WinID]), 
-            wifi([WiFiNetwork?]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
+            wifi([WiFiNetwork?]), wifiOn, outputs([OutputChoice?]), theme, agents([String], app: String?)
     }
     private var picking: Picking?
     private var powerCheck: Cancellable?
@@ -228,8 +228,13 @@ public final class Engine {
                     platform.showAlert(Notice("Theme not changed", "\(error)"))
                 }
             case let .agents(ids, app) where ids.indices.contains(i): focusAgent(ids[i], app: app)
+            // Aligned with the menu's items: nil for its headings.
             case let .outputs(list) where list.indices.contains(i):
-                platform.setAudioOutput(list[i].id)
+                switch list[i] {
+                case let .output(id): platform.setAudioOutput(id)
+                case .mic: toggleMic()
+                case nil: break
+                }
                 hud?.refresh()
             // Aligned with the menu's items: nil for its headings.
             case let .wifi(rows) where rows.indices.contains(i):
@@ -254,7 +259,12 @@ public final class Engine {
             music.ended()
         case let .mediaKey(key):
             music.media(key)
-        case .volumeChanged, .bluetoothChanged:
+        case .volumeChanged:
+            hud?.refresh()
+            // The meter follows the volume keys while it's open.
+            let (pick, menu) = outputsMenu()
+            updateMenu(pick, menu)
+        case .bluetoothChanged:
             hud?.refresh()
         case let .bluetoothConnectEnded(ok):
             hud?.bluetoothConnectEnded(ok: ok)
@@ -581,11 +591,54 @@ public final class Engine {
 
     static let outputsTitle = "output"
 
+    enum OutputChoice: Equatable {
+        case output(UInt32), mic
+    }
+
     func toggleOutputs(under item: Int?) {
         if platform.pickerShowing(Self.outputsTitle) { return platform.closeMenu(Self.outputsTitle, under: item) }
+        let (pick, menu) = outputsMenu()
+        toggleMenu(pick, menu, under: item)
+    }
+
+    // The level over the outputs, grouped by kind, then the mic.
+    func outputsMenu() -> (Picking, Menu) {
+        var items: [MenuItem] = [], choices: [OutputChoice?] = []
         let outputs = platform.audioOutputs
-        let rows: [MenuItem] = outputs.map { .row($0.name, marker: $0.current ? .on : .none) }
-        toggleMenu(.outputs(outputs), Menu(title: Self.outputsTitle, items: rows, keys: outputKeys), under: item)
+        let groups: [(String, (OutputKind) -> Bool)] = [
+            ("Headphones", { if case .headphones = $0 { true } else { false } }),
+            ("Speakers", { $0 == .speakers }), ("Displays", { $0 == .display }), ("Other", { $0 == .other }),
+        ]
+        for (heading, belongs) in groups {
+            let group = outputs.filter { belongs($0.kind) }
+            guard !group.isEmpty else { continue }
+            items.append(.heading(heading))
+            choices.append(nil)
+            for o in group {
+                items.append(.row(MenuRow(o.name, meta: o.fixedLevel ? "FIXED LEVEL" : nil,
+                                          glyph: Self.kindGlyph(o.kind), marker: o.current ? .on : .off, tone: o.current ? .current : .plain)))
+                choices.append(.output(o.id))
+            }
+        }
+        if let muted = platform.micMuted {
+            items.append(.heading("Input"))
+            choices.append(nil)
+            items.append(.row(MenuRow(platform.micName ?? "Microphone", meta: muted ? "MUTED" : "ON",
+                                      glyph: muted ? "mic.slash" : "mic", tone: muted ? .danger : .plain)))
+            choices.append(.mic)
+        }
+        let v = platform.volume
+        let level = LevelMeter(level: v?.level, muted: v?.muted ?? false)
+        return (.outputs(choices), Menu(title: Self.outputsTitle, items: items, preselect: nil, keys: outputKeys, instrument: .level(level)))
+    }
+
+    static func kindGlyph(_ kind: OutputKind) -> String {
+        switch kind {
+        case let .headphones(h): Hud.headphonesIcon(h)
+        case .speakers: "hifispeaker"
+        case .display: "display"
+        case .other: "waveform"
+        }
     }
 
     private var outputKeys: [MenuKey] {
@@ -606,9 +659,8 @@ public final class Engine {
         default: return
         }
         hud?.refresh()
-        let outputs = platform.audioOutputs
-        updateMenu(.outputs(outputs), Menu(title: Self.outputsTitle, items: outputs.map { .row($0.name, marker: $0.current ? .on : .none) },
-                                           keys: outputKeys))
+        let (pick, menu) = outputsMenu()
+        updateMenu(pick, menu)
     }
 
     @discardableResult

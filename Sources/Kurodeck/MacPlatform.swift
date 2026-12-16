@@ -664,7 +664,10 @@ final class MacPlatform: Platform {
 
     func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
 
-    func toggleMenu(_ menu: Menu, under item: Int?) { HudPopup.toggle(item: item, menu: menu) }
+    func toggleMenu(_ menu: Menu, under item: Int?) {
+        HudPopup.cover = { [weak self] in self?.artwork[$0] }
+        HudPopup.toggle(item: item, menu: menu)
+    }
     func toggleArc(_ arc: Arc) { ArcMenu.toggle(arc) }
     func updateMenu(_ menu: Menu) { HudPopup.update(menu: menu) }
     func dismissMenu(_ title: String) { if HudPopup.showing(title: title) { HudPopup.close() } }
@@ -701,6 +704,7 @@ final class MacPlatform: Platform {
     func resumeAudio() { player.resume() }
     func stopAudio() { player.stop() }
     var audioPosition: Double? { player.position }
+    var audioDuration: Double? { player.duration }
 
     private lazy var nowPlaying = NowPlaying { [weak self] in self?.onEvent?(.mediaKey($0)) }
 
@@ -800,6 +804,7 @@ final class MacPlatform: Platform {
 
     private let mic = Mic()
     var micMuted: Bool? { mic.muted }
+    var micName: String? { mic.name }
     func setMicMuted(_ muted: Bool) { mic.set(muted: muted) }
 
     private var awakeAssertion: IOPMAssertionID?

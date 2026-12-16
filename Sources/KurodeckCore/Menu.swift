@@ -13,20 +13,61 @@ public struct Menu: Sendable, Equatable {
     // The first `actions` items act rather than choose, so a filter leaves them out.
     public var actions: Int
     public var keys: [MenuKey]
+    // Between the header and the rows, for what the menu controls.
+    public var instrument: MenuInstrument?
 
     public init(title: String, items: [MenuItem] = [], filters: Bool = false, preselect: Int? = 0, actions: Int = 0,
-                keys: [MenuKey] = []) {
+                keys: [MenuKey] = [], instrument: MenuInstrument? = nil) {
         self.title = title
         self.items = items
         self.filters = filters
         self.preselect = preselect
         self.actions = actions
         self.keys = keys
+        self.instrument = instrument
     }
 
     // The words a filter matches: a row's name, nothing for a rule or heading.
     public var names: [String] {
         items.map { if case let .row(r) = $0 { r.name } else { "" } }
+    }
+}
+
+public enum MenuInstrument: Sendable, Equatable {
+    case player(PlayerCard)
+    case level(LevelMeter)
+}
+
+// The track playing, with its buttons; they come back as `menuKey` with these ids.
+public struct PlayerCard: Sendable, Equatable {
+    public static let back = "back", playPause = "playpause", skip = "skip"
+    public var title: String
+    // Artist and album, or where it's from.
+    public var sub: String?
+    // For its cover.
+    public var track: URL?
+    public var playing: Bool
+    public var elapsed: Double?
+    public var duration: Double?
+
+    public init(title: String, sub: String?, track: URL?, playing: Bool, elapsed: Double?, duration: Double?) {
+        self.title = title
+        self.sub = sub
+        self.track = track
+        self.playing = playing
+        self.elapsed = elapsed
+        self.duration = duration
+    }
+}
+
+public struct LevelMeter: Sendable, Equatable {
+    // Nil for an output whose level is fixed.
+    public var level: Double?
+    public var muted: Bool
+
+    public init(level: Double?, muted: Bool) {
+        self.level = level
+        self.muted = muted
     }
 }
 

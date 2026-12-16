@@ -113,15 +113,26 @@ public struct Battery: Sendable, Equatable {
     }
 }
 
+public enum OutputKind: Sendable, Equatable {
+    case headphones(Headphones), speakers, display
+    // Virtual and Multi-Output devices, which say nothing of where they play.
+    case other
+}
+
 public struct AudioOutput: Sendable, Equatable {
     public let id: UInt32
     public let name: String
     public let current: Bool
+    public let kind: OutputKind
+    // Its volume can't be changed here, as an HDMI or DisplayPort display's often can't.
+    public let fixedLevel: Bool
 
-    public init(id: UInt32, name: String, current: Bool) {
+    public init(id: UInt32, name: String, current: Bool, kind: OutputKind = .speakers, fixedLevel: Bool = false) {
         self.id = id
         self.name = name
         self.current = current
+        self.kind = kind
+        self.fixedLevel = fixedLevel
     }
 }
 
@@ -308,8 +319,9 @@ public protocol Platform: AnyObject {
     func pauseAudio()
     func resumeAudio()
     func stopAudio()
-    // Seconds into the track loaded, playing or paused; nil with none.
+    // Seconds into the track loaded, playing or paused, and how long it is; nil with none.
     var audioPosition: Double? { get }
+    var audioDuration: Double? { get }
     // Control Center's Now Playing, which also brings the media keys here as
     // `mediaKey`; nil clears it and lets them go.
     func showNowPlaying(_ state: NowPlayingState?)
@@ -343,6 +355,7 @@ public protocol Platform: AnyObject {
     func sleepNow()
     // The default input's mute; nil with no input or none it can mute.
     var micMuted: Bool? { get }
+    var micName: String? { get }
     func setMicMuted(_ muted: Bool)
     // Keeping the Mac and its display awake, since when; nil when it isn't.
     var awakeSince: Date? { get }

@@ -1041,8 +1041,8 @@ struct HudTests {
                                    AudioOutput(id: 9, name: "AirPods", current: false)]
         engine.handle(.hudRightClicked(0))
         #expect(s.platform.pickers.last?.title == Engine.outputsTitle)
-        #expect(s.platform.pickers.last?.choices == ["● MacBook Pro Speakers", "AirPods"])
-        engine.handle(.picked(1))
+        #expect(s.platform.pickers.last?.choices == ["# Speakers", "● MacBook Pro Speakers", "AirPods", "# Input", "MacBook Air Microphone\tON"])
+        engine.handle(.picked(2))
         #expect(s.platform.outputSets == [9])
     }
 
