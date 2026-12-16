@@ -1149,8 +1149,35 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var glyphW: CGFloat = 0
     static let width: CGFloat = 360
     private static let headerH: CGFloat = 44, padY: CGFloat = 6, keyLineH: CGFloat = 32, capH: CGFloat = 22
-    // The system font: the theme's mono may lack ⇥ ⇧ ↵, and its stand-ins are tiny.
-    private static var capFont: NSFont { NSFont.systemFont(ofSize: 13, weight: .medium) }
+    private static let capGap: CGFloat = 3
+    private static var wordFont: NSFont { NSFont.systemFont(ofSize: 11, weight: .medium) }
+
+    // Keys known by their shape get Apple's drawing of it; the rest, their name.
+    private static func symbol(_ cap: MenuKey.Cap) -> String? {
+        switch cap {
+        case .shift: "shift"
+        case .return: "return"
+        case .left: "arrow.left"
+        case .right: "arrow.right"
+        case .tab, .char: nil
+        }
+    }
+
+    private static func word(_ cap: MenuKey.Cap) -> String {
+        switch cap {
+        case .tab: "tab"
+        case let .char(c): c.uppercased()
+        default: ""
+        }
+    }
+
+    private static func capWidth(_ cap: MenuKey.Cap) -> CGFloat {
+        symbol(cap) != nil ? capH : max(ceil((word(cap) as NSString).size(withAttributes: [.font: wordFont]).width) + 12, capH)
+    }
+
+    private static func capsWidth(_ key: MenuKey) -> CGFloat {
+        key.caps.reduce(0) { $0 + capWidth($1) } + capGap * CGFloat(max(0, key.caps.count - 1))
+    }
 
     // Each named key's line and left edge, wrapping onto another line when the next won't fit.
     private static func keyLayout(_ keys: [MenuKey]) -> (spots: [(key: MenuKey, x: CGFloat, line: Int)], lines: Int) {
@@ -1158,7 +1185,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         var spots: [(MenuKey, CGFloat, Int)] = [], x = pad, line = 0
         for key in keys {
             guard let name = key.name else { continue }
-            let w = capWidth(key) + 5 + (name as NSString).size(withAttributes: [.font: Theme.mono(11)]).width
+            let w = capsWidth(key) + 5 + (name as NSString).size(withAttributes: [.font: Theme.mono(11)]).width
             if x > pad, x + w > width - pad {
                 line += 1
                 x = pad
@@ -1169,9 +1196,6 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         return (spots, spots.isEmpty ? 0 : line + 1)
     }
 
-    private static func capWidth(_ key: MenuKey) -> CGFloat {
-        max(ceil((key.shown as NSString).size(withAttributes: [.font: capFont]).width) + 12, capH)
-    }
 
     private static func footerHeight(_ keys: [MenuKey]) -> CGFloat {
         let lines = keyLayout(keys).lines
@@ -1295,18 +1319,36 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         footer.addSubview(rule)
         for (key, x, line) in Self.keyLayout(keys).spots {
             let mid = (height - 4 - (CGFloat(line) + 0.5) * Self.keyLineH).rounded()
-            let cap = HudPopup.field(key.shown, Self.capFont, Theme.bright)
-            let box = NSView(frame: NSRect(x: x, y: mid - Self.capH / 2, width: Self.capWidth(key), height: Self.capH))
-            box.wantsLayer = true
-            box.layer?.borderColor = Theme.muted.withAlphaComponent(0.6).cgColor
-            box.layer?.borderWidth = 1
-            cap.setFrameOrigin(NSPoint(x: ((box.frame.width - cap.frame.width) / 2).rounded(), y: ((Self.capH - cap.frame.height) / 2).rounded()))
-            box.addSubview(cap)
-            footer.addSubview(box)
+            var right = x
+            for cap in key.caps {
+                let box = capView(cap, at: NSPoint(x: right, y: mid - Self.capH / 2))
+                footer.addSubview(box)
+                right = box.frame.maxX + Self.capGap
+            }
             let name = HudPopup.field(key.name ?? "", Theme.mono(11), Theme.soft)
-            name.setFrameOrigin(NSPoint(x: box.frame.maxX + 5, y: (mid - name.frame.height / 2).rounded()))
+            name.setFrameOrigin(NSPoint(x: right - Self.capGap + 5, y: (mid - name.frame.height / 2).rounded()))
             footer.addSubview(name)
         }
+    }
+
+    private func capView(_ cap: MenuKey.Cap, at origin: NSPoint) -> NSView {
+        let box = NSView(frame: NSRect(x: origin.x, y: origin.y, width: Self.capWidth(cap), height: Self.capH))
+        box.wantsLayer = true
+        box.layer?.borderColor = Theme.muted.withAlphaComponent(0.6).cgColor
+        box.layer?.borderWidth = 1
+        box.layer?.cornerRadius = 3
+        if let name = Self.symbol(cap), let image = NSImage(systemSymbolName: name, accessibilityDescription: Self.word(cap)) {
+            let v = NSImageView(image: image)
+            v.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+            v.contentTintColor = Theme.bright
+            v.frame = box.bounds.insetBy(dx: 4, dy: 4)
+            box.addSubview(v)
+        } else {
+            let text = HudPopup.field(Self.word(cap), Self.wordFont, Theme.bright)
+            text.setFrameOrigin(NSPoint(x: ((box.frame.width - text.frame.width) / 2).rounded(), y: ((Self.capH - text.frame.height) / 2).rounded()))
+            box.addSubview(text)
+        }
+        return box
     }
 
     @objc private func scrolled(_ note: Notification) { placeRows() }

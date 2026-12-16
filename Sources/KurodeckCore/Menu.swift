@@ -75,8 +75,14 @@ public struct MenuRow: Sendable, Equatable {
 }
 
 // A key that acts on the open menu; `id` comes back in `menuKey`. Shown in the
-// footer when it has a name, as `label` or the key's own symbol.
+// footer when it has a name, as `caps` or the keys it's pressed with.
 public struct MenuKey: Sendable, Equatable {
+    // One key on the keyboard, drawn as a cap of its own.
+    public enum Cap: Sendable, Equatable {
+        case shift, `return`, tab, left, right
+        case char(Character)
+    }
+
     public enum Trigger: Sendable, Equatable {
         // Return picks the row; a key for it only says so in the footer.
         case `return`
@@ -84,15 +90,15 @@ public struct MenuKey: Sendable, Equatable {
         // A letter, only in a menu that doesn't filter, where it would be typing.
         case char(Character)
 
-        public var symbol: String {
+        public var caps: [Cap] {
             switch self {
-            case .return: "↵"
-            case .shiftReturn: "⇧↵"
-            case .tab: "⇥"
-            case .shiftTab: "⇧⇥"
-            case .left: "←"
-            case .right: "→"
-            case let .char(c): String(c)
+            case .return: [.return]
+            case .shiftReturn: [.shift, .return]
+            case .tab: [.tab]
+            case .shiftTab: [.shift, .tab]
+            case .left: [.left]
+            case .right: [.right]
+            case let .char(c): [.char(c)]
             }
         }
     }
@@ -100,16 +106,17 @@ public struct MenuKey: Sendable, Equatable {
     public let id: String
     public let on: Trigger
     public let name: String?
-    public let label: String?
+    // In place of the trigger's own, as for one entry that stands for ← and →.
+    private let drawn: [Cap]?
 
-    public init(_ id: String, on: Trigger, name: String?, label: String? = nil) {
+    public init(_ id: String, on: Trigger, name: String?, caps: [Cap]? = nil) {
         self.id = id
         self.on = on
         self.name = name
-        self.label = label
+        drawn = caps
     }
 
-    public var shown: String { label ?? on.symbol }
+    public var caps: [Cap] { drawn ?? on.caps }
 }
 
 extension MenuItem {

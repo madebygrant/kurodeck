@@ -590,7 +590,7 @@ public final class Engine {
 
     private var outputKeys: [MenuKey] {
         [MenuKey("switch", on: .return, name: "switch"), MenuKey("quieter", on: .left, name: nil),
-         MenuKey("louder", on: .right, name: "level", label: "←→"),
+         MenuKey("louder", on: .right, name: "level", caps: [.left, .right]),
          MenuKey("mic", on: .char("m"), name: platform.micMuted == true ? "unmute mic" : "mute mic")]
     }
 
