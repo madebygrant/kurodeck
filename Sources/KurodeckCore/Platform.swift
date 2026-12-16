@@ -123,6 +123,19 @@ public struct AudioOutput: Sendable, Equatable {
 
 public enum Headphones: Sendable, Equatable {
     case airPods, airPodsPro, airPodsMax, other
+
+    // In any case, so a renamed "Grant's Airpods" still counts.
+    public init?(name: String) {
+        let name = name.lowercased()
+        let letters = name.filter(\.isLetter)
+        if letters.contains("airpodspro") { self = .airPodsPro }
+        else if letters.contains("airpodsmax") { self = .airPodsMax }
+        else if letters.contains("airpods") { self = .airPods }
+        // "buds" alone only as a word, as it hides inside others ("Rosebuds").
+        else if ["headphone", "headset", "earbud", "earphone"].contains(where: name.contains)
+            || name.split(whereSeparator: { !$0.isLetter }).contains("buds") { self = .other }
+        else { return nil }
+    }
 }
 
 public enum WiFiState: Sendable, Equatable {

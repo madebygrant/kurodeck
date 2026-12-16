@@ -320,6 +320,20 @@ struct HudTests {
         #expect(s.platform.hud?.left.first?.icon == "speaker.wave.2.fill")
     }
 
+    @Test(arguments: [
+        ("Grant's Airpods", Headphones.airPods),
+        ("grant's airpods pro", .airPodsPro),
+        ("AIRPODS-MAX", .airPodsMax),
+        ("External Headphones", .other),
+        ("Galaxy Buds2", .other),
+        ("Sony WF Earbuds", .other),
+        ("Rosebuds Speaker", nil),
+        ("MacBook Air Speakers", nil),
+    ] as [(String, Headphones?)])
+    func headphonesByName(_ name: String, _ expected: Headphones?) {
+        #expect(Headphones(name: name) == expected)
+    }
+
     @Test func aDeviceWithoutVolumeShowsADash() throws {
         let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
         s.platform.volume = nil

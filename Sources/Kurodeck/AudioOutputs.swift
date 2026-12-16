@@ -52,26 +52,30 @@ enum AudioOutputs {
 
     static var headphones: Headphones? {
         guard let id = current else { return nil }
-        if let byName = byName(name(id) ?? "") { return byName }
+        let byName = Headphones(name: name(id) ?? "")
         switch uint32(id, address(kAudioDevicePropertyTransportType)) {
-        case kAudioDeviceTransportTypeBuiltIn:
-            // Older Macs switch one built-in device between speakers and the jack.
-            let jack = uint32(id, address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)) == fourCC("hdpn")
-            return jack ? .other : nil
-        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
-            return loudspeaker(id) ? nil : .other
-        default:
+        case kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAutoAggregate, kAudioDeviceTransportTypeVirtual:
+            // A Multi-Output or virtual device's name says nothing about where it plays.
             return nil
+        case kAudioDeviceTransportTypeBuiltIn:
+            return byName ?? (jack(id) ? .other : nil)
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+            return byName ?? (loudspeaker(id) ? nil : .other)
+        default:
+            return byName
         }
     }
 
-    // Any case and spacing, so a renamed "airpods pro" or "Sony Earbuds" still counts.
-    private static func byName(_ name: String) -> Headphones? {
-        let name = name.lowercased().filter(\.isLetter)
-        if name.contains("airpodspro") { return .airPodsPro }
-        if name.contains("airpodsmax") { return .airPodsMax }
-        if name.contains("airpods") { return .airPods }
-        return ["headphone", "headset", "earbud", "earphone", "buds"].contains(where: name.contains) ? .other : nil
+    // Older Macs switch the built-in device's source to the jack; newer ones add
+    // a device, named in the Mac's language, whose stream says headphones.
+    private static func jack(_ id: AudioDeviceID) -> Bool {
+        if uint32(id, address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)) == fourCC("hdpn") { return true }
+        var addr = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size > 0 else { return false }
+        var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &streams) == noErr else { return false }
+        return streams.contains { uint32($0, address(kAudioStreamPropertyTerminalType)) == kAudioStreamTerminalTypeHeadphones }
     }
 
     private static func uint32(_ id: AudioDeviceID, _ addr: AudioObjectPropertyAddress) -> UInt32? {
