@@ -52,20 +52,26 @@ enum AudioOutputs {
 
     static var headphones: Headphones? {
         guard let id = current else { return nil }
+        if let byName = byName(name(id) ?? "") { return byName }
         switch uint32(id, address(kAudioDevicePropertyTransportType)) {
         case kAudioDeviceTransportTypeBuiltIn:
             // Older Macs switch one built-in device between speakers and the jack.
             let jack = uint32(id, address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)) == fourCC("hdpn")
-            return jack || name(id) == "External Headphones" ? .other : nil
+            return jack ? .other : nil
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
-            let name = name(id) ?? ""
-            if name.contains("AirPods Pro") { return .airPodsPro }
-            if name.contains("AirPods Max") { return .airPodsMax }
-            if name.contains("AirPods") { return .airPods }
             return loudspeaker(id) ? nil : .other
         default:
             return nil
         }
+    }
+
+    // Any case and spacing, so a renamed "airpods pro" or "Sony Earbuds" still counts.
+    private static func byName(_ name: String) -> Headphones? {
+        let name = name.lowercased().filter(\.isLetter)
+        if name.contains("airpodspro") { return .airPodsPro }
+        if name.contains("airpodsmax") { return .airPodsMax }
+        if name.contains("airpods") { return .airPods }
+        return ["headphone", "headset", "earbud", "earphone", "buds"].contains(where: name.contains) ? .other : nil
     }
 
     private static func uint32(_ id: AudioDeviceID, _ addr: AudioObjectPropertyAddress) -> UInt32? {
