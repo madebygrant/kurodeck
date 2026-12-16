@@ -21,7 +21,9 @@ enum ArcMenu {
         let down = HudWindow.barTop
         let view = ArcView(arc, rightward: mark.midX + ArcView.reach < room.maxX, downward: down)
         let size = view.frame.size
-        let x = view.rightward ? mark.midX - ArcView.inset : mark.midX - size.width + ArcView.inset
+        // From the screen's corner nearest the mark, flush to its edge; the
+        // shadow's room on that side falls off the screen.
+        let x = view.rightward ? room.minX - ArcView.inset : room.maxX - size.width + ArcView.inset
         let y = down ? barRect.maxY : barRect.minY - size.height
         let panel = self.panel ?? ArcPanel()
         self.panel = panel
@@ -69,7 +71,11 @@ private final class ArcView: NSView {
     private static let rings: [(CGFloat, CGFloat)] = [(108, 198), (208, 298)]
     static let holdFor = 1.5
     // From the mark's centre to the panel's edge, and the card's room past the rings.
-    static let inset: CGFloat = 2
+    // Room past the rings for the backing's shadow, off screen on the side
+    // flush with its edge.
+    static let inset: CGFloat = 20
+    // Degrees from along the bar to square to it, shared by the backing and the rings.
+    private static let span: CGFloat = 90
     private static let card = CGSize(width: 200, height: 96)
     static var reach: CGFloat { (rings.last?.1 ?? 0) + 12 + card.width + 8 }
 
@@ -102,17 +108,21 @@ private final class ArcView: NSView {
         self.rightward = rightward
         self.downward = downward
         let outer = Self.rings[min(arc.rings.count, Self.rings.count) - 1].1
-        let size = NSSize(width: Self.reach, height: max(outer + 8, outer * 0.72 + Self.card.height + 8))
+        let size = NSSize(width: Self.inset + Self.reach, height: max(outer + 10 + Self.inset, outer * 0.72 + Self.card.height + 8))
         centre = CGPoint(x: rightward ? Self.inset : size.width - Self.inset, y: downward ? 0 : size.height)
         super.init(frame: NSRect(origin: .zero, size: size))
         wantsLayer = true
         // One solid piece behind the rings, so the gaps read as seams and
-        // nothing behind shows through.
+        // nothing behind shows through. Its edge leaves out the side on the bar.
         let backing = CAShapeLayer()
-        backing.path = sector(Self.rings[0].0 - 6, outer + 10, 0, 90)
+        backing.path = sector(Self.rings[0].0 - 6, outer + 10, 0, Self.span)
         backing.fillColor = Self.solid.cgColor
-        backing.strokeColor = Theme.accent.withAlphaComponent(0.3).cgColor
-        backing.lineWidth = 1
+        let edge = CAShapeLayer()
+        edge.path = sector(Self.rings[0].0 - 6, outer + 10, 0, Self.span, closed: false)
+        edge.fillColor = nil
+        edge.strokeColor = Theme.accent.withAlphaComponent(0.3).cgColor
+        edge.lineWidth = 1
+        backing.addSublayer(edge)
         backing.shadowColor = NSColor.black.cgColor
         backing.shadowOpacity = 0.6
         backing.shadowRadius = 18
@@ -123,7 +133,7 @@ private final class ArcView: NSView {
         for (r, ring) in arc.rings.prefix(Self.rings.count).enumerated() {
             let (r0, r1) = Self.rings[r]
             let widths = ring.map { Double(Self.text($0.label, Self.font(r), .white).size().width) }
-            for (seg, span) in zip(ring, arcLayout(widths: widths, radius: Double((r0 + r1) / 2))) {
+            for (seg, span) in zip(ring, arcLayout(widths: widths, radius: Double((r0 + r1) / 2), span: Double(Self.span))) {
                 let label = NSTextField(labelWithAttributedString: Self.text(seg.label, Self.font(r), Theme.soft))
                 let digit = NSTextField(labelWithAttributedString: Self.text("\(flat + 1)", Theme.mono(9), Theme.muted))
                 let s = Segment(flat: flat, ring: r, number: flat + 1, r0: r0, r1: r1, from: CGFloat(span.from), to: CGFloat(span.to),
@@ -168,13 +178,14 @@ private final class ArcView: NSView {
         return CGPoint(x: centre.x + (rightward ? 1 : -1) * r * cos(rad), y: centre.y + (downward ? 1 : -1) * r * sin(rad))
     }
 
-    private func sector(_ r0: CGFloat, _ r1: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGPath {
+    // Open, it has no straight side at `from`.
+    private func sector(_ r0: CGFloat, _ r1: CGFloat, _ from: CGFloat, _ to: CGFloat, closed: Bool = true) -> CGPath {
         let path = CGMutablePath()
         let steps = max(2, Int((to - from).rounded(.up)))
         let outer = (0...steps).map { point(r: r1, a: from + (to - from) * CGFloat($0) / CGFloat(steps)) }
         let inner = (0...steps).reversed().map { point(r: r0, a: from + (to - from) * CGFloat($0) / CGFloat(steps)) }
         path.addLines(between: outer + inner)
-        path.closeSubpath()
+        if closed { path.closeSubpath() }
         return path
     }
 
