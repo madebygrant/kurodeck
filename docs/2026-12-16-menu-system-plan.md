@@ -74,7 +74,7 @@ Today the engine sends every menu to the window code as a list of strings: a tab
 
 **Exit criterion:** the mark opens the arc. Every power action works by key and by click, restart and shut down need a full hold and cancel on release, and the arc layout tests pass.
 
-## Wave 6: Remove the old path and document it
+## Wave 6: Remove the old path and document it [done 2026-12-16]
 **Why last:** the old string list can only go once nothing calls it, and the docs describe what waves 1–5 leave behind. Size: small.
 
 - **6.1** Delete the string-based list API, the tab-for-right-text and empty-string-for-divider conventions, the `Platform` extension at `Platform.swift:523`, and the `.confirmPowerOff` case. `[risk: irreversible]` (code deletion, recoverable from git).

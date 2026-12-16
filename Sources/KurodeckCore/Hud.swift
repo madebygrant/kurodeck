@@ -73,9 +73,6 @@ public struct HudRow: Sendable, Equatable {
     }
 }
 
-// A picker's rows for typed `query`, as indices into `choices`: every word must
-// appear, and names starting with the query come first. Order is kept otherwise.
-// The first `actions` rows aren't choices, so only an empty query keeps them.
 // Where each of `query`'s words first appears in `name`, ignoring case, for
 // lighting up what matched.
 public func pickerHighlights(_ name: String, _ query: String) -> [NSRange] {
@@ -86,11 +83,13 @@ public func pickerHighlights(_ name: String, _ query: String) -> [NSRange] {
     }
 }
 
-public func pickerMatches(_ choices: [String], _ query: String, actions: Int = 0) -> [Int] {
+// A picker's rows for typed `query`, as indices into `choices`: every word must
+// appear, and names starting with the query come first. Order is kept otherwise.
+public func pickerMatches(_ choices: [String], _ query: String) -> [Int] {
     let q = query.trimmingCharacters(in: .whitespaces).lowercased()
     let words = q.split(separator: " ")
     let hits = choices.indices.filter { i in
-        (q.isEmpty || i >= actions) && words.allSatisfy { choices[i].lowercased().contains($0) }
+        words.allSatisfy { choices[i].lowercased().contains($0) }
     }
     let starts = hits.filter { choices[$0].lowercased().hasPrefix(q) }
     return starts + hits.filter { !choices[$0].lowercased().hasPrefix(q) }

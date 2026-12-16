@@ -237,7 +237,7 @@ hiding a reserving bar moves only the windows it overlaps. A corner panel lists
 Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
-mute, right-click to pick the output; it follows the volume keys too, and its icon turns to AirPods or headphones while they play), `time`, `date`, `uptime`, `meeting`,
+mute, right-click for the output menu (see [Menus](#menus)); it follows the volume keys too, and its icon turns to AirPods or headphones while they play), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
 `awake`, `wifi`, `battery` (its icon follows the charge, a bolt while
 charging, a plug when held on the adapter; red at `alertBelow`, 20 unless set,
@@ -271,7 +271,7 @@ muted by turning its input volume to zero, and unmuting puts the level back.
 `wifi` shows the Wi-Fi icon, NONE when it isn't joined to a network and OFF
 when Wi-Fi is off. Click it for nearby networks, the joined one first with a
 `●`, and pick one to join; a network with a password joins only once you've
-joined it from the Wi-Fi menu, as Kurodeck never sees passwords. The last row
+joined it from the Wi-Fi menu, as Kurodeck never sees passwords. Tab
 turns Wi-Fi off; while it's off, the click offers to turn it on. macOS shows
 network names only to apps with Location, so the first click asks for it;
 turned down, a click opens the setting.
@@ -291,17 +291,16 @@ with what you typed first), then click an app or pick one with the arrows and
 Return; Esc closes it. Bind `launcher` to a key to open the same list
 without the mouse: under the bar's `launcher` item while the HUD shows it,
 otherwise near the top of the screen with the pointer.
-Click the Kurodeck mark at the bar's left end for Lock, Sleep, Quit all apps,
-Quit all apps and restart, Quit all apps and shut down, Theme and Edit config; the
-restart and shutdown ask again first. Theme lists the presets and writes the
+Click the Kurodeck mark at the bar's left end for the power arc (see
+[Menus](#menus)): Lock, Sleep, Theme and Config on the inner ring, Quit all,
+Restart and Shut down on the outer one, which you hold to confirm. Theme lists the presets and writes the
 one you pick to the config's `theme` (or its `base`, if `theme` sets colours of
-its own, which stay), and the bar scrambles into the new colours. No row is picked until you use the arrows or click, so a stray
-Return does nothing. Each app quits as with Cmd-Q, so one with unsaved work
+its own, which stay), and the bar scrambles into the new colours. Each app quits as with Cmd-Q, so one with unsaved work
 asks first; Finder and Kurodeck stay. A restart or shutdown waits until every
 app has gone, so none of them reopens at the next login (Finder's windows and
 Kurodeck itself may). On a bar, the boot log comes back listing each app as it
 closes, and the bar sweeps away before the Mac goes off. While it waits, the
-mark offers to cancel it; after 30 seconds it gives up, with the apps still
+mark's arc shows only Cancel; after 30 seconds it gives up, with the apps still
 open in red on the log (or a note naming them, without a bar). macOS asks once to
 let Kurodeck control System Events, which does the restart or shutdown.
 `meeting` is the event on now or next today, from the accounts in the
@@ -428,6 +427,34 @@ flashes a thin border in the colour over its slot:
 `profileDir`. Bind it to a key, as `"w": "send heliumWork"`. It reads the page
 by AppleScript, so macOS asks once to let Kurodeck control the browser.
 
+## Menus
+
+A click or right-click on a bar item opens its menu as a panel under it. From
+the top: the menu's path, with a prompt when it filters; what the menu controls,
+if anything (the music card, or the output level); the rows; and the keys it
+takes, drawn as key caps. A row has a light for what's on, numbers for a queue,
+an icon, a second line, and a reading on the right. The arrows move, Return picks,
+Esc closes, and a click picks too.
+
+Menus of names filter as you type: the launcher, apps, windows, Wi-Fi networks,
+coding agents, music folders and the queue. Every word must appear, and names
+starting with what you typed come first. Short menus don't filter, so their
+letter keys can act: in the output menu M mutes the mic.
+
+Right-click `volume` for the output menu: a meter of the level (MUTED or FIXED
+when it can't be changed), then the outputs grouped under Headphones, Speakers,
+Displays and Other, the one in use lit and those with a fixed level marked, and
+the mic under Input. Return switches output, Left and Right step the level, M
+mutes or unmutes the mic, and picking the mic's row does the same. The meter
+follows the volume keys while it's open.
+
+The mark opens an arc instead: two rings, flush with the screen's edge, each
+segment numbered. Up and Down change ring, Left and Right move along it, 1 to 7
+jump, Return acts and Esc closes; a click works too. Quit all, Restart and Shut
+down are held to confirm: hold Return or the mouse for 1.5 seconds while the
+edge fills red, and a card says what will happen ("Quits 6 apps first").
+Letting go early cancels.
+
 ## Music
 
 `music` plays a folder of audio files (MP3, AAC and ALAC in M4A, FLAC, WAV, AIFF, CAF),
@@ -447,9 +474,12 @@ there's none yet, and starting over after the last track), `music next` and
 seconds in), and `music shuffle`
 shuffles what comes after the current track, or puts it back in order. On the
 HUD, the `music` item shows the track: click it to play or pause, scroll it to
-skip, and right-click it to list the queue. The list opens at the playing
-track (marked ●), in play order, and filters as you type; pick a track to
-play it. Its top rows turn shuffle on or off and go back to the folders.
+skip, and right-click it to list the queue. Over the list, a card shows the
+cover, title, artist and album, the track's progress and buttons to go back,
+play or pause, and skip; it keeps time while open. The list is in play order,
+numbered, and opens at the playing track, NOW, with the rest marked by how far
+away they are (+1, −2). It filters as you type; Return plays a track, Shift-Return
+plays it next, Tab turns shuffle on or off, and Shift-Tab goes back to the folders.
 Before anything is queued, right-click picks a folder. Saving the config doesn't stop
 the music.
 

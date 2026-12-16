@@ -1137,7 +1137,6 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     // update: two songs called Rain differ by their folders.
     private var ids: [String] = []
     private var preselect: Int?
-    private var actions: Int
     private let pick: (Int) -> Void
     private var shown: [Int] = []
     // Where each shown row starts, and how tall it is.
@@ -1235,7 +1234,6 @@ private final class Picker: NSObject, NSTextFieldDelegate {
 
     init(menu: Menu, keeping: Kept?, pick: @escaping (Int) -> Void) {
         preselect = menu.preselect
-        actions = menu.actions
         filters = menu.filters
         self.pick = pick
         let width = Self.width, pad = HudPopup.pad
@@ -1326,7 +1324,6 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         names = menu.names
         ids = menu.items.map { if case let .row(r) = $0 { r.name + "\u{0}" + (r.sub ?? "") } else { "" } }
         preselect = menu.preselect
-        actions = menu.actions
         let rows = items.compactMap { if case let .row(r) = $0 { r } else { nil } }
         markerW = rows.contains { $0.marker != .none } ? 20 : 0
         glyphW = rows.contains { $0.glyph != nil } ? 22 : 0
@@ -1430,7 +1427,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private func refilter(keep: String? = nil, scrolledTo y: CGFloat? = nil) {
         // Rules and headings drop out of a filtered list, which has no groups left to part.
         let query = field.stringValue
-        shown = pickerMatches(names, query, actions: actions)
+        shown = pickerMatches(names, query)
         heights = shown.map { Self.height(items[$0]) }
         tops = heights.reduce(into: [0]) { $0.append($0.last! + $1) }.dropLast()
         rows.values.forEach { $0.removeFromSuperview() }
@@ -1445,8 +1442,8 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         // A row picked deep in the list sits a few rows down, not at the bottom edge.
         let top = y ?? (query.isEmpty && shown.indices.contains(selected) ? max(0, tops[selected] - 27 * 3) : 0)
         list.scroll(NSPoint(x: 0, y: max(0, min(top, list.frame.height - scroll.contentSize.height))))
-        let total = items.indices.filter { $0 >= actions && Self.isRow(items[$0]) }.count
-        let matching = shown.filter { $0 >= actions && Self.isRow(items[$0]) }.count
+        let total = items.indices.filter { Self.isRow(items[$0]) }.count
+        let matching = shown.filter { Self.isRow(items[$0]) }.count
         count.stringValue = query.isEmpty ? "\(total)" : "\(matching) / \(total)"
         placeCaret()
         placeRows()

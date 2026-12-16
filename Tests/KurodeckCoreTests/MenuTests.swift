@@ -81,7 +81,6 @@ struct MenuTests {
         engine.handle(.picked(1))
         _ = try engine.run(.music(.tracks))
         let menu = try last(s)
-        #expect(menu.actions == 0)
         #expect(menu.items == [.row(MenuRow("One", meta: "NOW", marker: .number("01"), tone: .current))])
         #expect(menu.keys.map(\.id) == ["play", "next", "shuffle", "folders"])
     }

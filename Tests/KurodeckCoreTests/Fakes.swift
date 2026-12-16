@@ -250,7 +250,6 @@ final class FakePlatform: Platform {
     private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
     private(set) var pickerOpen: String?
     var preselected: [Int?] { menus.map(\.preselect) }
-    var actions: [Int] { menus.map(\.actions) }
     func toggleMenu(_ menu: Menu, under item: Int?) {
         menus.append(menu)
         pickers.append((menu.title, menu.items.map(Self.flat), item))

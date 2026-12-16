@@ -10,19 +10,16 @@ public struct Menu: Sendable, Equatable {
     // The item picked on opening; nil leaves Return doing nothing until an
     // arrow or a filter picks one.
     public var preselect: Int?
-    // The first `actions` items act rather than choose, so a filter leaves them out.
-    public var actions: Int
     public var keys: [MenuKey]
     // Between the header and the rows, for what the menu controls.
     public var instrument: MenuInstrument?
 
-    public init(title: String, items: [MenuItem] = [], filters: Bool = false, preselect: Int? = 0, actions: Int = 0,
+    public init(title: String, items: [MenuItem] = [], filters: Bool = false, preselect: Int? = 0,
                 keys: [MenuKey] = [], instrument: MenuInstrument? = nil) {
         self.title = title
         self.items = items
         self.filters = filters
         self.preselect = preselect
-        self.actions = actions
         self.keys = keys
         self.instrument = instrument
     }
