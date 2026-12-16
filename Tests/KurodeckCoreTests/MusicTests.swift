@@ -128,25 +128,40 @@ struct MusicTests {
         engine.handle(.hudRightClicked(0))
         let picker = try #require(s.platform.pickers.last)
         #expect(picker.title == "queue/Album")
-        #expect(s.platform.actions.last == Music.tracksHead)
-        #expect(picker.choices == ["◂ Folders", "Shuffle\tOFF", "", "One", "● Two", "Ten"])
-        #expect(s.platform.preselected.last == Music.tracksHead + 1)
-        engine.handle(.picked(Music.tracksHead + 2))
+        #expect(picker.choices == ["One", "● Two", "Ten"])
+        #expect(s.platform.preselected.last == 1)
+        engine.handle(.picked(2))
         #expect(s.platform.playing == file("Album/10 Ten.mp3"))
     }
 
-    @Test func theTrackListShufflesAndGoesBackToTheFolders() throws {
+    @Test func tabShufflesTheOpenQueueAndShiftTabGoesBackToTheFolders() throws {
         let (s, engine) = try scene()
         try playAlbum(s, engine)
         _ = try engine.run(.music(.tracks))
-        s.platform.closePicker()
-        engine.handle(.picked(1))
+        #expect(s.platform.menus.last?.keys.map(\.on) == [.return, .shiftReturn, .tab, .shiftTab])
+        engine.handle(.menuKey("shuffle", row: 0))
         #expect(engine.music.shuffle)
         #expect(s.platform.playing == file("Album/1 One.flac"))
-        #expect(s.platform.pickers.last?.choices.prefix(4) == ["◂ Folders", "Shuffle\tON", "", "● One"])
-        s.platform.closePicker()
-        engine.handle(.picked(0))
+        // The list stays open, redrawn in the new order with the key's new name.
+        let update = try #require(s.platform.menuUpdates.last)
+        #expect(update.items.first == .row("One", marker: .on))
+        #expect(update.keys.first { $0.id == "shuffle" }?.name == "shuffle on")
+        engine.handle(.menuKey("folders", row: nil))
         #expect(s.platform.pickers.last?.title == "music")
+    }
+
+    @Test func shiftReturnPlaysTheSelectedTrackNext() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.tracks))
+        engine.handle(.menuKey("next", row: 2))
+        #expect(engine.music.tracks == [file("Album/1 One.flac"), file("Album/10 Ten.mp3"), file("Album/2 Two.mp3")])
+        #expect(s.platform.menuUpdates.last?.items.map { if case let .row(r) = $0 { r.name } else { "" } } == ["One", "Ten", "Two"])
+        engine.handle(.audioEnded)
+        #expect(s.platform.playing == file("Album/10 Ten.mp3"))
+        // The one playing stays where it is.
+        engine.music.playNext(file("Album/10 Ten.mp3"))
+        #expect(engine.music.tracks[1] == file("Album/10 Ten.mp3"))
     }
 
     @Test(arguments: [
@@ -183,7 +198,7 @@ struct MusicTests {
         s.platform.closePicker()
         engine.handle(.picked(0))
         _ = try engine.run(.music(.tracks))
-        #expect(s.platform.pickers.last?.choices.dropFirst(Music.tracksHead) == ["● Rain\tA", "Rain\tB", "Sun ny", "99 Luftballons", "Other"])
+        #expect(s.platform.pickers.last?.choices == ["● Rain\tA", "Rain\tB", "Sun ny", "99 Luftballons", "Other"])
     }
 
     @Test func aPickPlaysTheTrackListedEvenAfterAShuffle() throws {
@@ -192,7 +207,7 @@ struct MusicTests {
         _ = try engine.run(.music(.tracks))
         _ = try engine.run(.music(.shuffle))
         s.platform.closePicker()
-        engine.handle(.picked(Music.tracksHead + 2))
+        engine.handle(.picked(2))
         #expect(s.platform.playing == file("Album/10 Ten.mp3"))
     }
 
@@ -204,7 +219,7 @@ struct MusicTests {
         _ = try engine.run(.music(.tracks))
         s.platform.closePicker()
         let plays = s.platform.plays
-        engine.handle(.picked(Music.tracksHead))
+        engine.handle(.picked(0))
         #expect(engine.music.playing)
         #expect(s.platform.plays == plays)
     }

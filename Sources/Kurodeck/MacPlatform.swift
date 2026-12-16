@@ -667,6 +667,7 @@ final class MacPlatform: Platform {
     func toggleMenu(_ menu: Menu, under item: Int?) { HudPopup.toggle(item: item, menu: menu) }
     func toggleArc(_ arc: Arc) { ArcMenu.toggle(arc) }
     func updateMenu(_ menu: Menu) { HudPopup.update(menu: menu) }
+    func dismissMenu(_ title: String) { if HudPopup.showing(title: title) { HudPopup.close() } }
 
     func pickerShowing(_ title: String) -> Bool { HudPopup.showing(title: title) }
 

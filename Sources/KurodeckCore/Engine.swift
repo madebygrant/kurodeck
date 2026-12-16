@@ -188,8 +188,16 @@ public final class Engine {
             hud?.scrolled(i, delta)
         case let .hudTabClicked(i, tab):
             hud?.tabClicked(i, tab: tab)
-        case .menuKey:
-            break
+        case let .menuKey(id, row):
+            switch picking {
+            case let .tracks(listed): music.trackKey(id, row: row, listed: listed)
+            case .outputs: outputKey(id)
+            case .wifi where id == "off":
+                platform.dismissMenu(Self.wifiTitle)
+                platform.setWiFiPower(false)
+                hud?.refresh()
+            default: break
+            }
         case let .arcPicked(i):
             guard arcShown.indices.contains(i) else { break }
             switch arcShown[i] {
@@ -231,9 +239,6 @@ public final class Engine {
                     self?.hud?.wifiNote(ok ? nil : .failed, for: Hud.wifiFailedFor)
                     if !ok { self?.platform.showAlert(Notice("Couldn't join \(net.name)", Self.wifiJoinHelp)) }
                 }
-            case let .wifi(rows) where i == rows.count:
-                platform.setWiFiPower(false)
-                hud?.refresh()
             case .wifiOn where i == 0:
                 platform.setWiFiPower(true)
                 hud?.refresh()
@@ -580,7 +585,30 @@ public final class Engine {
         if platform.pickerShowing(Self.outputsTitle) { return platform.closeMenu(Self.outputsTitle, under: item) }
         let outputs = platform.audioOutputs
         let rows: [MenuItem] = outputs.map { .row($0.name, marker: $0.current ? .on : .none) }
-        toggleMenu(.outputs(outputs), Menu(title: Self.outputsTitle, items: rows), under: item)
+        toggleMenu(.outputs(outputs), Menu(title: Self.outputsTitle, items: rows, keys: outputKeys), under: item)
+    }
+
+    private var outputKeys: [MenuKey] {
+        [MenuKey("switch", on: .return, name: "switch"), MenuKey("quieter", on: .left, name: nil),
+         MenuKey("louder", on: .right, name: "level", label: "←→"),
+         MenuKey("mic", on: .char("m"), name: platform.micMuted == true ? "unmute mic" : "mute mic")]
+    }
+
+    static let levelStep = 0.05
+
+    private func outputKey(_ id: String) {
+        switch id {
+        case "quieter", "louder":
+            guard let v = platform.volume else { return }
+            platform.setVolume(min(1, max(0, v.level + (id == "louder" ? Self.levelStep : -Self.levelStep))))
+            if v.muted { platform.setMuted(false) }
+        case "mic": toggleMic()
+        default: return
+        }
+        hud?.refresh()
+        let outputs = platform.audioOutputs
+        updateMenu(.outputs(outputs), Menu(title: Self.outputsTitle, items: outputs.map { .row($0.name, marker: $0.current ? .on : .none) },
+                                           keys: outputKeys))
     }
 
     @discardableResult
@@ -623,12 +651,20 @@ public final class Engine {
                 items += group.map { .row($0.secure ? $0.name : "\($0.name) (open)", marker: $0.current ? .on : .none) }
                 rows += group.map { $0 }
             }
-            toggleMenu(.wifi(rows), Menu(title: Self.wifiTitle, items: items + [.row("Turn Wi-Fi off")], filters: true), under: item)
+            let keys = [MenuKey("join", on: .return, name: "join"), MenuKey("off", on: .tab, name: "wi-fi off")]
+            toggleMenu(.wifi(rows), Menu(title: Self.wifiTitle, items: items, filters: true, keys: keys), under: item)
         }
     }
 
     static let windowsTitle = "windows"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
+
+    // The open menu's new contents; a pick then reads the new list.
+    func updateMenu(_ what: Picking, _ menu: Menu) {
+        guard platform.pickerShowing(menu.title) else { return }
+        picking = what
+        platform.updateMenu(menu)
+    }
 
     func toggleMenu(_ what: Picking, _ menu: Menu, under item: Int?) {
         picking = what

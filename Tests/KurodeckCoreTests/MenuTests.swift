@@ -73,15 +73,31 @@ struct MenuTests {
         #expect(try last(s).items == [.row("Keyboard", marker: .on)])
     }
 
-    @Test func theQueuesActionsStayOutOfTheFilter() throws {
+    @Test func theQueueHasOnlySongsItsActionsAreKeys() throws {
         let (s, engine) = try scene(#"["music"]"#)
         _ = try engine.run(.music(.pick))
         s.platform.closePicker()
         engine.handle(.picked(1))
         _ = try engine.run(.music(.tracks))
         let menu = try last(s)
-        #expect(menu.actions == Music.tracksHead)
-        #expect(menu.items[Music.tracksHead] == .row("One", marker: .on))
+        #expect(menu.actions == 0)
+        #expect(menu.items == [.row("One", marker: .on)])
+        #expect(menu.keys.map(\.id) == ["play", "next", "shuffle", "folders"])
+    }
+
+    @Test func theOutputMenuStepsTheLevelAndMutesTheMic() throws {
+        let (s, engine) = try scene(#"["volume"]"#)
+        s.platform.audioOutputs = [AudioOutput(id: 1, name: "Speakers", current: true)]
+        s.platform.micMuted = false
+        engine.handle(.hudRightClicked(0))
+        engine.handle(.menuKey("louder", row: 0))
+        #expect(abs((s.platform.volume?.level ?? 0) - 0.55) < 0.0001)
+        engine.handle(.menuKey("quieter", row: 0))
+        engine.handle(.menuKey("quieter", row: 0))
+        #expect(abs((s.platform.volume?.level ?? 0) - 0.45) < 0.0001)
+        engine.handle(.menuKey("mic", row: nil))
+        #expect(s.platform.micMuted == true)
+        #expect(s.platform.menuUpdates.last?.keys.first { $0.id == "mic" }?.name == "unmute mic")
     }
 
     @Test func whatMatchedIsFoundIgnoringCase() {
@@ -90,21 +106,22 @@ struct MenuTests {
         #expect(pickerHighlights("Gom Jabbar", "").isEmpty)
     }
 
-    @Test func wifiGroupsTheCurrentNetworkAndTurnsOffFromTheLastRow() throws {
+    @Test func wifiGroupsTheCurrentNetworkAndTabTurnsItOff() throws {
         let (s, engine) = try scene(#"["wifi"]"#)
         engine.handle(.hudClicked(0))
         s.platform.wifiScans.first?([WiFiNetwork(name: "Attic", secure: true, current: false)])
         // Not joined to any: no Current heading.
-        #expect(try last(s).items == [.heading("Nearby"), .row("Attic"), .row("Turn Wi-Fi off")])
+        #expect(try last(s).items == [.heading("Nearby"), .row("Attic")])
         engine.handle(.picked(0))
         #expect(s.platform.wifiJoins.isEmpty)
-        engine.handle(.picked(2))
+        engine.handle(.menuKey("off", row: 1))
         #expect(s.platform.wifiPower == [false])
+        #expect(!s.platform.pickerShowing(Engine.wifiTitle))
     }
 
     @Test func aMenuKeyWithNoMenuOpenDoesNothing() throws {
         let (s, engine) = try scene(#"["music"]"#)
-        engine.handle(.menuKey("shuffle"))
+        engine.handle(.menuKey("shuffle", row: nil))
         #expect(s.platform.menus.isEmpty)
         #expect(engine.music.shuffle == false)
     }

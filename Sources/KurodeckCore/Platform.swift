@@ -71,8 +71,8 @@ public enum PlatformEvent: Sendable {
     case hudTabClicked(Int, tab: Int)
     // An item picked in a `toggleMenu` menu, numbered from 0 in its items.
     case picked(Int)
-    // One of the open menu's keys, by its id.
-    case menuKey(String)
+    // One of the open menu's keys, by its id, with the item selected when pressed.
+    case menuKey(String, row: Int?)
     // A segment of the mark's arc, numbered from 0 ring by ring.
     case arcPicked(Int)
     // A right click on a HUD item.
@@ -290,6 +290,9 @@ public protocol Platform: AnyObject {
     func toggleMenu(_ menu: Menu, under item: Int?)
     // New contents for the menu with that title if it's open; otherwise nothing.
     func updateMenu(_ menu: Menu)
+    // Closes the menu with that title, whichever bar it hangs from; a toggle
+    // would move it to the bar under the pointer instead.
+    func dismissMenu(_ title: String)
     // The arc from the bar's mark; open already, it closes. A pick closes it and
     // posts `arcPicked`.
     func toggleArc(_ arc: Arc)

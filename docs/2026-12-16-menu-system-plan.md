@@ -37,7 +37,7 @@ Today the engine sends every menu to the window code as a list of strings: a tab
 
 **Exit criterion:** all 13 menus open in the new frame, checked with one screenshot each. Arrows, Return, Esc, filtering and clicking work as before.
 
-## Wave 3: Actions become keys
+## Wave 3: Actions become keys [done 2026-12-16]
 **Why here:** the footer exists now (2.5), so action rows can leave the list without anything becoming unreachable. This must land before the instruments, which assume the actions have moved out of the rows. Size: medium.
 
 - **3.1** Queue: ⇥ toggles shuffle. Remove the "◂ Folders" and "Shuffle" rows and the `tracksHead` offset (`Music.swift:96-150`). `[risk: visible]`

@@ -111,14 +111,19 @@ final class Music {
     }
 
     var tracksTitle: String { "queue/" + (folder ?? root).lastPathComponent }
-    // Back to the folders, shuffle, and a rule, above the tracks.
-    static let tracksHead = 3
-    // Where the list opened, so a shuffle reopens it there.
+    // Where the list opened, so going back to the folders opens them there.
     private var listedUnder: Int?
 
-    // In play order, so a shuffled queue shows what's coming.
     private func listTracks(under item: Int?) {
         listedUnder = item
+        engine.toggleMenu(.tracks(tracks), tracksMenu, under: item)
+    }
+
+    // The open list, after a key changed the queue under it.
+    private func relist() { engine.updateMenu(.tracks(tracks), tracksMenu) }
+
+    // In play order, so a shuffled queue shows what's coming.
+    private var tracksMenu: Menu {
         // A tab in a label draws as a wide gap.
         let titles = tracks.map { name($0).replacingOccurrences(of: "\t", with: " ") }
         var seen: [String: Int] = [:]
@@ -129,9 +134,32 @@ final class Music {
             let folder = seen[title, default: 0] > 1 ? url.deletingLastPathComponent().lastPathComponent : nil
             return .row(title, meta: folder, marker: i == index ? .on : .none)
         }
-        let head: [MenuItem] = [.row("◂ Folders"), .row("Shuffle", meta: shuffle ? "ON" : "OFF"), .rule]
-        engine.toggleMenu(.tracks(tracks), Menu(title: tracksTitle, items: head + rows, filters: true,
-                                                preselect: Self.tracksHead + index, actions: Self.tracksHead), under: item)
+        let keys = [MenuKey("play", on: .return, name: "play"), MenuKey("next", on: .shiftReturn, name: "next"),
+                    MenuKey("shuffle", on: .tab, name: shuffle ? "shuffle on" : "shuffle off"),
+                    MenuKey("folders", on: .shiftTab, name: "folders")]
+        return Menu(title: tracksTitle, items: rows, filters: true, preselect: index, keys: keys)
+    }
+
+    func trackKey(_ id: String, row: Int?, listed: [URL]) {
+        switch id {
+        case "shuffle":
+            toggleShuffle()
+            relist()
+        case "folders": pick(under: listedUnder)
+        case "next":
+            guard let row, listed.indices.contains(row) else { return }
+            playNext(listed[row])
+            relist()
+        default: break
+        }
+    }
+
+    // Moved to just after the playing track; the playing one stays put.
+    func playNext(_ url: URL) {
+        guard let from = tracks.firstIndex(of: url), from != index else { return }
+        tracks.remove(at: from)
+        if from < index { index -= 1 }
+        tracks.insert(url, at: index + 1)
     }
 
     // From the file name, as reading every file's tags would be slow and would
@@ -154,19 +182,11 @@ final class Music {
 
     // By file, as a shuffle while the list was open reorders the queue under it.
     func pickedTrackRow(_ row: Int, listed: [URL]) {
-        switch row {
-        case 0: pick(under: listedUnder)
-        case 1:
-            toggleShuffle()
-            listTracks(under: listedUnder)
-        case let r where listed.indices.contains(r - Self.tracksHead):
-            guard let i = tracks.firstIndex(of: listed[r - Self.tracksHead]) else { return }
-            // The track already playing carries on; a paused one resumes.
-            if i == index, !stopped { return playing ? () : toggle(under: nil) }
-            index = i
-            start()
-        default: break
-        }
+        guard listed.indices.contains(row), let i = tracks.firstIndex(of: listed[row]) else { return }
+        // The track already playing carries on; a paused one resumes.
+        if i == index, !stopped { return playing ? () : toggle(under: nil) }
+        index = i
+        start()
     }
 
     func play(folder: URL) {

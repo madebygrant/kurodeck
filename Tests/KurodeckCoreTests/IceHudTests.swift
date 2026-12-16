@@ -1139,7 +1139,7 @@ struct HudTests {
         s.platform.wifiScans.first?([WiFiNetwork(name: "Cafe", secure: false, current: false),
                                      WiFiNetwork(name: "Home", secure: true, current: true),
                                      WiFiNetwork(name: "Attic", secure: true, current: false)])
-        #expect(s.platform.pickers.last?.choices == ["# Current", "● Home", "# Nearby", "Attic", "Cafe (open)", "Turn Wi-Fi off"])
+        #expect(s.platform.pickers.last?.choices == ["# Current", "● Home", "# Nearby", "Attic", "Cafe (open)"])
         engine.handle(.picked(3))
         #expect(s.platform.wifiJoins.map(\.name) == ["Attic"])
         #expect(s.platform.hud?.left.first?.value == "JOINING")

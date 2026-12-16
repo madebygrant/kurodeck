@@ -841,7 +841,8 @@ enum HudPopup {
         ArcMenu.close()
         let title = menu.title
         // The bar the item is on, which on a split bar can be another screen's.
-        let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }
+        // A menu opened from another, by its key, takes that one's bar.
+        let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? openOn ?? HudWindow.barUnderPointer) }
         let anchor = found?.frame
         let key = anchor == nil ? floating : item!
         if open == key, openTitle == title, anchor == nil || openOn === found?.bar { return close() }
@@ -1125,8 +1126,13 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private let list = FlippedView()
     private let scroll: NSScrollView
     private var items: [MenuItem] = []
-    // The rows' names, which say which row is which across an update.
+    private var keys: [MenuKey] = []
+    private let footer = NSView()
+    // The rows' names, for the filter.
     private var names: [String] = []
+    // Name and readings together, which say which row is which across an
+    // update: two songs called Rain differ by their folders.
+    private var ids: [String] = []
     private var preselect: Int?
     private var actions: Int
     private let pick: (Int) -> Void
@@ -1142,9 +1148,37 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var markerW: CGFloat = 0
     private var glyphW: CGFloat = 0
     static let width: CGFloat = 360
-    private static let headerH: CGFloat = 44, footerH: CGFloat = 40, padY: CGFloat = 6
+    private static let headerH: CGFloat = 44, padY: CGFloat = 6, keyLineH: CGFloat = 32, capH: CGFloat = 22
+    // The system font: the theme's mono may lack ⇥ ⇧ ↵, and its stand-ins are tiny.
+    private static var capFont: NSFont { NSFont.systemFont(ofSize: 13, weight: .medium) }
 
-    // What's typed, and the name of the row picked.
+    // Each named key's line and left edge, wrapping onto another line when the next won't fit.
+    private static func keyLayout(_ keys: [MenuKey]) -> (spots: [(key: MenuKey, x: CGFloat, line: Int)], lines: Int) {
+        let pad = HudPopup.pad
+        var spots: [(MenuKey, CGFloat, Int)] = [], x = pad, line = 0
+        for key in keys {
+            guard let name = key.name else { continue }
+            let w = capWidth(key) + 5 + (name as NSString).size(withAttributes: [.font: Theme.mono(11)]).width
+            if x > pad, x + w > width - pad {
+                line += 1
+                x = pad
+            }
+            spots.append((key, x, line))
+            x += w + 12
+        }
+        return (spots, spots.isEmpty ? 0 : line + 1)
+    }
+
+    private static func capWidth(_ key: MenuKey) -> CGFloat {
+        max(ceil((key.shown as NSString).size(withAttributes: [.font: capFont]).width) + 12, capH)
+    }
+
+    private static func footerHeight(_ keys: [MenuKey]) -> CGFloat {
+        let lines = keyLayout(keys).lines
+        return lines == 0 ? 0 : CGFloat(lines) * keyLineH + 8
+    }
+
+    // What's typed, and which row is picked.
     typealias Kept = (query: String, name: String?)
 
     private static func height(_ item: MenuItem) -> CGFloat {
@@ -1158,7 +1192,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private static func size(_ menu: Menu) -> (height: CGFloat, listH: CGFloat) {
         // Sized for the whole list, so it doesn't jump as the filter narrows.
         let listH = menu.items.prefix(HudPopup.maxLines).reduce(0) { $0 + height($1) }
-        return (headerH + listH + padY * 2 + (menu.keys.isEmpty ? 0 : footerH), listH)
+        return (headerH + listH + padY * 2 + footerHeight(menu.keys), listH)
     }
 
     init(menu: Menu, keeping: Kept?, pick: @escaping (Int) -> Void) {
@@ -1169,8 +1203,8 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         let width = Self.width, pad = HudPopup.pad
         let (height, listH) = Self.size(menu)
         view = HudPopup.chrome(width: width, height: height, header: nil)
-        let footer: CGFloat = menu.keys.isEmpty ? 0 : Self.footerH
-        scroll = NSScrollView(frame: NSRect(x: 1, y: footer + Self.padY, width: width - 2, height: listH))
+        let footerSpace = Self.footerHeight(menu.keys)
+        scroll = NSScrollView(frame: NSRect(x: 1, y: footerSpace + Self.padY, width: width - 2, height: listH))
         super.init()
 
         // The header: where you are, and the prompt when the list filters.
@@ -1219,7 +1253,8 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         rule.wantsLayer = true
         rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.25).cgColor
         view.addSubview(rule)
-        if !menu.keys.isEmpty { addFooter(menu.keys) }
+        footer.frame = NSRect(x: 0, y: 0, width: width, height: footerSpace)
+        view.addSubview(footer)
 
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = menu.items.count > HudPopup.maxLines
@@ -1235,8 +1270,11 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     }
 
     private func take(_ menu: Menu) {
+        if menu.keys != keys { drawFooter(menu.keys) }
+        keys = menu.keys
         items = menu.items
         names = menu.names
+        ids = menu.items.map { if case let .row(r) = $0 { r.name + "\u{0}" + (r.meta ?? "") } else { "" } }
         preselect = menu.preselect
         actions = menu.actions
         let rows = items.compactMap { if case let .row(r) = $0 { r } else { nil } }
@@ -1244,26 +1282,30 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         glyphW = rows.contains { $0.glyph != nil } ? 22 : 0
     }
 
-    private func addFooter(_ keys: [MenuKey]) {
+    // The keys with names, as caps; redrawn when an update changes one.
+    private func drawFooter(_ keys: [MenuKey]) {
+        footer.subviews.forEach { $0.removeFromSuperview() }
+        let height = Self.footerHeight(keys)
+        footer.frame.size.height = height
+        guard height > 0 else { return }
         let pad = HudPopup.pad
-        let rule = NSView(frame: NSRect(x: pad, y: Self.footerH, width: Self.width - pad * 2, height: 1))
+        let rule = NSView(frame: NSRect(x: pad, y: height - 1, width: Self.width - pad * 2, height: 1))
         rule.wantsLayer = true
         rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
-        view.addSubview(rule)
-        var x = pad
-        for key in keys {
-            let cap = HudPopup.field(key.key, Theme.mono(10), Theme.soft)
-            let box = NSView(frame: NSRect(x: x, y: ((Self.footerH - 18) / 2).rounded(), width: cap.frame.width + 10, height: 18))
+        footer.addSubview(rule)
+        for (key, x, line) in Self.keyLayout(keys).spots {
+            let mid = (height - 4 - (CGFloat(line) + 0.5) * Self.keyLineH).rounded()
+            let cap = HudPopup.field(key.shown, Self.capFont, Theme.bright)
+            let box = NSView(frame: NSRect(x: x, y: mid - Self.capH / 2, width: Self.capWidth(key), height: Self.capH))
             box.wantsLayer = true
             box.layer?.borderColor = Theme.muted.withAlphaComponent(0.6).cgColor
             box.layer?.borderWidth = 1
-            cap.setFrameOrigin(NSPoint(x: 5, y: ((18 - cap.frame.height) / 2).rounded()))
+            cap.setFrameOrigin(NSPoint(x: ((box.frame.width - cap.frame.width) / 2).rounded(), y: ((Self.capH - cap.frame.height) / 2).rounded()))
             box.addSubview(cap)
-            view.addSubview(box)
-            let name = HudPopup.field(key.name, Theme.mono(10), Theme.muted)
-            name.setFrameOrigin(NSPoint(x: box.frame.maxX + 5, y: ((Self.footerH - name.frame.height) / 2).rounded()))
-            view.addSubview(name)
-            x = name.frame.maxX + 12
+            footer.addSubview(box)
+            let name = HudPopup.field(key.name ?? "", Theme.mono(11), Theme.soft)
+            name.setFrameOrigin(NSPoint(x: box.frame.maxX + 5, y: (mid - name.frame.height / 2).rounded()))
+            footer.addSubview(name)
         }
     }
 
@@ -1298,7 +1340,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         caret.frame = NSRect(x: field.frame.minX + 2 + min(typed, field.frame.width - 10), y: field.frame.minY + 2, width: 7, height: 16)
     }
 
-    var kept: Kept { (field.stringValue, shown.indices.contains(selected) ? names[shown[selected]] : nil) }
+    var kept: Kept { (field.stringValue, shown.indices.contains(selected) ? ids[shown[selected]] : nil) }
 
     func fits(_ menu: Menu) -> Bool {
         menu.filters == filters && Self.size(menu).height == view.frame.height
@@ -1323,7 +1365,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         // At least the scroll's height: a shorter list would sit at its bottom.
         list.frame = NSRect(x: 0, y: 0, width: scroll.frame.width, height: max(heights.reduce(0, +), scroll.frame.height))
         // Typing to filter is a choice, so it picks the first match.
-        if let keep, let n = shown.indices.first(where: { pickable($0) && names[shown[$0]] == keep }) { selected = n }
+        if let keep, let n = shown.indices.first(where: { pickable($0) && ids[shown[$0]] == keep }) { selected = n }
         else if !query.isEmpty { selected = step(from: -1, by: 1) }
         else if let p = preselect { selected = if let n = shown.firstIndex(of: p), pickable(n) { n } else { step(from: -1, by: 1) } }
         else { selected = -1 }
@@ -1475,8 +1517,23 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_ obj: Notification) {
-        guard filters else { return field.stringValue = "" }
+        guard filters else {
+            // Nothing to filter, so a letter is one of the menu's keys or nothing.
+            // Cleared first, as the key may redraw the list, which reads the field.
+            let c = field.stringValue.last
+            field.stringValue = ""
+            if let c { press(.char(Character(c.lowercased()))) }
+            return
+        }
         refilter()
+    }
+
+    // The menu's key for that, sent with the item selected; false if it has none.
+    @discardableResult
+    private func press(_ trigger: MenuKey.Trigger) -> Bool {
+        guard trigger != .return, let key = keys.first(where: { $0.on == trigger }) else { return false }
+        HudWindow.onEvent?(.menuKey(key.id, row: shown.indices.contains(selected) ? shown[selected] : nil))
+        return true
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -1486,8 +1543,20 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.moveUp(_:)):
             selected = selected < 0 ? step(from: -1, by: 1) : step(from: selected, by: -1)
         case #selector(NSResponder.insertNewline(_:)):
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true, press(.shiftReturn) { return true }
             if shown.indices.contains(selected) { pick(shown[selected]) }
             return true
+        // Tab would move focus out of the field; with no key for it, nothing.
+        case #selector(NSResponder.insertTab(_:)):
+            press(.tab)
+            return true
+        case #selector(NSResponder.insertBacktab(_:)):
+            press(.shiftTab)
+            return true
+        case #selector(NSResponder.moveLeft(_:)):
+            return press(.left)
+        case #selector(NSResponder.moveRight(_:)):
+            return press(.right)
         case #selector(NSResponder.cancelOperation(_:)):
             HudPopup.close()
             return true

@@ -269,6 +269,7 @@ final class FakePlatform: Platform {
     }
     private(set) var menuUpdates: [Menu] = []
     func updateMenu(_ menu: Menu) { menuUpdates.append(menu) }
+    func dismissMenu(_ title: String) { if pickerOpen == title { pickerOpen = nil } }
     // As the list drew rows before menus had parts: a dot for lit, a tab before the
     // dimmed right-hand text, "" for a rule. Existing tests compare against these.
     static func flat(_ item: MenuItem) -> String {

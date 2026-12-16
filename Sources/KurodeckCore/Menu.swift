@@ -74,17 +74,42 @@ public struct MenuRow: Sendable, Equatable {
     }
 }
 
-// A key that acts on the open menu, shown in its footer; `id` comes back in `menuKey`.
+// A key that acts on the open menu; `id` comes back in `menuKey`. Shown in the
+// footer when it has a name, as `label` or the key's own symbol.
 public struct MenuKey: Sendable, Equatable {
-    public let id: String
-    public let key: String
-    public let name: String
+    public enum Trigger: Sendable, Equatable {
+        // Return picks the row; a key for it only says so in the footer.
+        case `return`
+        case shiftReturn, tab, shiftTab, left, right
+        // A letter, only in a menu that doesn't filter, where it would be typing.
+        case char(Character)
 
-    public init(id: String, key: String, name: String) {
-        self.id = id
-        self.key = key
-        self.name = name
+        public var symbol: String {
+            switch self {
+            case .return: "↵"
+            case .shiftReturn: "⇧↵"
+            case .tab: "⇥"
+            case .shiftTab: "⇧⇥"
+            case .left: "←"
+            case .right: "→"
+            case let .char(c): String(c)
+            }
+        }
     }
+
+    public let id: String
+    public let on: Trigger
+    public let name: String?
+    public let label: String?
+
+    public init(_ id: String, on: Trigger, name: String?, label: String? = nil) {
+        self.id = id
+        self.on = on
+        self.name = name
+        self.label = label
+    }
+
+    public var shown: String { label ?? on.symbol }
 }
 
 extension MenuItem {
