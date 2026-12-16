@@ -106,6 +106,19 @@ private final class ArcView: NSView {
         centre = CGPoint(x: rightward ? Self.inset : size.width - Self.inset, y: downward ? 0 : size.height)
         super.init(frame: NSRect(origin: .zero, size: size))
         wantsLayer = true
+        // One solid piece behind the rings, so the gaps read as seams and
+        // nothing behind shows through.
+        let backing = CAShapeLayer()
+        backing.path = sector(Self.rings[0].0 - 6, outer + 10, 0, 90)
+        backing.fillColor = Self.solid.cgColor
+        backing.strokeColor = Theme.accent.withAlphaComponent(0.3).cgColor
+        backing.lineWidth = 1
+        backing.shadowColor = NSColor.black.cgColor
+        backing.shadowOpacity = 0.6
+        backing.shadowRadius = 18
+        backing.shadowOffset = .zero
+        backing.shadowPath = backing.path
+        layer?.addSublayer(backing)
         var flat = 0
         for (r, ring) in arc.rings.prefix(Self.rings.count).enumerated() {
             let (r0, r1) = Self.rings[r]
@@ -141,6 +154,8 @@ private final class ArcView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    private static var solid: NSColor { Theme.panel.withAlphaComponent(1) }
+
     private static func font(_ ring: Int) -> NSFont { Theme.mono(ring == 0 ? 10 : 11, .medium) }
 
     private static func text(_ s: String, _ font: NSFont, _ color: NSColor) -> NSAttributedString {
@@ -175,7 +190,7 @@ private final class ArcView: NSView {
         let y = downward ? outer * 0.72 : bounds.height - outer * 0.72 - size.height
         card.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
         card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.panel.cgColor
+        card.layer?.backgroundColor = Self.solid.cgColor
         card.layer?.borderColor = Theme.danger.withAlphaComponent(0.5).cgColor
         card.layer?.borderWidth = 1
         card.isHidden = true
@@ -193,8 +208,9 @@ private final class ArcView: NSView {
         for (i, s) in segments.enumerated() {
             let on = i == selected
             let tint = s.item.hold ? Theme.danger : Theme.accent
-            s.shape.fillColor = tint.withAlphaComponent(on ? (s.item.hold ? 0.2 : 0.16) : (s.item.hold ? 0.05 : 0.06)).cgColor
-            s.shape.strokeColor = (on && s.item.hold ? tint : tint.withAlphaComponent(0.45)).cgColor
+            let mix: CGFloat = on ? (s.item.hold ? 0.26 : 0.22) : (s.item.hold ? 0.09 : 0.1)
+            s.shape.fillColor = (Self.solid.blended(withFraction: mix, of: tint) ?? Self.solid).cgColor
+            s.shape.strokeColor = (on ? tint : tint.withAlphaComponent(0.6)).cgColor
             s.label.attributedStringValue = Self.text(s.item.label, Self.font(s.ring), on ? (s.item.hold ? Theme.danger : Theme.bright) : Theme.soft)
             s.digit.attributedStringValue = Self.text("\(s.number)", Theme.mono(9), on ? tint : Theme.muted)
         }
