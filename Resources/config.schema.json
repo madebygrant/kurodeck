@@ -793,11 +793,11 @@
         },
         "dimUnfocused": {
           "type": "boolean",
-          "description": "With \"screen\": \"span\": the bar on screens without the focused window dims, red items aside, and the clock moves to the focused one. false keeps every bar lit. Defaults to true."
+          "description": "With \"screen\": \"span\": the bar on screens without the focused window dims, red items aside. false keeps every bar lit. Defaults to true."
         },
         "quiet": {
           "type": "boolean",
-          "description": "On a bar: items at their normal reading draw as shapes (ticks, or a lit or dim square) instead of words, and speak when they change or the pointer is over that screen's bar. Defaults to false."
+          "description": "On a bar: items at their normal reading draw as shapes (ticks, or a lit or dim square) instead of words, and speak when they change. Defaults to false."
         }
       },
       "additionalProperties": false,
@@ -922,7 +922,7 @@
             },
             "alertAbove": {
               "type": "integer",
-              "description": "meter: the percentage past which its ticks and value turn red.",
+              "description": "A gauge (a meter, volume, battery or wifi): the percentage past which its ticks and value turn red.",
               "minimum": 0,
               "maximum": 100
             },

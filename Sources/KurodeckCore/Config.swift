@@ -257,7 +257,7 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var alertBelow: Int?
     // A percentage (`18%` or `18`) as a gauge on the bar.
     public var meter: Bool?
-    // For a `meter`: the percentage past which its ticks and figure turn red.
+    // For a gauge (a `meter`, volume, battery, wifi): the percentage past which its ticks and figure turn red.
     public var alertAbove: Int?
     // Off the bar while the value matches: "< 80", ">= 5", "0" or "OFF".
     public var hideWhen: String?

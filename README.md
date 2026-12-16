@@ -245,8 +245,15 @@ and under on battery; gone on a Mac without one), `badge` and `agents` (see
 [Unread counts](#unread-counts) and [Coding agents](#coding-agents)).
 Click a tab in `apps` to switch to it, or scroll over them to cycle. Click
 `date` for the rest of today's events and tomorrow's.
-Give an item `"meter": true` and a percentage it shows (`18%` or `18`) draws as a
-ten-segment meter with the number after it; anything else stays text. The
+Readings with a level draw as a gauge: the figure over twelve ticks lit to the
+level. `volume`, `battery` and `wifi` (its signal strength) are gauges; give a
+`shell` item `"meter": true` and a percentage it shows (`18%` or `18`) is one
+too, anything else staying text. `"alertAbove": 80` on a gauge turns its
+figure and the ticks past 80% red; `battery` turns red at `alertBelow`. A
+gauge's small labels are 8 points, or `theme.labelSize` (6 to 12).
+`date` directly before `time`, in the same module or both outside one, draws as
+one clock: the date in grey, then the time; the time's digits turn like a
+split-flap board on the minute. Apart, they draw apart. The
 track, AirDrop and the next meeting scramble through other glyphs for a moment
 as they change, and dropdowns and lists trace their frame and fill in top down
 as they open, folding to a line as they close. Reduce Motion in Accessibility
@@ -343,6 +350,65 @@ beside it jump. A shell item with `hideWhen` stays off until its first output.
 ```json5
 { "shell": "…/cpu.sh", "label": "CPU", "icon": "cpu", "meter": true, "hideWhen": "< 80" },
 { "item": "mic", "hideWhen": "ON" },    // only while muted
+```
+
+### A quiet bar
+
+`"quiet": true` on `hud` draws items at their normal reading as shapes, without
+words: a gauge as its ticks, and an item that's on or off (AirDrop on
+Contacts, the mic on, awake off, music stopped or paused, a meeting more than
+an hour away) as a square, lit or dim. Off normal, an item speaks as before:
+volume or the mic muted, AirDrop on Everyone, a low battery, a meeting within
+the hour, running agents. New mail and finished agents speak for a minute,
+then rest as a lit square until they change again. The time, profile, apps,
+Bluetooth and anything with its own `click` or `popup` always speak.
+
+`quietWhen` rests one item while its value matches, whether `quiet` is on or
+not; it takes the same tests as `hideWhen`, and once speaking an item holds
+10 seconds:
+
+```json5
+{ "push": "build", "quietWhen": "OK" },    // a square until a build fails
+```
+
+### Modules
+
+On a bar, a module frames items under a name of up to 5 letters, stood on end
+at its left. Its frame lights green for news inside (new mail, agents) and red
+for an alert (anything red in it), and is a faint outline otherwise. Items
+keep their own clicks. `"fold": true` shrinks a module to its name while
+everything in it rests. A module holds items, not other modules.
+
+```json5
+"middle": [
+  { "module": "SIG", "items": ["meeting", "agents", { "item": "badge", "app": "Mail" }] },
+  { "module": "AUD", "items": ["mic", "volume", "music"] },
+],
+"right": [
+  { "module": "LINK", "items": ["wifi", "bluetooth", "airdrop"] },
+  { "module": "TIME", "items": ["date", "time"] },
+],
+```
+
+### Two screens
+
+With `"screen": "span"`, the screen holding the focused window has the lit
+bar: the other dims, red items and the time aside. Clicking a dimmed bar lights
+it until focus moves to another screen. `"dimUnfocused": false` keeps every bar
+lit.
+
+### Edge light
+
+Three signals light the screens' edges, over everything and taking no clicks:
+a red line along the top of every screen while an app records from the mic and
+it isn't muted; every screen's frame breathing green from a minute before a
+meeting until two minutes after it starts (with a `meeting` item on the bar);
+and the built-in screen's bottom edge as a red line as long as the charge, off
+the adapter at the battery's `alertBelow` (20% unless set). Reduce Motion keeps
+the frame still. Each can be turned off:
+
+```json5
+"edges": { "onAir": true, "meeting": true, "battery": false },
 ```
 
 ### Pushed values

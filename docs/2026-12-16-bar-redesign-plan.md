@@ -65,7 +65,7 @@ Checked against `d406ef4` on 2026-12-16
 
 **Exit criterion:** recording a voice memo shows the red line on both screens and muting removes it; meeting and battery edges are shown by tests on the fake platform.
 
-## Wave 6: Flip clock and the docs
+## Wave 6: Flip clock and the docs [done 2026-12-16]
 **Why last:** the flip is polish on wave 1's clock, and the README describes what 1–5 leave behind. Size: small.
 
 - **6.1** A split-flap turn for the clock's digits on the minute; nothing else on the bar moves. Reduce Motion: no turn. `[risk: visible]`

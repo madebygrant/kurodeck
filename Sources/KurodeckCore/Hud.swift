@@ -43,8 +43,6 @@ public struct HudRow: Sendable, Equatable {
         // Numbered names, `current` marked: the switcher's apps. `tags` is
         // empty, or one per name.
         case tabs([String], current: Int, tags: [HudTag?] = [])
-        // A 0...1 level as segments, the value after it: an item with `meter`.
-        case meter(Double)
         // A 0...1 level as twelve ticks under the value; ticks past `warn`
         // (0...1) are red.
         case gauge(Double, warn: Double? = nil)
@@ -74,6 +72,8 @@ public struct HudRow: Sendable, Equatable {
     public var rest: Rest?
     // The module it's framed in, on a bar.
     public var module: HudModule?
+    // Never dims with its bar: the clock.
+    public var steady = false
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
                 actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false, parts: [HudPart] = [], rest: Rest? = nil) {
         self.label = label
@@ -134,21 +134,10 @@ public struct HudRows: Sendable, Equatable {
 
     public var left: [HudRow] = []
     public var middle: [HudRow] = []
-    // With "span": the right end's first `time` (with its date, if stacked),
-    // which moves to the right end of the focused screen's bar; at home on
-    // the last bar it keeps its place, `clockAt` among the right items.
-    public var clock: [HudRow] = []
-    public var clockOnLast = false
-    public var clockAt = 0
     // The screen holding the focused window, by index; and whether the others dim.
     public var focus: Int?
     public var dim = false
 
-    // The bar `index` of `count` that shows the clock.
-    public func clockScreen(of count: Int) -> Int {
-        if let focus, focus < count { return focus }
-        return clockOnLast ? count - 1 : 0
-    }
     public var right: [HudRow] = []
 
     public init(left: [HudRow] = [], middle: [HudRow] = [], right: [HudRow] = []) {
@@ -188,15 +177,11 @@ public enum HudPlacement: Sendable, Equatable {
     // What bar `index` of `count` shows; only a split bar differs from bar to bar.
     // `middle` is the leftmost screen's when there's another; on one screen it's
     // left off, as that bar already has both ends.
-    public func bar(_ index: Int, of count: Int, left: [HudRow], middle: [HudRow] = [], right: [HudRow], clock: [HudRow] = [],
-                    clockOn: Int = 0, clockAt: Int = 0) -> (left: [HudRow], right: [HudRow], mark: Bool) {
+    public func bar(_ index: Int, of count: Int, left: [HudRow], middle: [HudRow] = [], right: [HudRow])
+        -> (left: [HudRow], right: [HudRow], mark: Bool) {
         guard case .bar(_, _, true) = self else { return (left, middle + right, true) }
         let first = index == 0, last = index == count - 1
-        var r = last ? right : []
-        if index == clockOn {
-            if last { r.insert(contentsOf: clock, at: min(clockAt, r.count)) } else { r += clock }
-        }
-        return (first ? left : [], (first && !last ? middle : []) + r, first)
+        return (first ? left : [], (first && !last ? middle : []) + (last ? right : []), first)
     }
 }
 
@@ -309,7 +294,7 @@ final class Hud {
     // A module is red if anything in it is, else green if mail or agents speak in it.
     private static func light(_ rows: inout HudRows, news: Set<Int>) {
         var state: [Int: HudModule.State] = Dictionary(uniqueKeysWithValues: news.map { ($0, .news) })
-        for row in rows.left + rows.middle + rows.right + rows.clock {
+        for row in rows.left + rows.middle + rows.right {
             guard let id = row.module?.id else { continue }
             let mine: HudModule.State = row.tone == .alert ? .alert : .quiet
             let was = state[id] ?? .quiet
@@ -321,7 +306,6 @@ final class Hud {
         lit(&rows.left)
         lit(&rows.middle)
         lit(&rows.right)
-        lit(&rows.clock)
     }
 
     private var shownEdges = Edges()
@@ -416,18 +400,8 @@ final class Hud {
                 // Mail and finished agents are news while they speak, whatever their tone.
                 if let id = item.group?.id, out.rest == nil, ["badge", "agents"].contains(item.item ?? "") { news.insert(id) }
             }
-            if item.item == "time", side == 2, rows.clock.isEmpty, case .bar(_, _, true) = block.placement {
-                rows.clock = [out]
-                rows.clockOnLast = true
-                rows.clockAt = rows.right.count
-                continue
-            }
+            if item.item == "time" { out.steady = true }
             rows.append(out, side)
-        }
-        // A clock in a module with other items stays with them.
-        if let id = rows.clock.first?.module?.id, rows.right.contains(where: { $0.module?.id == id }) {
-            rows.right.insert(contentsOf: rows.clock, at: min(rows.clockAt, rows.right.count))
-            rows.clock = []
         }
         if case .bar(_, _, true) = block.placement {
             rows.focus = focusedScreen()

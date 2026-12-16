@@ -116,16 +116,14 @@ enum HudWindow {
         bars.dropFirst(rects.count).forEach { $0.orderOut(nil) }
         barTop = top
         for (i, (bar, rect)) in zip(bars, rects).enumerated() {
-            let clockOn = lit.flatMap { $0 < rects.count ? $0 : nil } ?? rows.clockScreen(of: rects.count)
-            let content = placement.bar(i, of: rects.count, left: rows.left, middle: rows.middle, right: rows.right,
-                                        clock: rows.clock, clockOn: clockOn, clockAt: rows.clockAt)
+            let content = placement.bar(i, of: rects.count, left: rows.left, middle: rows.middle, right: rows.right)
             let dimmed = rows.dim && rects.count > 1 && lit.map { $0 != i } ?? false
             // One view kept across redraws, so a scroll gesture's leftover and the
             // hover survive the clock's tick.
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
             bar.setFrame(MenuBar.placed(bar, cocoa(rect)), display: false)
             _ = barContent(left: content.left, right: content.right, size: rect.size, top: top,
-                           mark: content.mark, speakAll: view.speaking, dimmed: dimmed, into: view)
+                           mark: content.mark, dimmed: dimmed, into: view)
             if bar.contentView !== view { bar.contentView = view }
             view.scan(scanning, top: top)
             bar.orderFrontRegardless()
@@ -152,20 +150,12 @@ enum HudWindow {
     // The bar last clicked, and the focused screen then.
     private static var clicked: (bar: Int, focus: Int?)?
 
-    // A click on a dimmed bar lights it, clock and all.
+    // A click on a dimmed bar lights it.
     static func barClicked(_ bar: NSWindow?) {
         guard let i = bars.firstIndex(where: { $0 === bar }), let last = lastShown, last.rows.dim,
               (clicked?.bar ?? last.rows.focus) != i else { return }
         clicked = (i, last.rows.focus)
         showBars(last.rows, in: last.rects, placement: last.placement, top: last.top, passThrough: last.passThrough)
-    }
-
-    // Each bar as if the pointer just moved, as after a popup closes.
-    static func rehover() {
-        for bar in bars where bar.isVisible {
-            guard let view = bar.contentView as? BarView else { continue }
-            view.hover(at: view.convert(bar.mouseLocationOutsideOfEventStream, from: nil))
-        }
     }
 
     // Takes the mouse only while the pointer is over an item.
@@ -245,12 +235,10 @@ enum HudWindow {
 
     // The wordmark, then the left items; the right items pack in from the far
     // end. Spacing does the grouping, with one rule after the wordmark.
-    // With `speakAll` (the pointer over this bar), resting items show their words.
     static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark showMark: Bool = true,
-                           speakAll: Bool = false, dimmed: Bool = false, into view: BarView? = nil) -> BarView {
+                           dimmed: Bool = false, into view: BarView? = nil) -> BarView {
         let root = view ?? BarView(frame: NSRect(origin: .zero, size: size))
         root.reset()
-        root.drawn = (left, right, size, top, showMark, dimmed)
         root.layer?.backgroundColor = Theme.panel.cgColor
         let h = size.height
         // A faint raster, lighter than deep dive's.
@@ -360,7 +348,7 @@ enum HudWindow {
         }
 
         func piece(_ row: HudRow) -> Piece {
-            if !speakAll, let rest = row.rest { return resting(row, rest) }
+            if let rest = row.rest { return resting(row, rest) }
             let tint = color(row.tone)
             switch row.style {
             case .pill:
@@ -416,27 +404,6 @@ enum HudWindow {
                         x += tabW + gap
                     }
                 })
-            case let .meter(level):
-                let segs = 10, segW: CGFloat = 3, segGap: CGFloat = 2, segH: CGFloat = 10
-                let meterW = CGFloat(segs) * segW + CGFloat(segs - 1) * segGap
-                let on = Int((level * Double(segs)).rounded())
-                let lit = row.tone == .alert ? Theme.danger : Theme.accent
-                let v = field(row.value, Theme.mono(11), row.tone == .alert ? tint : Theme.muted)
-                let icon = symbol(row.icon, row.tone == .alert ? tint : Theme.muted)
-                let l = icon == nil && !row.label.isEmpty ? field(row.label.uppercased(), Theme.mono(10, .medium), Theme.muted, kern: 0.5) : nil
-                let lead = (icon?.frame.width ?? l?.frame.width ?? -6) + 6
-                return (lead + meterW + 6 + v.frame.width, { x in
-                    if let icon { putIcon(icon, x) }
-                    if let l { put(l, x) }
-                    let y = ((h - segH) / 2).rounded()
-                    for i in 0..<segs {
-                        let r = NSRect(x: x + lead + CGFloat(i) * (segW + segGap), y: y, width: segW, height: segH)
-                        let seg = fill(root, r, i < on ? lit : NSColor(white: 1, alpha: 0.1))
-                        // The top lit segment glows, as the needle would.
-                        if i == on - 1 { glow(seg) }
-                    }
-                    put(v, x + lead + meterW + 6)
-                })
             case let .gauge(level, warn):
                 // The value over twelve ticks, as one block centred on the bar.
                 let n = HudRow.ticks, tickW: CGFloat = 3, tickGap: CGFloat = 2, tickH: CGFloat = 4
@@ -479,6 +446,7 @@ enum HudWindow {
                 return (d.frame.width + 8 + t.frame.width, { x in
                     put(d, x)
                     put(t, x + d.frame.width + 8)
+                    root.turned(t, to: row.value)
                 })
             case .text:
                 let valueColor = row.tone == .plain ? Theme.soft : tint
@@ -521,7 +489,7 @@ enum HudWindow {
         func placed(_ row: HudRow?, _ draw: () -> Void) {
             let before = root.subviews.count
             draw()
-            guard dimmed, row?.tone != .alert else { return }
+            guard dimmed, row?.tone != .alert, row?.steady != true else { return }
             root.subviews[before...].forEach { $0.alphaValue = 0.4 }
         }
         if showMark {
@@ -557,7 +525,7 @@ enum HudWindow {
                 let row = rows[0], p = piece(row)
                 return (p.width, row, { x in p.place(x); region(row, x, p.width) })
             }
-            let folded = m.fold && !speakAll && rows.allSatisfy { $0.rest != nil }
+            let folded = m.fold && rows.allSatisfy { $0.rest != nil }
             let inner = folded ? [] : rows.map { ($0, piece($0)) }
             let ink: NSColor = m.state == .alert ? Theme.danger : m.state == .news ? Theme.accent : Theme.muted
             let gap: CGFloat = 12, frameH: CGFloat = 24
@@ -571,7 +539,7 @@ enum HudWindow {
             let tagW = tag.frame.height
             let innerW = inner.map(\.1.width).reduce(0, +) + gap * CGFloat(max(inner.count - 1, 0))
             let w = tagW + 6 + (inner.isEmpty ? 2 : innerW + 9)
-            let alert = rows.first { $0.tone == .alert } ?? (m.state == .alert ? HudRow("", "", .alert) : rows[0])
+            let alert = rows.first { $0.tone == .alert } ?? (m.state == .alert ? HudRow("", "", .alert) : rows.first { $0.steady } ?? rows[0])
             return (w, alert, { x in
                 box(x, w, fill: m.state == .quiet ? .clear : ink.withAlphaComponent(0.08),
                     stroke: m.state == .quiet ? NSColor(white: 1, alpha: 0.12) : ink.withAlphaComponent(0.8), height: frameH)
@@ -686,10 +654,6 @@ final class BarView: NSView {
     // A tab of the `apps` item has its own, ahead of the item's.
     var regions: [(rect: NSRect, item: Int, tab: Int?)] = []
     var passThrough = false
-    // What it last drew, to draw again when the pointer comes or goes.
-    var drawn: (left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark: Bool, dimmed: Bool)?
-    // The pointer is over it, so resting items show their words.
-    private(set) var speaking = false
     private let wash = CALayer()
     // A trackpad scrolls in points; this many make one step.
     private var pending: CGFloat = 0
@@ -717,6 +681,36 @@ final class BarView: NSView {
         defer { lastValues[key] = value }
         guard let last = lastValues[key], last != value, Motion.allowed else { return }
         Scramble.run(field)
+    }
+
+    // The minute last shown, and when it turned, for every bar: a clock moving
+    // screens doesn't turn, and every clock drawn as the minute changes does.
+    private static var shownMinute: String?
+    private static var turnedAt: CFTimeInterval = 0
+
+    // A split-flap turn: the new time falls into place from edge-on, once a minute.
+    func turned(_ field: NSTextField, to value: String) {
+        let minute = value.range(of: #"\d{1,2}:\d{2}"#, options: .regularExpression).map { String(value[$0]) } ?? value
+        let now = CACurrentMediaTime()
+        if minute != Self.shownMinute {
+            if Self.shownMinute != nil { Self.turnedAt = now }
+            Self.shownMinute = minute
+        }
+        guard now - Self.turnedAt < 0.1, Motion.allowed else { return }
+        field.wantsLayer = true
+        guard let layer = field.layer else { return }
+        let mid = layer.bounds.height / 2
+        var edgeOn = CATransform3DIdentity
+        edgeOn.m34 = -1 / 120
+        edgeOn = CATransform3DTranslate(edgeOn, 0, mid, 0)
+        edgeOn = CATransform3DRotate(edgeOn, .pi / 2, 1, 0, 0)
+        edgeOn = CATransform3DTranslate(edgeOn, 0, -mid, 0)
+        let fall = CABasicAnimation(keyPath: "transform")
+        fall.fromValue = edgeOn
+        fall.toValue = CATransform3DIdentity
+        fall.duration = 0.22
+        fall.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        layer.add(fall, forKey: "turn")
     }
 
     // The boot's spark, which a redraw mid-boot keeps.
@@ -882,14 +876,6 @@ final class BarView: NSView {
     }
 
     func hover(at point: NSPoint) {
-        let inside = bounds.contains(point) || HudPopup.isOpen(on: window)
-        if inside != speaking, let d = drawn, d.left.contains(where: { $0.rest != nil }) || d.right.contains(where: { $0.rest != nil }) {
-            speaking = inside
-            _ = HudWindow.barContent(left: d.left, right: d.right, size: d.size, top: d.top, mark: d.mark, speakAll: inside,
-                                     dimmed: d.dimmed, into: self)
-        } else {
-            speaking = inside
-        }
         let hit = regions.first { $0.rect.contains(point) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -968,8 +954,6 @@ enum HudPopup {
     private static var openTitle: String?
 
     static func showing(title: String) -> Bool { open != nil && openTitle == title }
-    // A popup hangs from this bar, so its items stay where the popup points.
-    static func isOpen(on bar: NSWindow?) -> Bool { open != nil && bar != nil && openOn === bar }
     // The bar it hangs from: the same item clicked on another screen's bar moves it there.
     private static weak var openOn: NSWindow?
     private static var monitor: Any?
@@ -1077,7 +1061,6 @@ enum HudPopup {
         for p in [panel, keyPanel as NSPanel?].compactMap({ $0 }) where p.isVisible { collapse(p) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        HudWindow.rehover()
     }
 
     // Folds to a line, then goes; a popup opened meanwhile keeps its panel.

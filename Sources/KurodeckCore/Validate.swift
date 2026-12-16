@@ -165,7 +165,9 @@ extension Config {
                     if !(0...100).contains(below) { throw ConfigError("\(at).alertBelow should be 0 to 100") }
                 }
                 if let above = item.alertAbove {
-                    if item.meter != true { throw ConfigError("\(at): alertAbove only applies to a meter") }
+                    if item.meter != true && !["volume", "battery", "wifi"].contains(item.item ?? "") {
+                        throw ConfigError("\(at): alertAbove only applies to a gauge: volume, battery, wifi or a meter")
+                    }
                     if !(0...100).contains(above) { throw ConfigError("\(at).alertAbove should be 0 to 100") }
                 }
                 if item.click != nil && item.popup != nil {
