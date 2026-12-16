@@ -152,6 +152,8 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     public var agentMotion: Bool?
     // On a bar, items at their normal reading draw as shapes, not words.
     public var quiet: Bool?
+    // With "span", the bar on screens without the focused window dims; false keeps it lit.
+    public var dimUnfocused: Bool?
 
     public static let positions = ["top", "bottom", "topLeft", "topRight", "bottomLeft", "bottomRight"]
     public static let allScreens = "all"

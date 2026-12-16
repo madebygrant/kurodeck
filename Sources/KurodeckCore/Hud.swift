@@ -123,6 +123,21 @@ public struct HudRows: Sendable, Equatable {
 
     public var left: [HudRow] = []
     public var middle: [HudRow] = []
+    // With "span": the right end's first `time` (with its date, if stacked),
+    // which moves to the right end of the focused screen's bar; at home on
+    // the last bar it keeps its place, `clockAt` among the right items.
+    public var clock: [HudRow] = []
+    public var clockOnLast = false
+    public var clockAt = 0
+    // The screen holding the focused window, by index; and whether the others dim.
+    public var focus: Int?
+    public var dim = false
+
+    // The bar `index` of `count` that shows the clock.
+    public func clockScreen(of count: Int) -> Int {
+        if let focus, focus < count { return focus }
+        return clockOnLast ? count - 1 : 0
+    }
     public var right: [HudRow] = []
 
     public init(left: [HudRow] = [], middle: [HudRow] = [], right: [HudRow] = []) {
@@ -162,11 +177,15 @@ public enum HudPlacement: Sendable, Equatable {
     // What bar `index` of `count` shows; only a split bar differs from bar to bar.
     // `middle` is the leftmost screen's when there's another; on one screen it's
     // left off, as that bar already has both ends.
-    public func bar(_ index: Int, of count: Int, left: [HudRow], middle: [HudRow] = [], right: [HudRow])
-        -> (left: [HudRow], right: [HudRow], mark: Bool) {
+    public func bar(_ index: Int, of count: Int, left: [HudRow], middle: [HudRow] = [], right: [HudRow], clock: [HudRow] = [],
+                    clockOn: Int = 0, clockAt: Int = 0) -> (left: [HudRow], right: [HudRow], mark: Bool) {
         guard case .bar(_, _, true) = self else { return (left, middle + right, true) }
         let first = index == 0, last = index == count - 1
-        return (first ? left : [], (first && !last ? middle : []) + (last ? right : []), first)
+        var r = last ? right : []
+        if index == clockOn {
+            if last { r.insert(contentsOf: clock, at: min(clockAt, r.count)) } else { r += clock }
+        }
+        return (first ? left : [], (first && !last ? middle : []) + r, first)
     }
 }
 
@@ -267,6 +286,30 @@ final class Hud {
         return [(spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero]
     }
 
+    // The last screen found to hold the focused window, kept while the front
+    // app has none (the desktop clicked), until the screens change.
+    private var lastFocus: (screen: Int, screens: [CGRect])?
+
+    private func focusedScreen() -> Int? {
+        let list = screens
+        guard list.count > 1 else { return nil }
+        if let found = windowScreen(list) {
+            lastFocus = (found, list)
+            return found
+        }
+        return lastFocus.flatMap { $0.screens == list ? $0.screen : nil }
+    }
+
+    // The span's screen with the focused window's middle, else most of it.
+    private func windowScreen(_ list: [CGRect]) -> Int? {
+        guard let frame = engine.platform.frontmostWindowSummary()?.frame else { return nil }
+        let mid = CGPoint(x: frame.midX, y: frame.midY)
+        if let i = list.firstIndex(where: { $0.contains(mid) }) { return i }
+        func area(_ r: CGRect) -> CGFloat { let x = r.intersection(frame); return x.isNull ? 0 : x.width * x.height }
+        guard let best = list.indices.max(by: { area(list[$0]) < area(list[$1]) }), area(list[best]) > 0 else { return nil }
+        return best
+    }
+
     // Split at the bar's ends. A state that's off (ICE, dive) drops out, as a
     // status bar shows only what's happening.
     func rows() -> HudRows {
@@ -309,7 +352,17 @@ final class Hud {
             }
             lastDate = item.item == "date" ? ((side, rows.count(side) + 1), out) : nil
             if case .bar = block.placement { out = out.resting(rest(i, item, out, ownTone: row.tone)) }
+            if item.item == "time", side == 2, rows.clock.isEmpty, case .bar(_, _, true) = block.placement {
+                rows.clock = [out]
+                rows.clockOnLast = true
+                rows.clockAt = rows.right.count
+                continue
+            }
             rows.append(out, side)
+        }
+        if case .bar(_, _, true) = block.placement {
+            rows.focus = focusedScreen()
+            rows.dim = block.dimUnfocused != false
         }
         return rows
     }

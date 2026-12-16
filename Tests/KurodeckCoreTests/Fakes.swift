@@ -204,8 +204,10 @@ final class FakePlatform: Platform {
     }
     private(set) var hud: (left: [HudRow], middle: [HudRow], right: [HudRow], placement: HudPlacement, screens: [CGRect])?
     private(set) var hudDraws = 0
+    private(set) var hudRows: HudRows?
     func showHud(_ rows: HudRows, at placement: HudPlacement, screens: [CGRect]) {
         hud = (rows.left, rows.middle, rows.right, placement, screens)
+        hudRows = rows
         hudDraws += 1
     }
     func hideHud() { hud = nil }

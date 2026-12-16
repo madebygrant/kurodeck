@@ -36,7 +36,7 @@ Checked against `d406ef4` on 2026-12-16
 
 **Exit criterion:** with `quiet` off the bar reads as wave 1 left it; with it on, at rest only the clock and stateless items show words, muting the mic makes MIC MUTED appear in red, and hovering an end shows every label there.
 
-## Wave 3: Two screens act as one
+## Wave 3: Two screens act as one [done 2026-12-16]
 **Why here:** independent of modules and mostly visible; it fixes the external screen having no clock before the bar's layout grows. Size: small to medium.
 
 - **3.1** The focused screen, in the core: from the focused window's frame (`frontmostWindowSummary`, `MacPlatform.swift:187`), updated on app activation and window moves; tested on the fake platform.

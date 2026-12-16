@@ -773,6 +773,55 @@ struct HudTests {
         #expect(s.platform.hud == nil)
     }
 
+    @Test func onTwoScreensTheClockAndTheLightFollowTheFocusedWindow() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "screen": "span", "middle": ["volume"], "right": ["date", "time"] }"#)
+        let left = CGRect(x: -3008, y: 0, width: 3008, height: 1692)
+        s.platform.screens.append(ScreenInfo(name: "LF32TU87", frame: left, usable: left))
+        let there = s.platform.addWindow("Zed", frame: CGRect(x: -2000, y: 100, width: 800, height: 600))
+        s.platform.bringToFront(there)
+        engine.handle(.screensChanged)
+        var rows = try #require(s.platform.hudRows)
+        // The stacked clock leaves its end and goes to the focused screen's bar.
+        #expect(rows.right.isEmpty && rows.clock.map(\.label) == ["TIME"])
+        #expect(rows.focus == 0 && rows.dim && rows.clockScreen(of: 2) == 0)
+        let here = s.platform.addWindow("Finder", frame: CGRect(x: 100, y: 100, width: 800, height: 600))
+        s.platform.bringToFront(here)
+        engine.hud?.refresh()
+        rows = try #require(s.platform.hudRows)
+        #expect(rows.focus == 1 && rows.clockScreen(of: 2) == 1)
+        let split = HudPlacement.bar(top: true, reserve: true, split: true)
+        #expect(split.bar(1, of: 2, left: rows.left, middle: rows.middle, right: rows.right, clock: rows.clock, clockOn: 1).right.map(\.label) == ["TIME"])
+        // The desktop clicked, no window: the lit screen stays.
+        s.platform.frontmostPid = nil
+        engine.hud?.refresh()
+        #expect(s.platform.hudRows?.focus == 1)
+    }
+
+    @Test func onlyTheRightEndsClockMovesAndAtHomeKeepsItsPlace() throws {
+        let (s, engine) = try scene(#"{ "screen": "span", "items": ["time"], "right": ["battery", "time", "launcher", "time"] }"#)
+        s.platform.battery = Battery(percent: 80, charging: false, pluggedIn: false)
+        let left = CGRect(x: -3008, y: 0, width: 3008, height: 1692)
+        s.platform.screens.append(ScreenInfo(name: "LF32TU87", frame: left, usable: left))
+        engine.handle(.screensChanged)
+        let rows = try #require(s.platform.hudRows)
+        #expect(rows.left.map(\.label) == ["TIME"])
+        #expect(rows.right.map(\.label) == ["BAT", "LAUNCH", "TIME"])
+        #expect(rows.clock.map(\.label) == ["TIME"] && rows.clockAt == 1)
+        let split = HudPlacement.bar(top: true, reserve: true, split: true)
+        let home = split.bar(1, of: 2, left: rows.left, right: rows.right, clock: rows.clock, clockOn: 1, clockAt: rows.clockAt)
+        #expect(home.right.map(\.label) == ["BAT", "TIME", "LAUNCH", "TIME"])
+    }
+
+    @Test func dimUnfocusedFalseKeepsEveryBarLit() throws {
+        let (s, engine) = try scene(#"{ "screen": "span", "dimUnfocused": false, "right": ["time"] }"#)
+        let left = CGRect(x: -3008, y: 0, width: 3008, height: 1692)
+        s.platform.screens.append(ScreenInfo(name: "LF32TU87", frame: left, usable: left))
+        engine.handle(.screensChanged)
+        #expect(s.platform.hudRows?.dim == false)
+        // No focused window: the clock stays where it was set.
+        #expect(s.platform.hudRows?.clockScreen(of: 2) == 1)
+    }
+
     @Test func spanPutsTheHigherOfStackedScreensFirst() throws {
         let (s, engine) = try scene(#"{ "screen": "span" }"#)
         let above = CGRect(x: 0, y: -1440, width: 2560, height: 1440)

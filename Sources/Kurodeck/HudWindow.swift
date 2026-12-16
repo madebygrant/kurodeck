@@ -99,6 +99,10 @@ enum HudWindow {
     // mouse; anywhere else a click reaches the window beneath.
     static func showBars(_ rows: HudRows, in rects: [CGRect], placement: HudPlacement, top: Bool,
                          passThrough: Bool) {
+        lastShown = (rows, rects, placement, top, passThrough)
+        // A bar clicked stays lit until the focused window's screen changes.
+        if let c = clicked, c.focus != rows.focus { clicked = nil }
+        let lit = clicked?.bar ?? rows.focus
         panel?.orderOut(nil)
         while bars.count < rects.count {
             let p = clickThroughPanel(level: .floating)
@@ -112,13 +116,16 @@ enum HudWindow {
         bars.dropFirst(rects.count).forEach { $0.orderOut(nil) }
         barTop = top
         for (i, (bar, rect)) in zip(bars, rects).enumerated() {
-            let content = placement.bar(i, of: rects.count, left: rows.left, middle: rows.middle, right: rows.right)
+            let clockOn = lit.flatMap { $0 < rects.count ? $0 : nil } ?? rows.clockScreen(of: rects.count)
+            let content = placement.bar(i, of: rects.count, left: rows.left, middle: rows.middle, right: rows.right,
+                                        clock: rows.clock, clockOn: clockOn, clockAt: rows.clockAt)
+            let dimmed = rows.dim && rects.count > 1 && lit.map { $0 != i } ?? false
             // One view kept across redraws, so a scroll gesture's leftover and the
             // hover survive the clock's tick.
             let view = (bar.contentView as? BarView) ?? BarView(frame: NSRect(origin: .zero, size: rect.size))
             bar.setFrame(MenuBar.placed(bar, cocoa(rect)), display: false)
             _ = barContent(left: content.left, right: content.right, size: rect.size, top: top,
-                           mark: content.mark, speakAll: view.speaking, into: view)
+                           mark: content.mark, speakAll: view.speaking, dimmed: dimmed, into: view)
             if bar.contentView !== view { bar.contentView = view }
             view.scan(scanning, top: top)
             bar.orderFrontRegardless()
@@ -141,6 +148,17 @@ enum HudWindow {
     }
 
     private static var moveMonitor: Any?
+    private static var lastShown: (rows: HudRows, rects: [CGRect], placement: HudPlacement, top: Bool, passThrough: Bool)?
+    // The bar last clicked, and the focused screen then.
+    private static var clicked: (bar: Int, focus: Int?)?
+
+    // A click on a dimmed bar lights it, clock and all.
+    static func barClicked(_ bar: NSWindow?) {
+        guard let i = bars.firstIndex(where: { $0 === bar }), let last = lastShown, last.rows.dim,
+              (clicked?.bar ?? last.rows.focus) != i else { return }
+        clicked = (i, last.rows.focus)
+        showBars(last.rows, in: last.rects, placement: last.placement, top: last.top, passThrough: last.passThrough)
+    }
 
     // Each bar as if the pointer just moved, as after a popup closes.
     static func rehover() {
@@ -229,10 +247,10 @@ enum HudWindow {
     // end. Spacing does the grouping, with one rule after the wordmark.
     // With `speakAll` (the pointer over this bar), resting items show their words.
     static func barContent(left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark showMark: Bool = true,
-                           speakAll: Bool = false, into view: BarView? = nil) -> BarView {
+                           speakAll: Bool = false, dimmed: Bool = false, into view: BarView? = nil) -> BarView {
         let root = view ?? BarView(frame: NSRect(origin: .zero, size: size))
         root.reset()
-        root.drawn = (left, right, size, top, showMark)
+        root.drawn = (left, right, size, top, showMark, dimmed)
         root.layer?.backgroundColor = Theme.panel.cgColor
         let h = size.height
         // A faint raster, lighter than deep dive's.
@@ -502,6 +520,14 @@ enum HudWindow {
 
         let pad: CGFloat = 14, gapLeft: CGFloat = 18, gapRight: CGFloat = 20
         var x = pad
+        // On a screen without the focused window everything fades but red,
+        // so a muted mic still shows from across the desk.
+        func placed(_ row: HudRow?, _ draw: () -> Void) {
+            let before = root.subviews.count
+            draw()
+            guard dimmed, row?.tone != .alert else { return }
+            root.subviews[before...].forEach { $0.alphaValue = 0.4 }
+        }
         if showMark {
             let mark = NSImageView(image: StatusIcon.mark(Theme.accent))
             mark.setFrameSize(NSSize(width: 16, height: 16))
@@ -510,10 +536,10 @@ enum HudWindow {
             glow(mark)
             mark.layer?.shadowRadius = 3
             mark.layer?.shadowOpacity = 0.6
-            putIcon(mark, pad)
+            placed(nil) { putIcon(mark, pad) }
             root.regions.append((NSRect(x: pad - 6, y: 0, width: mark.frame.width + 12, height: h), HudRows.markItem, nil))
             x += mark.frame.width + 14
-            fill(root, NSRect(x: x, y: ((h - 12) / 2).rounded(), width: 1, height: 12), NSColor(white: 1, alpha: 0.1))
+            placed(nil) { fill(root, NSRect(x: x, y: ((h - 12) / 2).rounded(), width: 1, height: 12), NSColor(white: 1, alpha: 0.1)) }
             x += 1 + 14
         }
         // A little wider than the item, so it's an easy target.
@@ -523,7 +549,7 @@ enum HudWindow {
         }
         for row in left {
             let p = piece(row)
-            p.place(x)
+            placed(row) { p.place(x) }
             region(row, x, p.width)
             x += p.width + gapLeft
         }
@@ -535,7 +561,7 @@ enum HudWindow {
             let p = piece(row)
             guard x - p.width >= leftEnd else { break }
             x -= p.width
-            p.place(x)
+            placed(row) { p.place(x) }
             region(row, x, p.width)
             x -= gapRight
         }
@@ -623,7 +649,7 @@ final class BarView: NSView {
     var regions: [(rect: NSRect, item: Int, tab: Int?)] = []
     var passThrough = false
     // What it last drew, to draw again when the pointer comes or goes.
-    var drawn: (left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark: Bool)?
+    var drawn: (left: [HudRow], right: [HudRow], size: CGSize, top: Bool, mark: Bool, dimmed: Bool)?
     // The pointer is over it, so resting items show their words.
     private(set) var speaking = false
     private let wash = CALayer()
@@ -821,7 +847,8 @@ final class BarView: NSView {
         let inside = bounds.contains(point) || HudPopup.isOpen(on: window)
         if inside != speaking, let d = drawn, d.left.contains(where: { $0.rest != nil }) || d.right.contains(where: { $0.rest != nil }) {
             speaking = inside
-            _ = HudWindow.barContent(left: d.left, right: d.right, size: d.size, top: d.top, mark: d.mark, speakAll: inside, into: self)
+            _ = HudWindow.barContent(left: d.left, right: d.right, size: d.size, top: d.top, mark: d.mark, speakAll: inside,
+                                     dimmed: d.dimmed, into: self)
         } else {
             speaking = inside
         }
@@ -849,6 +876,7 @@ final class BarView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        HudWindow.barClicked(window)
         // A click on the bar but not an item closes a popup, as one elsewhere does.
         guard let hit = region(event) else { return HudPopup.close() }
         HudWindow.send(hit.tab.map { .hudTabClicked(hit.item, tab: $0) } ?? .hudClicked(hit.item), from: window)

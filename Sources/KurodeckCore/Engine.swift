@@ -158,6 +158,8 @@ public final class Engine {
             switcher.activated(p)
             dive.refresh()
             keepClearOfBars(p.pid)
+            // The span's lit screen and clock follow the focused window.
+            hud?.refresh()
         case let .appQuit(pid):
             rules?.appQuit(pid)
             ice?.appQuit(pid)
