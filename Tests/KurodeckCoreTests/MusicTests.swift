@@ -19,6 +19,7 @@ struct MusicTests {
 
     private func playAlbum(_ s: Scene, _ engine: Engine) throws {
         _ = try engine.run(.music(.pick))
+        s.platform.closePicker()
         engine.handle(.picked(1))
     }
 
@@ -118,6 +119,33 @@ struct MusicTests {
         let (s, engine) = try scene()
         engine.handle(.hudRightClicked(0))
         #expect(s.platform.pickers.last?.item == 0)
+    }
+
+    @Test func aRightClickListsTheQueueOnceThereIsOne() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.next))
+        engine.handle(.hudRightClicked(0))
+        let picker = try #require(s.platform.pickers.last)
+        #expect(picker.title == "ALBUM")
+        #expect(picker.choices == ["◂ Folders", "Shuffle\tOFF", "", "1 One", "● 2 Two", "10 Ten"])
+        #expect(s.platform.preselected.last == Music.tracksHead + 1)
+        engine.handle(.picked(Music.tracksHead + 2))
+        #expect(s.platform.playing == file("Album/10 Ten.mp3"))
+    }
+
+    @Test func theTrackListShufflesAndGoesBackToTheFolders() throws {
+        let (s, engine) = try scene()
+        try playAlbum(s, engine)
+        _ = try engine.run(.music(.tracks))
+        s.platform.closePicker()
+        engine.handle(.picked(1))
+        #expect(engine.music.shuffle)
+        #expect(s.platform.playing == file("Album/1 One.flac"))
+        #expect(s.platform.pickers.last?.choices.prefix(4) == ["◂ Folders", "Shuffle\tON", "", "● 1 One"])
+        s.platform.closePicker()
+        engine.handle(.picked(0))
+        #expect(s.platform.pickers.last?.title == "MUSIC")
     }
 
     @Test func oneTrackPerScrollBurst() throws {
@@ -281,6 +309,7 @@ struct MusicTests {
     @Test func commandsParse() throws {
         #expect(try Command(["music"]) == .music(.pick))
         #expect(try Command(["music", "next"]) == .music(.next))
+        #expect(try Command(["music", "tracks"]) == .music(.tracks))
         #expect(Command.music(.pick).text == "music")
         #expect(Command.music(.shuffle).text == "music shuffle")
         for bad in [["music", "pick"], ["music", "loud"], ["music", "next", "now"]] {

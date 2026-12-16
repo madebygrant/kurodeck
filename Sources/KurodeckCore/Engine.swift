@@ -33,7 +33,7 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
+        case launcher([URL]), music([URL]), tracks, bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
             wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
     }
     private var picking: Picking?
@@ -195,6 +195,7 @@ public final class Engine {
                 findCache = nil
                 platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
+            case .tracks: music.pickedTrackRow(i)
             case .power where Self.powerChoices.indices.contains(i):
                 guard let choice = Self.powerChoices[i] else { break }
                 switch choice {
@@ -206,7 +207,7 @@ public final class Engine {
                 case .restart, .shutDown:
                     let off: PowerOff = choice == .restart ? .restart : .shutDown
                     togglePicker(.confirmPowerOff(off), title: Self.confirmTitle(off), Self.confirmChoices(off),
-                                 under: HudRows.markItem, preselect: false)
+                                 under: HudRows.markItem, preselect: nil)
                 }
             case .theme where Palette.presetNames.indices.contains(i):
                 do { _ = try setTheme(Palette.presetNames[i]) } catch {
@@ -428,6 +429,7 @@ public final class Engine {
             let item = hud?.barItem("music")
             switch action {
             case .pick: music.pick(under: item)
+            case .tracks: music.browse(under: item)
             case .toggle: music.toggle(under: item)
             case .next: music.step(1)
             case .previous: music.previous()
@@ -487,9 +489,9 @@ public final class Engine {
     func togglePower() {
         if powerOffPending, let off = pendingOff {
             togglePicker(.cancelPowerOff, title: Self.pendingTitle(off), ["Cancel \(off.noun.lowercased())"],
-                         under: HudRows.markItem, preselect: false)
+                         under: HudRows.markItem, preselect: nil)
         } else {
-            togglePicker(.power, title: Self.powerTitle, Self.powerChoices.map(powerLabel), under: HudRows.markItem, preselect: false)
+            togglePicker(.power, title: Self.powerTitle, Self.powerChoices.map(powerLabel), under: HudRows.markItem, preselect: nil)
         }
     }
 
@@ -561,7 +563,7 @@ public final class Engine {
     func toggleTheme() {
         let current = Palette.presetNames.first { Palette.presets[$0] == config.palette }
         togglePicker(.theme, title: Self.themeTitle, Palette.presetNames.map { $0 == current ? "● \($0)" : $0 },
-                     under: HudRows.markItem, preselect: false)
+                     under: HudRows.markItem, preselect: nil)
     }
 
     // Written to the config's `theme`, which the reload then applies. A theme
@@ -624,7 +626,7 @@ public final class Engine {
     static let windowsTitle = "WINDOWS"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
-    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?, preselect: Bool = true) {
+    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?, preselect: Int? = 0) {
         picking = what
         platform.togglePicker(title, names, under: item, preselect: preselect)
     }

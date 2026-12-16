@@ -922,7 +922,7 @@ struct HudTests {
         engine.handle(.hudClicked(HudRows.markItem))
         #expect(s.platform.pickers.last?.title == Engine.powerTitle)
         #expect(s.platform.pickers.last?.item == HudRows.markItem)
-        #expect(s.platform.preselected.last == false)
+        #expect(s.platform.preselected.last == .some(nil))
         #expect(s.platform.pickers.last?.choices == ["Theme ›\tkuro", "Edit config", "", "Lock", "Sleep", "", "Quit all apps",
                                                      "Restart…\tquits apps", "Shut down…\tquits apps"])
         s.platform.quittableApps = ["Zed", "Helium"]

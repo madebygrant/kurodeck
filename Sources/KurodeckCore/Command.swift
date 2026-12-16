@@ -26,7 +26,7 @@ public enum Command: Equatable, Sendable {
     case agent(AgentState, session: String, folder: String, pid: Int32?)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [toggle|next|previous|shuffle] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [tracks|toggle|next|previous|shuffle] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
 
     // In the order the prompt offers them; set and clear are for scripts.
     public static let verbs = [
@@ -58,7 +58,7 @@ public enum Command: Equatable, Sendable {
             // Bare `music` picks a folder; `pick` is only its name inside.
             guard args.count <= 1, let action = args.first.map({ MusicAction(rawValue: $0.lowercased()) }) ?? .pick,
                   args.first?.lowercased() != "pick" else {
-                throw CommandError("music takes nothing (pick a folder), toggle, next, previous or shuffle")
+                throw CommandError("music takes nothing (pick a folder), tracks, toggle, next, previous or shuffle")
             }
             self = .music(action)
         case "find":

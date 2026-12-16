@@ -643,7 +643,7 @@ final class Hud {
 
     func rightClicked(_ i: Int) {
         guard items.indices.contains(i) else { return }
-        if isBuiltIn("music", items[i]) { engine.music.pick(under: i) }
+        if isBuiltIn("music", items[i]) { engine.music.browse(under: i) }
         if isBuiltIn("volume", items[i]) { engine.toggleOutputs(under: i) }
     }
 

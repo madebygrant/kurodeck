@@ -1,7 +1,7 @@
 import Foundation
 
 public enum MusicAction: String, Sendable, CaseIterable {
-    case pick, toggle, next, previous, shuffle
+    case pick, tracks, toggle, next, previous, shuffle
 }
 
 // From the keyboard's media keys, headphones or Control Center.
@@ -80,12 +80,51 @@ final class Music {
     var current: URL? { tracks.indices.contains(index) ? tracks[index] : nil }
     var title: String? { current.map { tags[$0]?.title ?? $0.deletingPathExtension().lastPathComponent } }
 
+    static let foldersTitle = "MUSIC"
+
     // The root itself first, to play everything under it, then its folders.
     func pick(under item: Int?) {
         let folders = engine.platform.subfolders(of: root).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         let choices = [root] + folders
         let names = ["All of \(root.lastPathComponent)"] + folders.map(\.lastPathComponent)
-        engine.togglePicker(.music(choices), title: "MUSIC", names, under: item)
+        engine.togglePicker(.music(choices), title: Self.foldersTitle, names, under: item)
+    }
+
+    // The queue to jump in once there is one; the folders until then.
+    func browse(under item: Int?) {
+        guard !tracks.isEmpty, !engine.platform.pickerShowing(Self.foldersTitle) else { return pick(under: item) }
+        listTracks(under: item)
+    }
+
+    var tracksTitle: String { (folder ?? root).lastPathComponent.uppercased() }
+    // Back to the folders, shuffle, and a rule, above the tracks.
+    static let tracksHead = 3
+    // Where the list opened, so a shuffle reopens it there.
+    private var listedUnder: Int?
+
+    // In play order, so a shuffled queue shows what's coming. Titles come from
+    // tags only for tracks already played, as reading them all would be slow.
+    private func listTracks(under item: Int?) {
+        listedUnder = item
+        let names = tracks.enumerated().map { i, url in
+            let name = tags[url]?.title ?? url.deletingPathExtension().lastPathComponent
+            return i == index ? "● \(name)" : name
+        }
+        engine.togglePicker(.tracks, title: tracksTitle, ["◂ Folders", "Shuffle\t\(shuffle ? "ON" : "OFF")", ""] + names,
+                            under: item, preselect: Self.tracksHead + index)
+    }
+
+    func pickedTrackRow(_ row: Int) {
+        switch row {
+        case 0: pick(under: listedUnder)
+        case 1:
+            toggleShuffle()
+            listTracks(under: listedUnder)
+        case let r where tracks.indices.contains(r - Self.tracksHead):
+            index = r - Self.tracksHead
+            start()
+        default: break
+        }
     }
 
     func play(folder: URL) {

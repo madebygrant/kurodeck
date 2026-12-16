@@ -248,13 +248,15 @@ final class FakePlatform: Platform {
     func meetings() -> MeetingFeed { meetingFeed }
     private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
     private(set) var pickerOpen: String?
-    private(set) var preselected: [Bool] = []
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Bool) {
+    private(set) var preselected: [Int?] = []
+    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?) {
         pickers.append((title, choices, item))
         preselected.append(preselect)
         pickerOpen = pickerOpen == title ? nil : title
     }
     func pickerShowing(_ title: String) -> Bool { pickerOpen == title }
+    // The real list closes itself on a pick, which the engine doesn't see.
+    func closePicker() { pickerOpen = nil }
     var folders: [String: [URL]] = [:]
     func subfolders(of folder: URL) -> [URL] { folders[folder.path] ?? [] }
     var audio: [String: [URL]] = [:]

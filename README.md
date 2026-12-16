@@ -177,7 +177,7 @@ The CLI and `kurodeck://` URLs take the same commands:
 | `kurodeck switch 2` or `switch zed` | `kurodeck://switch/2` |
 | `kurodeck move 1` or `move left` | `kurodeck://move/1` |
 | `kurodeck dive`, `ice`, `hud`, `launcher`, `windows`, `mic` | `kurodeck://dive` and so on |
-| `kurodeck music`, `music toggle`, `next`, `previous`, `shuffle` | `kurodeck://music/next` |
+| `kurodeck music`, `music tracks`, `music toggle`, `next`, `previous`, `shuffle` | `kurodeck://music/next` |
 | `kurodeck find slack general` | `kurodeck://find/slack` |
 | `kurodeck split left`, `right`, `reset` | `kurodeck://split/left` |
 | `kurodeck save research` | |
@@ -441,13 +441,16 @@ order, and subfolders such as discs follow each other.
 "keys": { "ctrl+alt": { "m": "music", "p": "music toggle", "[": "music previous", "]": "music next" } },
 ```
 
-`music` picks a folder, `music toggle` plays or pauses (asking for a folder if
+`music` picks a folder, `music tracks` lists what's queued, `music toggle` plays or pauses (asking for a folder if
 there's none yet, and starting over after the last track), `music next` and
 `music previous` skip (previous starts the track over if it's more than 3
 seconds in), and `music shuffle`
 shuffles what comes after the current track, or puts it back in order. On the
 HUD, the `music` item shows the track: click it to play or pause, scroll it to
-skip, and right-click it to pick another folder. Saving the config doesn't stop
+skip, and right-click it to list the queue. The list opens at the playing
+track (marked ●), in play order, and filters as you type; pick a track to
+play it. Its top rows turn shuffle on or off and go back to the folders.
+Before anything is queued, right-click picks a folder. Saving the config doesn't stop
 the music.
 
 While a folder is queued, the track shows in Control Center's Now Playing,

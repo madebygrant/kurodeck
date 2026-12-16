@@ -837,7 +837,7 @@ enum HudPopup {
 
     // Under `item` on the bar clicked, or for a key the bar under the pointer;
     // without one, near the top of the screen with the pointer.
-    static func toggle(item: Int?, title: String, choices: [String], preselect: Bool = true) {
+    static func toggle(item: Int?, title: String, choices: [String], preselect: Int? = 0) {
         // The bar the item is on, which on a split bar can be another screen's.
         let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }
         let anchor = found?.frame
@@ -1104,7 +1104,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var shown: [Int] = []
     private var rows: [PickerRow] = []
     private var selected = 0
-    private let preselect: Bool
+    private let preselect: Int?
     private let filters: Bool
     private static let rowH: CGFloat = 22, ruleH: CGFloat = 9
     private var rowH: CGFloat { Self.rowH }
@@ -1113,7 +1113,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     // which would narrow it with nothing to show why.
     private static let filterFrom = 9
 
-    init(title: String, choices: [String], preselect: Bool, pick: @escaping (Int) -> Void) {
+    init(title: String, choices: [String], preselect: Int?, pick: @escaping (Int) -> Void) {
         self.choices = choices
         self.preselect = preselect
         self.pick = pick
@@ -1209,8 +1209,12 @@ private final class Picker: NSObject, NSTextFieldDelegate {
             return row
         }
         // Typing to filter is a choice, so it picks the first match.
-        selected = preselect || !field.stringValue.isEmpty ? step(from: -1, by: 1) : -1
-        list.scroll(.zero)
+        if !field.stringValue.isEmpty { selected = step(from: -1, by: 1) }
+        else if let p = preselect { selected = if let n = shown.firstIndex(of: p), rows[n].pickable { n } else { step(from: -1, by: 1) } }
+        else { selected = -1 }
+        // A row picked deep in the list sits a few rows down, not at the bottom edge.
+        let top = field.stringValue.isEmpty && rows.indices.contains(selected) ? max(0, rows[selected].frame.minY - rowH * 3) : 0
+        list.scroll(NSPoint(x: 0, y: min(top, list.frame.height - scroll.contentSize.height)))
         highlight()
     }
 
