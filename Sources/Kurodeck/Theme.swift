@@ -20,6 +20,8 @@ enum Theme {
     @MainActor static var border: NSColor { accent.withAlphaComponent(0.8) }
     static let radius: CGFloat = 12
 
+    // A gauge's small label, from `theme.labelSize`; set on each load.
+    @MainActor static var labelSize: CGFloat = 8
     // The config's `theme.font`, when installed; set on each load.
     @MainActor static var family: String? { didSet { fonts = [:] } }
     // Looking a family up costs about 40 times a lookup by name, and the bar

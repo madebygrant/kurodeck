@@ -27,6 +27,8 @@ public struct HudRow: Sendable, Equatable {
     public static let bluetoothIcon = "kurodeck.bluetooth"
     public static let airDropIcon = "kurodeck.airdrop"
     public static let slackIcon = "kurodeck.slack"
+    // A gauge's ticks.
+    public static let ticks = 12
 
     public enum Tone: String, Sendable, CaseIterable {
         case plain, bright, accent, alert, muted
@@ -43,6 +45,11 @@ public struct HudRow: Sendable, Equatable {
         case tabs([String], current: Int, tags: [HudTag?] = [])
         // A 0...1 level as segments, the value after it: an item with `meter`.
         case meter(Double)
+        // A 0...1 level as twelve ticks under the value; ticks past `warn`
+        // (0...1) are red.
+        case gauge(Double, warn: Double? = nil)
+        // The time with the date as a small label over it: `date` then `time`.
+        case clock(date: String)
     }
     public let label: String
     public let value: String
@@ -111,6 +118,27 @@ public struct HudRows: Sendable, Equatable {
         self.left = left
         self.middle = middle
         self.right = right
+    }
+}
+
+// The three ends by number, 0 left to 2 right, for building them in one pass.
+extension HudRows {
+    fileprivate func count(_ side: Int) -> Int { [left, middle, right][side].count }
+
+    fileprivate mutating func append(_ row: HudRow, _ side: Int) {
+        switch side {
+        case 0: left.append(row)
+        case 1: middle.append(row)
+        default: right.append(row)
+        }
+    }
+
+    fileprivate mutating func removeLast(_ side: Int) {
+        switch side {
+        case 0: left.removeLast()
+        case 1: middle.removeLast()
+        default: right.removeLast()
+        }
     }
 }
 
@@ -231,6 +259,7 @@ final class Hud {
     // status bar shows only what's happening.
     func rows() -> HudRows {
         var rows = HudRows()
+        var lastDate: ((side: Int, count: Int), HudRow)?
         for (i, item) in items.enumerated() {
             guard let row = self.row(i, item) else {
                 // Gone for its own reason, so its hold starts over when it's back.
@@ -238,15 +267,31 @@ final class Hud {
                 continue
             }
             if hidden(i, item, row.value) { continue }
-            let tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
+            var tone = item.tone.flatMap(HudRow.Tone.init) ?? row.tone
             let acts = item.click != nil || item.scroll != nil || item.popup != nil || Self.clickable.contains(item.item ?? "")
             var style = row.style
-            if item.meter == true, case .text = style, let level = Self.meterLevel(row.value) { style = .meter(level) }
+            if item.meter == true, case .text = style, let level = Self.meterLevel(row.value) { style = .gauge(level) }
+            // Built-ins with a level are gauges already, so the line applies to them too.
+            if case let .gauge(level, _) = style, let above = item.alertAbove {
+                let warn = Double(above) / 100
+                style = .gauge(level, warn: warn)
+                if level > warn, item.tone == nil { tone = .alert }
+            }
             // A `tone` set in the config colours the whole value.
-            let out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: style,
+            var out = HudRow(item.label ?? row.label, row.value, tone, icon: item.icon ?? row.icon, style: style,
                              actionItem: acts ? i : nil, flicker: Self.flickers.contains(item.item ?? ""), levels: row.levels,
                              parts: item.tone == nil ? row.parts : [])
-            if i < leftCount { rows.left.append(out) } else if i < leftCount + middleCount { rows.middle.append(out) } else { rows.right.append(out) }
+            // `date` straight before `time` on a bar: one clock, the date over the time.
+            let side = i < leftCount ? 0 : i < leftCount + middleCount ? 1 : 2
+            // A time with its own click or tone keeps them, so stays apart.
+            if item.item == "time", out.actionItem == nil, item.tone == nil, case .bar = block.placement,
+               let (at, prior) = lastDate, at.side == side, at.count == rows.count(side),
+               case .text = prior.style {
+                rows.removeLast(side)
+                out = HudRow(out.label, out.value, out.tone, style: .clock(date: prior.value), actionItem: prior.actionItem)
+            }
+            lastDate = item.item == "date" ? ((side, rows.count(side) + 1), out) : nil
+            rows.append(out, side)
         }
         return rows
     }
@@ -356,11 +401,11 @@ final class Hud {
             return HudRow("DIVE", "DIVING", .accent, icon: "scope", style: .chip)
         case "volume":
             guard let v = engine.platform.volume else { return HudRow("VOL", "—", .muted, icon: "speaker.slash") }
-            if v.muted { return HudRow("VOL", "MUTED", .alert, icon: "speaker.slash.fill") }
+            if v.muted { return HudRow("VOL", "MUTED", .alert, icon: "speaker.slash.fill", style: .gauge(0)) }
             let icon = engine.platform.headphones.map(Self.headphonesIcon)
                 ?? (v.level == 0 ? "speaker.fill" : v.level < 0.34 ? "speaker.wave.1.fill"
                     : v.level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
-            return HudRow("VOL", "\(Int((v.level * 100).rounded()))%", icon: icon)
+            return HudRow("VOL", "\(Int((v.level * 100).rounded()))%", icon: icon, style: .gauge(v.level))
         case "time":
             return HudRow("TIME", format(item.format ?? "HH:mm:ss"), .bright, icon: "clock")
         case "date":
@@ -389,7 +434,7 @@ final class Hud {
             // A Mac without one has nothing to show.
             guard let b = engine.platform.battery else { return nil }
             return HudRow("BAT", "\(b.percent)%", b.pluggedIn || b.percent > item.alertBelow ?? Self.lowBattery ? .plain : .alert,
-                          icon: Self.batteryIcon(b))
+                          icon: Self.batteryIcon(b), style: .gauge(Double(b.percent) / 100))
         case "awake":
             guard let since = engine.platform.awakeSince else { return HudRow("AWAKE", "OFF", .muted, icon: "cup.and.saucer") }
             return HudRow("AWAKE", Self.duration(engine.platform.wallClock.timeIntervalSince(since)), .accent, icon: "cup.and.saucer.fill")
@@ -399,7 +444,7 @@ final class Hud {
             switch state {
             case .off: return HudRow("WIFI", "OFF", .alert, icon: "wifi.slash")
             case .disconnected: return HudRow("WIFI", "NONE", .muted, icon: "wifi.exclamationmark")
-            case .connected: return HudRow("WIFI", "", icon: "wifi")
+            case .connected: return HudRow("WIFI", "", icon: "wifi", style: engine.platform.wifiSignal.map { .gauge($0) } ?? .text)
             }
         case "bluetooth":
             let icon = HudRow.bluetoothIcon

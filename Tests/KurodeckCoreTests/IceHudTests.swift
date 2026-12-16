@@ -198,7 +198,8 @@ struct HudTests {
     @Test func aBottomBarWithTheDefaultItemsAtLoad() throws {
         let (s, _) = try scene("{}")
         #expect(values(s) == ["PROFILE=DESK", "APP=DEV"])
-        #expect(right(s) == ["DATE", "TIME"])
+        // Date then time: one clock, the date over it.
+        #expect(right(s) == ["TIME"])
         #expect(s.platform.hud?.placement == .bar(top: false, reserve: true))
         #expect(s.platform.hud?.screens == [full])
     }
@@ -877,13 +878,49 @@ struct HudTests {
     @Test func aMeterItemShowsItsPercentageAsALevel() throws {
         let (s, _) = try scene(#"{ "items": [{ "text": "18%", "label": "CPU", "meter": true }, { "text": "n/a", "meter": true }, { "text": "40%" }] }"#)
         let rows = try #require(s.platform.hud?.left)
-        #expect(rows[0].style == .meter(0.18))
+        #expect(rows[0].style == .gauge(0.18))
         #expect(rows[0].value == "18%")
         // Not a number: text, as without `meter`.
         #expect(rows[1].style == .text)
         #expect(rows[2].style == .text)
         #expect(Hud.meterLevel("!95%") == nil)
         #expect(Hud.meterLevel("250") == 1)
+    }
+
+    @Test func aMeterPastItsAlertLineTurnsRed() throws {
+        let (s, _) = try scene(#"{ "items": [{ "text": "91%", "label": "CPU", "meter": true, "alertAbove": 80 }, { "text": "40%", "meter": true, "alertAbove": 80 }] }"#)
+        let rows = try #require(s.platform.hud?.left)
+        #expect(rows[0].style == .gauge(0.91, warn: 0.8) && rows[0].tone == .alert)
+        #expect(rows[1].style == .gauge(0.4, warn: 0.8) && rows[1].tone == .plain)
+        #expect(throws: (any Error).self) { try scene(#"{ "items": [{ "text": "4", "alertAbove": 80 }] }"#) }
+        // A built-in gauge takes the line too.
+        let (loud, _) = try scene(#"{ "items": [{ "item": "volume", "meter": true, "alertAbove": 40 }] }"#)
+        #expect(loud.platform.hud?.left.first?.style == .gauge(0.5, warn: 0.4) && loud.platform.hud?.left.first?.tone == .alert)
+    }
+
+    @Test func readingsWithALevelAreGauges() throws {
+        let (s, engine) = try scene(#"{ "items": ["volume", "wifi", "bluetooth"] }"#)
+        s.platform.bluetoothDevices = [BluetoothDevice(name: "Keyboard", address: "k", connected: true),
+                                       BluetoothDevice(name: "Pods", address: "p", connected: true)]
+        engine.hud?.refresh()
+        let rows = try #require(s.platform.hud?.left)
+        // Bluetooth is a count to click, not a level.
+        #expect(rows.map(\.style) == [.gauge(0.5), .gauge(0.75), .text])
+        s.platform.wifiSignal = nil
+        engine.hud?.refresh()
+        // No reading, no gauge.
+        #expect(s.platform.hud?.left[1].style == .text)
+    }
+
+    @Test func dateAndTimeApartStayApart() throws {
+        let (s, _) = try scene(#"{ "items": ["date", "volume", "time"] }"#)
+        #expect(s.platform.hud?.left.map(\.label) == ["DATE", "VOL", "TIME"])
+        let (popup, _) = try scene(#"{ "items": ["date", { "item": "time", "popup": "cal" }] }"#)
+        // A time with its own popup keeps it.
+        #expect(popup.platform.hud?.left.map(\.label) == ["DATE", "TIME"])
+        let (corner, _) = try scene(#"{ "position": "topLeft", "items": ["date", "time"] }"#)
+        // A corner panel lists rows, so it keeps both.
+        #expect(corner.platform.hud?.left.map(\.label) == ["DATE", "TIME"])
     }
 
     @Test func onlyTheTrackAirDropAndMeetingFlicker() throws {
@@ -1084,7 +1121,7 @@ struct HudTests {
             #expect(row()?.icon == icon)
             #expect(row()?.value == "\(percent)%")
         }
-        #expect(row()?.tone == .alert && row()?.style == .meter(0.08))
+        #expect(row()?.tone == .alert && row()?.style == .gauge(0.08))
         s.platform.battery = Battery(percent: 8, charging: true, pluggedIn: true)
         engine.hud?.refresh()
         #expect(row()?.icon == "battery.100percent.bolt" && row()?.tone == .plain)

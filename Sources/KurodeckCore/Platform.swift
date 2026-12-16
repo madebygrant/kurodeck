@@ -371,6 +371,8 @@ public protocol Platform: AnyObject {
     // was turned down; the scan and the join run off main, `done` on main. A
     // scan gets nil when Location's prompt is turned down or goes unanswered.
     var wifi: WiFiState? { get }
+    // The joined network's strength, 0 to 1; nil when not joined.
+    var wifiSignal: Double? { get }
     var wifiDenied: Bool { get }
     func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void)
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void)

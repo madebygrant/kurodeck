@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toasts.show(Notice("Font not installed", "theme.font '\(font)' isn't installed, so the HUD uses Nordwand Mono."), seconds: 10)
         }
         missingFont = family == nil ? config.font : nil
+        Theme.labelSize = config.labelSize.map { CGFloat($0) } ?? 8
         let restyled = config.palette != Theme.palette || family != Theme.family
         if restyled {
             Theme.palette = config.palette

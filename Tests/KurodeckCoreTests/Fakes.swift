@@ -322,6 +322,7 @@ final class FakePlatform: Platform {
     func processStart(pid: Int32) -> Double? { dead.contains(pid) ? nil : starts[pid] ?? 1 }
     func setAwake(_ on: Bool) { awakeSince = on ? wallClock : nil }
     var wifi: WiFiState? = .connected
+    var wifiSignal: Double? = 0.75
     var wifiDenied = false
     var networks: [WiFiNetwork] = []
     // Held until the test answers, as a real scan or join takes a while.

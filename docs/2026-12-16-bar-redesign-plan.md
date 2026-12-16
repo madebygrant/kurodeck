@@ -14,7 +14,7 @@ Checked against `d406ef4` on 2026-12-16
 - Click-through overlay windows exist (`OverlayWindows.swift`).
 - App activation is an event (`MacPlatform.swift:56`).
 
-## Wave 1: One gauge for every reading
+## Wave 1: One gauge for every reading [done 2026-12-16]
 **Why first:** the quiet rule, modules and edge light all draw with it or read its levels. Size: medium.
 
 - **1.1** A 0…1 level for each built-in that has one, in the core, with tests: volume and battery from what's read today (`Hud.swift:357`, `:388`), Wi-Fi signal strength from CoreWLAN (`:396`), Bluetooth as connected devices out of a cap (`:404`), shell items with `meter` as now.

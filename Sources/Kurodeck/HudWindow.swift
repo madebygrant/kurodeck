@@ -375,6 +375,53 @@ enum HudWindow {
                     }
                     put(v, x + lead + meterW + 6)
                 })
+            case let .gauge(level, warn):
+                // The value over twelve ticks, as one block centred on the bar.
+                let n = HudRow.ticks, tickW: CGFloat = 3, tickGap: CGFloat = 2, tickH: CGFloat = 4
+                let ticksW = CGFloat(n) * tickW + CGFloat(n - 1) * tickGap
+                let alert = row.tone == .alert
+                let v = row.value.isEmpty ? nil : field(row.value, Theme.mono(11, alert ? .semibold : .regular), alert ? tint : Theme.soft)
+                let icon = symbol(row.icon, alert ? tint : Theme.muted)
+                let l = icon == nil && !row.label.isEmpty
+                    ? field(row.label.uppercased(), Theme.mono(Theme.labelSize, .medium), Theme.muted, kern: 0.5) : nil
+                let lead = (icon?.frame.width ?? l?.frame.width ?? -6) + 6
+                let lit = Int((level * Double(n)).rounded())
+                let red = warn.map { Int(($0 * Double(n)).rounded()) } ?? n
+                return (lead + max(ticksW, v?.frame.width ?? 0), { x in
+                    let valueH = (v?.frame.height ?? 0) - 3
+                    let gap: CGFloat = v == nil ? 0 : 1
+                    let bottom = ((h - valueH - gap - tickH) / 2).rounded()
+                    if let icon { putIcon(icon, x) }
+                    for i in 0..<n {
+                        let r = NSRect(x: x + lead + CGFloat(i) * (tickW + tickGap), y: bottom, width: tickW, height: tickH)
+                        let on = i < lit
+                        let seg = fill(root, r, on ? (alert || i >= red ? Theme.danger : Theme.accent) : NSColor(white: 1, alpha: 0.1))
+                        if on, i == lit - 1 { glow(seg) }
+                    }
+                    if let v {
+                        v.setFrameOrigin(NSPoint(x: x + lead, y: bottom + tickH + gap - 1))
+                        root.addSubview(v)
+                        if let l {
+                            l.setFrameOrigin(NSPoint(x: x, y: (v.frame.midY - l.frame.height / 2).rounded()))
+                            root.addSubview(l)
+                        }
+                    } else if let l {
+                        l.setFrameOrigin(NSPoint(x: x, y: ((h - l.frame.height) / 2).rounded()))
+                        root.addSubview(l)
+                    }
+                })
+            case let .clock(date):
+                let d = field(date, Theme.mono(Theme.labelSize, .medium), Theme.muted, kern: 0.8)
+                let t = field(row.value, Theme.mono(13, .semibold), Theme.bright)
+                return (max(d.frame.width, t.frame.width), { x in
+                    // Text fields carry a few points of leading; the pair overlaps it.
+                    let overlap: CGFloat = 4
+                    let bottom = ((h - (t.frame.height + d.frame.height - overlap)) / 2).rounded()
+                    t.setFrameOrigin(NSPoint(x: x, y: bottom))
+                    d.setFrameOrigin(NSPoint(x: x, y: bottom + t.frame.height - overlap))
+                    root.addSubview(t)
+                    root.addSubview(d)
+                })
             case .text:
                 let valueColor = row.tone == .plain ? Theme.soft : tint
                 let weight: NSFont.Weight = row.tone == .plain || row.tone == .muted ? .regular : .semibold

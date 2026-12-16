@@ -163,6 +163,10 @@ extension Config {
                     if item.item != "battery" { throw ConfigError("\(at): alertBelow only applies to battery") }
                     if !(0...100).contains(below) { throw ConfigError("\(at).alertBelow should be 0 to 100") }
                 }
+                if let above = item.alertAbove {
+                    if item.meter != true { throw ConfigError("\(at): alertAbove only applies to a meter") }
+                    if !(0...100).contains(above) { throw ConfigError("\(at).alertAbove should be 0 to 100") }
+                }
                 if item.click != nil && item.popup != nil {
                     throw ConfigError("\(at) can have click or popup, not both: both act on a click")
                 }

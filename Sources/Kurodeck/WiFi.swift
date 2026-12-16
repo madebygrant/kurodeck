@@ -10,7 +10,7 @@ import KurodeckCore
 final class WiFi: NSObject, CLLocationManagerDelegate {
     private static let fresh = 2.0
     private let location = CLLocationManager()
-    private var read: (state: WiFiState?, at: Date)?
+    private var read: (state: WiFiState?, rssi: Int, at: Date)?
     // A scan asked for before Location was answered, run once it is.
     private var waiting: (@MainActor ([WiFiNetwork]?) -> Void)?
     private var waitGen = 0
@@ -22,13 +22,25 @@ final class WiFi: NSObject, CLLocationManagerDelegate {
     }
 
     var state: WiFiState? {
-        if let read, Date().timeIntervalSince(read.at) < Self.fresh { return read.state }
-        let state: WiFiState? = CWWiFiClient.shared().interface().map {
-            // The RSSI reads without Location, where the network's name doesn't.
-            !$0.powerOn() ? .off : $0.rssiValue() != 0 ? .connected : .disconnected
-        }
-        read = (state, Date())
-        return state
+        fresh().state
+    }
+
+    // -90 dBm is the edge of usable, -30 as strong as it gets.
+    var signal: Double? {
+        let r = fresh()
+        guard r.state == .connected, r.rssi != 0 else { return nil }
+        return min(max(Double(r.rssi + 90) / 60, 0), 1)
+    }
+
+    // One CoreWLAN read serves both, as the bar asks every second.
+    private func fresh() -> (state: WiFiState?, rssi: Int) {
+        if let read, Date().timeIntervalSince(read.at) < Self.fresh { return (read.state, read.rssi) }
+        let wifi = CWWiFiClient.shared().interface()
+        // The RSSI reads without Location, where the network's name doesn't.
+        let rssi = wifi?.rssiValue() ?? 0
+        let state: WiFiState? = wifi.map { !$0.powerOn() ? .off : rssi != 0 ? .connected : .disconnected }
+        read = (state, rssi, Date())
+        return (state, rssi)
     }
 
     var denied: Bool { [.denied, .restricted].contains(location.authorizationStatus) }

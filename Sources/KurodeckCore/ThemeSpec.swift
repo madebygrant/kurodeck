@@ -48,12 +48,14 @@ struct ThemeSpec: Decodable {
     var palette: Palette
     // A font family for everything Kurodeck draws; Nordwand Mono unless set.
     var font: String?
+    // Points for a gauge's small label; 8 unless set.
+    var labelSize: Double?
 
     static let colours: [(name: String, path: WritableKeyPath<Palette, RGB> & Sendable)] = [
         ("accent", \.accent), ("onAccent", \.onAccent), ("danger", \.danger),
         ("muted", \.muted), ("soft", \.soft), ("bright", \.bright), ("panel", \.panel),
     ]
-    static let keys = Set(colours.map(\.name) + ["base", "font"])
+    static let keys = Set(colours.map(\.name) + ["base", "font", "labelSize"])
 
     init(from decoder: Decoder) throws {
         if let name = try? decoder.singleValueContainer().decode(String.self) {
@@ -70,6 +72,8 @@ struct ThemeSpec: Decodable {
         if let font, font.isEmpty {
             throw ConfigError("theme.font is empty; name a font family, e.g. \"JetBrains Mono\", or leave it out for Nordwand Mono")
         }
+        labelSize = try c.decodeIfPresent(Double.self, forKey: AnyKey(stringValue: "labelSize"))
+        if let size = labelSize, !(6...12).contains(size) { throw ConfigError("theme.labelSize should be 6 to 12 points") }
         for (name, path) in Self.colours {
             guard let text = try c.decodeIfPresent(String.self, forKey: AnyKey(stringValue: name)) else { continue }
             guard let rgb = RGB(hex: text) else { throw ConfigError("theme.\(name) '\(text)' should be a colour like \"#E3A83B\"") }
