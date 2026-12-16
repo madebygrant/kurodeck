@@ -40,7 +40,7 @@ struct MenuTests {
         _ = try engine.run(.agent(.running, session: "a", folder: "/code/site", pid: 900))
         engine.handle(.hudClicked(2))
         try opened()
-        engine.handle(.hudClicked(3))
+        engine.handle(.hudRightClicked(3))
         s.platform.wifiScans.first?([WiFiNetwork(name: "Home", secure: true, current: true)])
         try opened()
         #expect(titles == ["apps", Engine.windowsTitle, Music.foldersTitle, "queue/Album", Engine.agentsTitle, Engine.wifiTitle])
@@ -139,7 +139,7 @@ struct MenuTests {
 
     @Test func wifiGroupsTheCurrentNetworkAndTabTurnsItOff() throws {
         let (s, engine) = try scene(#"["wifi"]"#)
-        engine.handle(.hudClicked(0))
+        engine.handle(.hudRightClicked(0))
         s.platform.wifiScans.first?([WiFiNetwork(name: "Attic", secure: true, current: false)])
         // Not joined to any: no Current heading.
         #expect(try last(s).items == [.heading("Nearby"), .row("Attic")])

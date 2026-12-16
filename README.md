@@ -276,12 +276,13 @@ muted by turning its input volume to zero, and unmuting puts the level back.
 `awake` keeps the Mac and its display from sleeping while on, as
 `caffeinate -d` does, and counts how long; click it to turn it on or off.
 `wifi` shows the Wi-Fi icon, NONE when it isn't joined to a network and OFF
-when Wi-Fi is off. Click it for nearby networks, the joined one first with a
-`●`, and pick one to join; a network with a password joins only once you've
-joined it from the Wi-Fi menu, as Kurodeck never sees passwords. Tab
-turns Wi-Fi off; while it's off, the click offers to turn it on. macOS shows
-network names only to apps with Location, so the first click asks for it;
-turned down, a click opens the setting.
+when Wi-Fi is off. Click it to turn Wi-Fi off, or back on. Right-click it for
+nearby networks, the joined one first with a `●`, and pick one to join; a
+network with a password joins only once you've joined it from the Wi-Fi menu,
+as Kurodeck never sees passwords. Tab there turns Wi-Fi off too; while it's
+off, the right-click offers to turn it on. macOS shows network names only to
+apps with Location, so the first right-click asks for it; turned down, it
+opens the setting.
 `bluetooth` shows how many devices are connected. Click
 it for your paired devices, connected ones first with a `●`, and pick one to
 connect or disconnect it; the bar shows CONNECTING until it's done, and FAILED

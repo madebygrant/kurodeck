@@ -447,6 +447,15 @@ struct HudTests {
         s.clock.advance(Hud.volumeFor)
         engine.hud?.refresh()
         #expect(rests(s) == [.ticks])
+        // A scroll on the item shows it too.
+        engine.handle(.hudScrolled(0, delta: 1))
+        #expect(rests(s) == [nil])
+        // A change while the HUD is hidden doesn't, once it's back.
+        s.clock.advance(Hud.volumeFor)
+        _ = try engine.run(.hud)
+        s.platform.volume = (0.2, false)
+        _ = try engine.run(.hud)
+        #expect(rests(s) == [.ticks])
     }
 
     @Test func aConfiguredToneDoesntQuietAMute() throws {
@@ -1362,13 +1371,24 @@ struct HudTests {
         #expect(s.platform.awakeSince == nil)
     }
 
+    @Test func aClickTurnsWiFiOffAndOn() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.wifiPower == [false])
+        s.platform.wifi = .off
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.wifiPower == [false, true])
+        // No list: that's the right-click.
+        #expect(s.platform.wifiScans.isEmpty && s.platform.pickers.isEmpty)
+    }
+
     @Test func wifiScansThenJoins() throws {
         let (s, engine) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
         #expect(s.platform.hud?.left.first?.icon == "wifi")
-        engine.handle(.hudClicked(0))
+        engine.handle(.hudRightClicked(0))
         #expect(s.platform.hud?.left.first?.value == "SCANNING")
         // Clicked again mid-scan: still the one scan, so one list.
-        engine.handle(.hudClicked(0))
+        engine.handle(.hudRightClicked(0))
         #expect(s.platform.wifiScans.count == 1)
         s.platform.wifiScans.first?([WiFiNetwork(name: "Cafe", secure: false, current: false),
                                      WiFiNetwork(name: "Home", secure: true, current: true),
@@ -1387,7 +1407,7 @@ struct HudTests {
     @Test func wifiOffOffersToTurnItOnAndDeniedOpensSettings() throws {
         let (s, engine) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
         s.platform.wifi = .off
-        engine.handle(.hudClicked(0))
+        engine.handle(.hudRightClicked(0))
         #expect(s.platform.pickers.last?.choices == ["Turn Wi-Fi on"])
         #expect(s.platform.pickers.last?.title == Engine.wifiOffTitle)
         engine.handle(.picked(0))
@@ -1395,13 +1415,13 @@ struct HudTests {
 
         let (d, denied) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
         d.platform.wifiDenied = true
-        denied.handle(.hudClicked(0))
+        denied.handle(.hudRightClicked(0))
         #expect(d.platform.opened.last == Engine.locationPrivacy)
         #expect(d.platform.wifiScans.isEmpty)
 
         // Turned down at the prompt the scan waited on.
         let (p, prompted) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
-        prompted.handle(.hudClicked(0))
+        prompted.handle(.hudRightClicked(0))
         p.platform.wifiDenied = true
         p.platform.wifiScans.first?(nil)
         #expect(p.platform.opened.last == Engine.locationPrivacy)

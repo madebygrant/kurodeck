@@ -244,6 +244,9 @@ final class Hud {
         tick = nil
         drawn = nil
         newsSince = [:]
+        // A change while hidden isn't one you just made.
+        volumeSeen = [:]
+        volumeChangedAt = [:]
         if shownEdges.any { engine.platform.showEdges(Edges()) }
         shownEdges = Edges()
         shownSince = [:]
@@ -416,8 +419,9 @@ final class Hud {
     // When a news item's value last changed, by item index.
     private var newsSince: [Int: (value: String, at: Double)] = [:]
     static let volumeFor = 2.0
-    private var volumeSeen: Double??
-    private var volumeChangedAt: Double?
+    // The level last read and when it last changed, by item index.
+    private var volumeSeen: [Int: Double?] = [:]
+    private var volumeChangedAt: [Int: Double] = [:]
     // When a `quietWhen` item last started speaking, by item index.
     private var speakingSince: [Int: Double] = [:]
 
@@ -432,11 +436,12 @@ final class Hud {
         let calm = ownTone == .plain || ownTone == .muted
         switch item.item ?? "" {
         case "volume":
-            // While the level is changing, and `volumeFor` seconds after, the figure shows.
+            // While the level is changing, and `volumeFor` seconds after, the figure
+            // shows; switching output counts, as the new device's level is news.
             let now = engine.scheduler.now, level = engine.platform.volume?.level
-            if let seen = volumeSeen, seen != level { volumeChangedAt = now }
-            volumeSeen = level
-            if let at = volumeChangedAt, now - at < Self.volumeFor { return nil }
+            if let seen = volumeSeen[i], seen != level { volumeChangedAt[i] = now }
+            volumeSeen[i] = level
+            if let at = volumeChangedAt[i], now - at < Self.volumeFor { return nil }
             return calm && shape == .ticks ? .ticks : nil
         case "battery", "wifi": return calm && shape == .ticks ? .ticks : nil
         case "mic": return row.value == "ON" ? .square(lit: true) : row.value == "NONE" ? .square(lit: false) : nil
@@ -799,7 +804,7 @@ final class Hud {
         if isBuiltIn("music", item) { engine.music.toggle(under: i) }
         if isBuiltIn("bluetooth", item) { engine.toggleBluetooth(under: i) }
         if isBuiltIn("mic", item) { engine.toggleMic() }
-        if isBuiltIn("wifi", item) { engine.toggleWiFi(under: i) }
+        if isBuiltIn("wifi", item) { engine.switchWiFi() }
         if isBuiltIn("awake", item) {
             engine.platform.setAwake(engine.platform.awakeSince == nil)
             refresh()
@@ -882,6 +887,7 @@ final class Hud {
         guard items.indices.contains(i) else { return }
         if isBuiltIn("music", items[i]) { engine.music.browse(under: i) }
         if isBuiltIn("volume", items[i]) { engine.toggleOutputs(under: i) }
+        if isBuiltIn("wifi", items[i]) { engine.toggleWiFi(under: i) }
     }
 
     // A trackpad sends a burst of steps per swipe; one track per swipe.

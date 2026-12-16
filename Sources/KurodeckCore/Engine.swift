@@ -679,6 +679,15 @@ public final class Engine {
     static let wifiJoinHelp = "A network with a password joins here once you've joined it from the Wi-Fi menu."
 
     // Scans first, so the list opens a moment after the click.
+    // A click on the bar's item: off if on, on if off.
+    func switchWiFi() {
+        guard let state = platform.wifi else { return }
+        [Self.wifiTitle, Self.wifiOffTitle].filter(platform.pickerShowing).forEach(platform.dismissMenu)
+        platform.setWiFiPower(state == .off)
+        hud?.refresh()
+    }
+
+    // The networks to join, or with Wi-Fi off, the offer to turn it on.
     func toggleWiFi(under item: Int?) {
         guard let state = platform.wifi else { return }
         if let open = [Self.wifiTitle, Self.wifiOffTitle].first(where: platform.pickerShowing) {
