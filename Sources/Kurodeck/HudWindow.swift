@@ -1057,7 +1057,8 @@ enum HudPopup {
     }
 
     // The panel's cut-corner frame, mark and title, with its rule under them.
-    fileprivate static func chrome(width: CGFloat, height: CGFloat, header: NSTextField) -> NSView {
+    // With a header, the mark and the title over a rule; a menu draws its own.
+    fileprivate static func chrome(width: CGFloat, height: CGFloat, header: NSTextField?) -> NSView {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         root.wantsLayer = true
         // Corners cut like the bar's pills.
@@ -1071,11 +1072,13 @@ enum HudPopup {
         path.closeSubpath()
         let shape = CAShapeLayer()
         shape.path = path
-        shape.fillColor = Theme.panel.cgColor
+        // Opaque: even a little see-through lets a white page's text show.
+        shape.fillColor = Theme.panel.withAlphaComponent(1).cgColor
         shape.strokeColor = Theme.accent.withAlphaComponent(0.45).cgColor
         shape.lineWidth = 1
         root.layer?.addSublayer(shape)
 
+        guard let header else { return root }
         header.setFrameOrigin(NSPoint(x: pad + 20, y: height - headerH + 6))
         root.addSubview(header)
         let mark = Theme.mark(12)
@@ -1110,22 +1113,20 @@ private final class KeyPanel: NSPanel {
     }
 }
 
-// A filter field over a list. Typing narrows it, the arrows move the
-// selection, Return picks it and Esc closes; a click picks a row too.
+// A menu: its path and, where it filters, a prompt over its rows, then the
+// keys that act on it. Typing narrows it, the arrows move the selection,
+// Return picks it and Esc closes; a click picks a row too.
 @MainActor
 private final class Picker: NSObject, NSTextFieldDelegate {
     let view: NSView
     private let field = NSTextField()
+    private let caret = NSView()
+    private let count = NSTextField(labelWithString: "")
     private let list = FlippedView()
     private let scroll: NSScrollView
-    // Per item: what it says, what's dimmed on its right, and whether it's a rule.
-    private var labels: [String] = []
+    private var items: [MenuItem] = []
     // The rows' names, which say which row is which across an update.
     private var names: [String] = []
-    private var details: [String?] = []
-    private var rules: [Bool] = []
-    // Headings and rules part the list; neither can be picked.
-    private var fixed: [Bool] = []
     private var preselect: Int?
     private var actions: Int
     private let pick: (Int) -> Void
@@ -1137,28 +1138,27 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private var rows: [Int: PickerRow] = [:]
     private var selected = 0
     private let filters: Bool
-    private static let rowH: CGFloat = 22, ruleH: CGFloat = 9
-    private var rowH: CGFloat { Self.rowH }
-    private var ruleH: CGFloat { Self.ruleH }
+    // Columns kept for markers and glyphs when any row has one, so names line up.
+    private var markerW: CGFloat = 0
+    private var glyphW: CGFloat = 0
+    static let width: CGFloat = 360
+    private static let headerH: CGFloat = 44, footerH: CGFloat = 40, padY: CGFloat = 6
 
     // What's typed, and the name of the row picked.
     typealias Kept = (query: String, name: String?)
 
-    private static func size(_ menu: Menu) -> (width: CGFloat, height: CGFloat, fieldH: CGFloat, listH: CGFloat) {
-        let pad = HudPopup.pad
-        let fieldH: CGFloat = menu.filters ? 28 : 4
-        let header = HudPopup.field(menu.title, Theme.mono(10, .medium), Theme.accent)
-        let (labels, details, rules, _) = parts(menu.items)
-        // Measuring is slow, so only the longest few, which are near enough the widest.
-        let widest = labels.indices.sorted { labels[$0].count + (details[$0]?.count ?? 0) > labels[$1].count + (details[$1]?.count ?? 0) }
-            .prefix(32).map { i in
-                HudPopup.field(labels[i], Theme.mono(12), Theme.soft).frame.width
-                    + (details[i].map { HudPopup.field($0, Theme.mono(10), Theme.muted).frame.width + 24 } ?? 0)
-            }.max() ?? 0
-        let width = ceil(min(max(widest + pad * 2, header.frame.width + 20 + pad * 2, 240), 360))
+    private static func height(_ item: MenuItem) -> CGFloat {
+        switch item {
+        case .rule: 9
+        case .heading: 26
+        case let .row(r): r.sub == nil ? 27 : 42
+        }
+    }
+
+    private static func size(_ menu: Menu) -> (height: CGFloat, listH: CGFloat) {
         // Sized for the whole list, so it doesn't jump as the filter narrows.
-        let listH = rules.prefix(HudPopup.maxLines).reduce(0) { $0 + ($1 ? ruleH : rowH) }
-        return (width, HudPopup.headerH + fieldH + listH + 6, fieldH, listH)
+        let listH = menu.items.prefix(HudPopup.maxLines).reduce(0) { $0 + height($1) }
+        return (headerH + listH + padY * 2 + (menu.keys.isEmpty ? 0 : footerH), listH)
     }
 
     init(menu: Menu, keeping: Kept?, pick: @escaping (Int) -> Void) {
@@ -1166,45 +1166,105 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         actions = menu.actions
         filters = menu.filters
         self.pick = pick
-        let pad = HudPopup.pad, headerH = HudPopup.headerH
-        let header = HudPopup.field(menu.title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
-        let (labels, details, rules, fixed) = Self.parts(menu.items)
-        let (width, height, fieldH, listH) = Self.size(menu)
-        view = HudPopup.chrome(width: width, height: height, header: header)
-        scroll = NSScrollView(frame: NSRect(x: 1, y: 6, width: width - 2, height: listH))
+        let width = Self.width, pad = HudPopup.pad
+        let (height, listH) = Self.size(menu)
+        view = HudPopup.chrome(width: width, height: height, header: nil)
+        let footer: CGFloat = menu.keys.isEmpty ? 0 : Self.footerH
+        scroll = NSScrollView(frame: NSRect(x: 1, y: footer + Self.padY, width: width - 2, height: listH))
         super.init()
-        (self.labels, self.details, self.rules, self.fixed) = (labels, details, rules, fixed)
-        names = menu.names
 
-        field.frame = NSRect(x: pad - 2, y: height - headerH - fieldH + 4, width: width - pad * 2, height: 20)
+        // The header: where you are, and the prompt when the list filters.
+        let headerY = height - Self.headerH
+        let path = HudPopup.field(menu.title, Theme.mono(12, .medium), Theme.accent)
+        path.frame = NSRect(x: pad, y: headerY + ((Self.headerH - path.frame.height) / 2).rounded(),
+                            width: min(path.frame.width, filters ? width * 0.45 : width - pad * 2), height: path.frame.height)
+        view.addSubview(path)
+        var promptX = path.frame.maxX + 8
+        if filters {
+            let chevron = HudPopup.field("›", Theme.mono(12), Theme.muted)
+            chevron.setFrameOrigin(NSPoint(x: promptX, y: path.frame.minY))
+            view.addSubview(chevron)
+            promptX = chevron.frame.maxX + 6
+            count.font = Theme.mono(10)
+            count.textColor = Theme.muted
+            count.alignment = .right
+            count.frame = NSRect(x: width - pad - 70, y: path.frame.minY + 1, width: 70, height: 14)
+            view.addSubview(count)
+        }
+        field.frame = NSRect(x: promptX, y: headerY + ((Self.headerH - 20) / 2).rounded(), width: width - pad - 76 - promptX, height: 20)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Theme.mono(12)
+        field.font = Theme.mono(13)
         field.textColor = Theme.bright
-        field.placeholderAttributedString = NSAttributedString(
-            string: "type to filter", attributes: [.font: Theme.mono(12), .foregroundColor: Theme.muted])
         field.delegate = self
         // Unseen without a filter, but still the one taking the arrows and Return.
         field.alphaValue = filters ? 1 : 0
         view.addSubview(field)
         if filters {
-            let rule = NSView(frame: NSRect(x: pad, y: height - headerH - fieldH, width: width - pad * 2, height: 1))
-            rule.wantsLayer = true
-            rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
-            view.addSubview(rule)
+            caret.wantsLayer = true
+            caret.layer?.backgroundColor = Theme.accent.cgColor
+            view.addSubview(caret)
+            if Motion.allowed {
+                let blink = CAKeyframeAnimation(keyPath: "opacity")
+                blink.values = [1, 0]
+                blink.keyTimes = [0, 0.5]
+                blink.calculationMode = .discrete
+                blink.duration = 1.1
+                blink.repeatCount = .infinity
+                caret.layer?.add(blink, forKey: "blink")
+            }
         }
+        let rule = NSView(frame: NSRect(x: pad, y: headerY, width: width - pad * 2, height: 1))
+        rule.wantsLayer = true
+        rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.25).cgColor
+        view.addSubview(rule)
+        if !menu.keys.isEmpty { addFooter(menu.keys) }
 
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = labels.count > HudPopup.maxLines
+        scroll.hasVerticalScroller = menu.items.count > HudPopup.maxLines
         scroll.scrollerStyle = .overlay
         scroll.documentView = list
         view.addSubview(scroll)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
                                                object: scroll.contentView)
+        take(menu)
         if filters, let keeping { field.stringValue = keeping.query }
         refilter(keep: keeping?.name)
+    }
+
+    private func take(_ menu: Menu) {
+        items = menu.items
+        names = menu.names
+        preselect = menu.preselect
+        actions = menu.actions
+        let rows = items.compactMap { if case let .row(r) = $0 { r } else { nil } }
+        markerW = rows.contains { $0.marker != .none } ? 20 : 0
+        glyphW = rows.contains { $0.glyph != nil } ? 22 : 0
+    }
+
+    private func addFooter(_ keys: [MenuKey]) {
+        let pad = HudPopup.pad
+        let rule = NSView(frame: NSRect(x: pad, y: Self.footerH, width: Self.width - pad * 2, height: 1))
+        rule.wantsLayer = true
+        rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
+        view.addSubview(rule)
+        var x = pad
+        for key in keys {
+            let cap = HudPopup.field(key.key, Theme.mono(10), Theme.soft)
+            let box = NSView(frame: NSRect(x: x, y: ((Self.footerH - 18) / 2).rounded(), width: cap.frame.width + 10, height: 18))
+            box.wantsLayer = true
+            box.layer?.borderColor = Theme.muted.withAlphaComponent(0.6).cgColor
+            box.layer?.borderWidth = 1
+            cap.setFrameOrigin(NSPoint(x: 5, y: ((18 - cap.frame.height) / 2).rounded()))
+            box.addSubview(cap)
+            view.addSubview(box)
+            let name = HudPopup.field(key.name, Theme.mono(10), Theme.muted)
+            name.setFrameOrigin(NSPoint(x: box.frame.maxX + 5, y: ((Self.footerH - name.frame.height) / 2).rounded()))
+            view.addSubview(name)
+            x = name.frame.maxX + 12
+        }
     }
 
     @objc private func scrolled(_ note: Notification) { placeRows() }
@@ -1212,59 +1272,51 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     func focus() {
         field.window?.makeFirstResponder(field)
         guard let editor = field.currentEditor() as? NSTextView else { return }
-        editor.insertionPointColor = Theme.accent
-        // Focusing selects all, and kept text would go with the next key.
-        editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        // The block after the text stands in for the caret, which stays at the end.
+        editor.insertionPointColor = filters ? .clear : Theme.accent
+        pinToEnd(editor)
+        if filters {
+            NotificationCenter.default.addObserver(self, selector: #selector(selectionMoved), name: NSTextView.didChangeSelectionNotification,
+                                                   object: editor)
+        }
+        placeCaret()
+    }
+
+    // However it moved, by key or click, back to the end where the block is.
+    @objc private func selectionMoved(_ note: Notification) {
+        if let editor = note.object as? NSTextView { pinToEnd(editor) }
+    }
+
+    private func pinToEnd(_ editor: NSTextView) {
+        let end = NSRange(location: (editor.string as NSString).length, length: 0)
+        if editor.selectedRange() != end { editor.setSelectedRange(end) }
+    }
+
+    private func placeCaret() {
+        guard filters else { return }
+        let typed = (field.stringValue as NSString).size(withAttributes: [.font: field.font ?? Theme.mono(13)]).width
+        caret.frame = NSRect(x: field.frame.minX + 2 + min(typed, field.frame.width - 10), y: field.frame.minY + 2, width: 7, height: 16)
     }
 
     var kept: Kept { (field.stringValue, shown.indices.contains(selected) ? names[shown[selected]] : nil) }
 
     func fits(_ menu: Menu) -> Bool {
-        let size = Self.size(menu)
-        return menu.filters == filters && NSSize(width: size.width, height: size.height) == view.frame.size
-    }
-
-    // A lit marker shows as a dot before the name.
-    private static func parts(_ items: [MenuItem]) -> ([String], [String?], [Bool], [Bool]) {
-        var labels: [String] = [], details: [String?] = [], rules: [Bool] = [], fixed: [Bool] = []
-        for item in items {
-            switch item {
-            case let .row(r):
-                labels.append(r.marker == .on ? "● " + r.name : r.name)
-                details.append(r.meta)
-                rules.append(false)
-                fixed.append(false)
-            case .rule:
-                labels.append("")
-                details.append(nil)
-                rules.append(true)
-                fixed.append(true)
-            case let .heading(text):
-                labels.append(text)
-                details.append(nil)
-                rules.append(false)
-                fixed.append(true)
-            }
-        }
-        return (labels, details, rules, fixed)
+        menu.filters == filters && Self.size(menu).height == view.frame.height
     }
 
     // New contents in the same window; the filter, the row picked and the scroll stay.
     func replace(_ menu: Menu) {
         let name = kept.name, y = scroll.contentView.bounds.minY
-        (labels, details, rules, fixed) = Self.parts(menu.items)
-        names = menu.names
-        preselect = menu.preselect
-        actions = menu.actions
+        take(menu)
         refilter(keep: name, scrolledTo: y)
     }
 
     // `keep` picks that row again if it's still shown; else the preselect, as on opening.
     private func refilter(keep: String? = nil, scrolledTo y: CGFloat? = nil) {
-        // Rules drop out of a filtered list, which has no groups left to part.
+        // Rules and headings drop out of a filtered list, which has no groups left to part.
         let query = field.stringValue
-        shown = pickerMatches(labels.indices.map { fixed[$0] ? "" : labels[$0] }, query, actions: actions)
-        heights = shown.map { rules[$0] ? ruleH : rowH }
+        shown = pickerMatches(names, query, actions: actions)
+        heights = shown.map { Self.height(items[$0]) }
         tops = heights.reduce(into: [0]) { $0.append($0.last! + $1) }.dropLast()
         rows.values.forEach { $0.removeFromSuperview() }
         rows = [:]
@@ -1276,13 +1328,18 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         else if let p = preselect { selected = if let n = shown.firstIndex(of: p), pickable(n) { n } else { step(from: -1, by: 1) } }
         else { selected = -1 }
         // A row picked deep in the list sits a few rows down, not at the bottom edge.
-        let top = y ?? (query.isEmpty && shown.indices.contains(selected) ? max(0, tops[selected] - rowH * 3) : 0)
+        let top = y ?? (query.isEmpty && shown.indices.contains(selected) ? max(0, tops[selected] - 27 * 3) : 0)
         list.scroll(NSPoint(x: 0, y: max(0, min(top, list.frame.height - scroll.contentSize.height))))
+        let total = items.indices.filter { $0 >= actions && Self.isRow(items[$0]) }.count
+        let matching = shown.filter { $0 >= actions && Self.isRow(items[$0]) }.count
+        count.stringValue = query.isEmpty ? "\(total)" : "\(matching) / \(total)"
+        placeCaret()
         placeRows()
         highlight()
     }
 
-    private func pickable(_ n: Int) -> Bool { !fixed[shown[n]] }
+    private static func isRow(_ item: MenuItem) -> Bool { if case .row = item { true } else { false } }
+    private func pickable(_ n: Int) -> Bool { Self.isRow(items[shown[n]]) }
     private func frame(_ n: Int) -> NSRect { NSRect(x: 0, y: tops[n], width: list.frame.width, height: heights[n]) }
 
     // Views for the rows in sight and a screen either side; the rest go.
@@ -1302,29 +1359,107 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     }
 
     private func makeRow(_ n: Int) -> PickerRow {
-        let width = list.frame.width, pad = HudPopup.pad, choice = shown[n]
-        if rules[choice] {
+        let width = list.frame.width, pad = HudPopup.pad, choice = shown[n], h = heights[n]
+        switch items[choice] {
+        case .rule:
             let row = PickerRow(frame: frame(n), pick: nil)
-            let rule = NSView(frame: NSRect(x: pad, y: (ruleH / 2).rounded(), width: width - pad * 2, height: 1))
+            let rule = NSView(frame: NSRect(x: pad, y: (h / 2).rounded(), width: width - pad * 2, height: 1))
             rule.wantsLayer = true
             rule.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.12).cgColor
             row.addSubview(rule)
             return row
+        case let .heading(text):
+            let row = PickerRow(frame: frame(n), pick: nil)
+            let label = NSTextField(labelWithAttributedString: NSAttributedString(string: text.uppercased(), attributes: [
+                .font: Theme.mono(10, .medium), .foregroundColor: Theme.muted, .kern: 1.0,
+            ]))
+            label.sizeToFit()
+            label.setFrameOrigin(NSPoint(x: pad - 1, y: h - label.frame.height - 4))
+            row.addSubview(label)
+            return row
+        case let .row(r):
+            let row = PickerRow(frame: frame(n)) { [weak self] in self?.pick(choice) }
+            fill(row, r, query: field.stringValue, width: width, height: h)
+            return row
         }
-        let heading = fixed[choice]
-        let row = PickerRow(frame: frame(n), pick: heading ? nil : { [weak self] in self?.pick(choice) })
-        let detail = details[choice]
-        let label = HudPopup.field(labels[choice], heading ? Theme.mono(10, .medium) : Theme.mono(12), heading ? Theme.muted : Theme.soft)
-        label.frame = NSRect(x: pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
-                             width: width - pad * 2, height: label.frame.height)
+    }
+
+    // Marker, glyph, name over its second line, and readings on the right.
+    private func fill(_ row: NSView, _ r: MenuRow, query: String, width: CGFloat, height: CGFloat) {
+        let pad = HudPopup.pad
+        let nameColor = r.tone == .danger ? Theme.danger : r.tone == .current || r.marker == .on ? Theme.bright : Theme.soft
+        // A label's own truncation doesn't reach text it was given with attributes.
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingTail
+        let name = NSMutableAttributedString(string: r.name, attributes: [.font: Theme.mono(12), .foregroundColor: nameColor,
+                                                                           .paragraphStyle: line])
+        for range in pickerHighlights(r.name, query) {
+            name.addAttributes([.foregroundColor: Theme.accent, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
+        }
+        let label = NSTextField(labelWithAttributedString: name)
+        label.maximumNumberOfLines = 1
+        label.sizeToFit()
+        let sub = r.sub.map { HudPopup.field($0, Theme.mono(10), Theme.muted) }
+        let lines = label.frame.height + (sub.map { $0.frame.height + 2 } ?? 0)
+        let top = ((height - lines) / 2).rounded()
+        var x = pad - 1
+        if markerW > 0 {
+            if let marker = markerView(r.marker) {
+                marker.setFrameOrigin(NSPoint(x: x + ((markerW - 4 - marker.frame.width) / 2).rounded(),
+                                              y: (top + (label.frame.height - marker.frame.height) / 2).rounded()))
+                row.addSubview(marker)
+            }
+            x += markerW
+        }
+        if glyphW > 0 {
+            if let glyph = r.glyph, let image = StatusIcon.drawn(glyph) ?? NSImage(systemSymbolName: glyph, accessibilityDescription: nil) {
+                let v = NSImageView(image: image)
+                v.contentTintColor = nameColor
+                v.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+                v.frame = NSRect(x: x, y: (top + (label.frame.height - 14) / 2).rounded(), width: 14, height: 14)
+                row.addSubview(v)
+            }
+            x += glyphW
+        }
+        var right = width - pad
+        if let meta = r.meta {
+            let m = HudPopup.field(meta, Theme.mono(10), r.tone == .danger ? Theme.danger : Theme.muted)
+            m.setFrameOrigin(NSPoint(x: right - m.frame.width, y: (top + label.frame.height - m.frame.height - 1).rounded()))
+            row.addSubview(m)
+            right = m.frame.minX - 10
+        }
+        label.frame = NSRect(x: x, y: top, width: max(0, right - x), height: label.frame.height)
         row.addSubview(label)
-        if let detail {
-            let dim = HudPopup.field(detail, Theme.mono(10), Theme.muted)
-            let baseline = label.frame.minY + label.lastBaselineOffsetFromBottom
-            dim.setFrameOrigin(NSPoint(x: width - pad - dim.frame.width, y: (baseline - dim.lastBaselineOffsetFromBottom).rounded()))
-            row.addSubview(dim)
+        if let sub {
+            sub.lineBreakMode = .byTruncatingTail
+            sub.frame = NSRect(x: x, y: label.frame.maxY + 2, width: max(0, right - x), height: sub.frame.height)
+            row.addSubview(sub)
         }
-        return row
+    }
+
+    // Lit: a glowing dot. Off: a ring. A number: dim text.
+    private func markerView(_ marker: MenuRow.Marker) -> NSView? {
+        switch marker {
+        case .none: return nil
+        case let .number(text): return HudPopup.field(text, Theme.mono(10), Theme.muted)
+        case .on, .off:
+            let lit = marker == .on, d: CGFloat = lit ? 7 : 6
+            let dot = NSView(frame: NSRect(x: 0, y: 0, width: d, height: d))
+            dot.wantsLayer = true
+            dot.layer?.cornerRadius = d / 2
+            if lit {
+                dot.layer?.backgroundColor = Theme.accent.cgColor
+                dot.layer?.shadowColor = Theme.accent.cgColor
+                dot.layer?.shadowRadius = 4
+                dot.layer?.shadowOpacity = 0.8
+                dot.layer?.shadowOffset = .zero
+                dot.layer?.masksToBounds = false
+            } else {
+                dot.layer?.borderColor = Theme.muted.cgColor
+                dot.layer?.borderWidth = 1
+            }
+            return dot
+        }
     }
 
     // The next row that can be picked, past any rules; stays put at either end.
@@ -1364,12 +1499,11 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     }
 }
 
-// One row of a picker: washes gold under the pointer, stronger while selected,
-// and picks on click.
+// One row of a menu: washes under the pointer, stronger while selected, and
+// picks on click.
 private final class PickerRow: NSView {
-    // Nil for a rule between groups, which takes no hover or click.
+    // Nil for a rule or heading, which takes no hover or click.
     private let pick: (() -> Void)?
-    var pickable: Bool { pick != nil }
     private var hovered = false { didSet { paint() } }
     var selected = false { didSet { paint() } }
 

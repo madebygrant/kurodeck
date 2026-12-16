@@ -704,7 +704,7 @@ struct HudTests {
         #expect(s.platform.hud?.middle.first?.actionItem == 1)
         #expect(s.platform.hud?.right.first?.actionItem == 2)
         engine.handle(.hudClicked(1))
-        #expect(s.platform.pickers.last?.title == "APPLICATIONS")
+        #expect(s.platform.pickers.last?.title == "apps")
         _ = try engine.run(.hud)
         #expect(s.platform.hud == nil)
     }
@@ -1139,8 +1139,8 @@ struct HudTests {
         s.platform.wifiScans.first?([WiFiNetwork(name: "Cafe", secure: false, current: false),
                                      WiFiNetwork(name: "Home", secure: true, current: true),
                                      WiFiNetwork(name: "Attic", secure: true, current: false)])
-        #expect(s.platform.pickers.last?.choices == ["● Home", "Attic", "Cafe (open)", "Turn Wi-Fi off"])
-        engine.handle(.picked(1))
+        #expect(s.platform.pickers.last?.choices == ["# Current", "● Home", "# Nearby", "Attic", "Cafe (open)", "Turn Wi-Fi off"])
+        engine.handle(.picked(3))
         #expect(s.platform.wifiJoins.map(\.name) == ["Attic"])
         #expect(s.platform.hud?.left.first?.value == "JOINING")
         s.platform.wifiJoins.first?.done(false)
@@ -1155,6 +1155,7 @@ struct HudTests {
         s.platform.wifi = .off
         engine.handle(.hudClicked(0))
         #expect(s.platform.pickers.last?.choices == ["Turn Wi-Fi on"])
+        #expect(s.platform.pickers.last?.title == Engine.wifiOffTitle)
         engine.handle(.picked(0))
         #expect(s.platform.wifiPower == [true])
 
@@ -1240,7 +1241,7 @@ struct HudTests {
         ]
         #expect(s.platform.hud?.left.first?.actionItem == 0)
         engine.handle(.hudClicked(0))
-        #expect(s.platform.pickers.last?.title == "BLUETOOTH")
+        #expect(s.platform.pickers.last?.title == "bluetooth")
         #expect(s.platform.pickers.last?.choices == ["● Keyboard", "AirPods", "Mouse"])
         engine.handle(.picked(0))
         engine.handle(.picked(1))

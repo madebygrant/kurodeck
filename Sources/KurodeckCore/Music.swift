@@ -94,7 +94,7 @@ final class Music {
         return all
     }
 
-    static let foldersTitle = "MUSIC"
+    static let foldersTitle = "music"
 
     // The root itself first, to play everything under it, then its folders.
     func pick(under item: Int?) {
@@ -110,7 +110,7 @@ final class Music {
         listTracks(under: item)
     }
 
-    var tracksTitle: String { "QUEUE · " + (folder ?? root).lastPathComponent.uppercased() }
+    var tracksTitle: String { "queue/" + (folder ?? root).lastPathComponent }
     // Back to the folders, shuffle, and a rule, above the tracks.
     static let tracksHead = 3
     // Where the list opened, so a shuffle reopens it there.

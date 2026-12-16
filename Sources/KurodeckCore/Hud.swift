@@ -76,6 +76,16 @@ public struct HudRow: Sendable, Equatable {
 // A picker's rows for typed `query`, as indices into `choices`: every word must
 // appear, and names starting with the query come first. Order is kept otherwise.
 // The first `actions` rows aren't choices, so only an empty query keeps them.
+// Where each of `query`'s words first appears in `name`, ignoring case, for
+// lighting up what matched.
+public func pickerHighlights(_ name: String, _ query: String) -> [NSRange] {
+    let text = name as NSString
+    return query.lowercased().split(separator: " ").compactMap { word in
+        let r = text.range(of: String(word), options: .caseInsensitive)
+        return r.location == NSNotFound ? nil : r
+    }
+}
+
 public func pickerMatches(_ choices: [String], _ query: String, actions: Int = 0) -> [Int] {
     let q = query.trimmingCharacters(in: .whitespaces).lowercased()
     let words = q.split(separator: " ")

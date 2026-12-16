@@ -34,7 +34,7 @@ public final class Engine {
     // the folders since doesn't shift it.
     enum Picking {
         case launcher([URL]), music([URL]), tracks([URL]), bluetooth([BluetoothDevice]), windows([WinID]), 
-            wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
+            wifi([WiFiNetwork?]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
     }
     private var picking: Picking?
     private var powerCheck: Cancellable?
@@ -223,15 +223,15 @@ public final class Engine {
             case let .outputs(list) where list.indices.contains(i):
                 platform.setAudioOutput(list[i].id)
                 hud?.refresh()
-            case let .wifi(networks) where networks.indices.contains(i):
-                let net = networks[i]
-                guard !net.current else { break }
+            // Aligned with the menu's items: nil for its headings.
+            case let .wifi(rows) where rows.indices.contains(i):
+                guard let net = rows[i], !net.current else { break }
                 hud?.wifiNote(.joining)
                 platform.joinWiFi(net.name) { [weak self] ok in
                     self?.hud?.wifiNote(ok ? nil : .failed, for: Hud.wifiFailedFor)
                     if !ok { self?.platform.showAlert(Notice("Couldn't join \(net.name)", Self.wifiJoinHelp)) }
                 }
-            case let .wifi(networks) where i == networks.count:
+            case let .wifi(rows) where i == rows.count:
                 platform.setWiFiPower(false)
                 hud?.refresh()
             case .wifiOn where i == 0:
@@ -443,7 +443,7 @@ public final class Engine {
     // Under the bar's `launcher` item if it's showing, else near the top of the screen.
     func toggleLauncher(under item: Int?) {
         let apps = platform.installedApps()
-        toggleMenu(.launcher(apps.map(\.url)), Menu(title: "APPLICATIONS", items: apps.map { .row($0.name) }, filters: true), under: item)
+        toggleMenu(.launcher(apps.map(\.url)), Menu(title: "apps", items: apps.map { .row($0.name) }, filters: true), under: item)
     }
 
     // Connected first, then by name.
@@ -454,7 +454,7 @@ public final class Engine {
         let devices = (paired ?? [])
             .sorted { ($0.connected ? 0 : 1, $0.name.lowercased()) < ($1.connected ? 0 : 1, $1.name.lowercased()) }
         let rows: [MenuItem] = devices.map { .row($0.name, marker: $0.connected ? .on : .none) }
-        toggleMenu(.bluetooth(devices), Menu(title: paired == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH", items: rows), under: item)
+        toggleMenu(.bluetooth(devices), Menu(title: paired == nil ? "bluetooth/off" : "bluetooth", items: rows), under: item)
     }
 
     enum PowerChoice {
@@ -554,7 +554,7 @@ public final class Engine {
         powerCheck = scheduler.after(0.5) { [weak self] in self?.powerOffWhenQuit(by: deadline) }
     }
 
-    static let themeTitle = "THEME"
+    static let themeTitle = "theme"
 
     // The presets, the one in use marked; a custom theme marks none.
     func toggleTheme() {
@@ -574,7 +574,7 @@ public final class Engine {
         return "theme \(name)"
     }
 
-    static let outputsTitle = "OUTPUT"
+    static let outputsTitle = "output"
 
     func toggleOutputs(under item: Int?) {
         if platform.pickerShowing(Self.outputsTitle) { return platform.closeMenu(Self.outputsTitle, under: item) }
@@ -591,8 +591,8 @@ public final class Engine {
         return muted ? "mic on" : "mic muted"
     }
 
-    static let wifiTitle = "WI-FI"
-    static let wifiOffTitle = "WI-FI IS OFF"
+    static let wifiTitle = "wifi"
+    static let wifiOffTitle = "wifi/off"
     static let locationPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!
     static let wifiJoinHelp = "A network with a password joins here once you've joined it from the Wi-Fi menu."
 
@@ -616,12 +616,18 @@ public final class Engine {
                 return
             }
             let list = networks.sorted { ($0.current ? 0 : 1, $0.name.lowercased()) < ($1.current ? 0 : 1, $1.name.lowercased()) }
-            let rows: [MenuItem] = list.map { .row($0.secure ? $0.name : "\($0.name) (open)", marker: $0.current ? .on : .none) }
-            toggleMenu(.wifi(list), Menu(title: Self.wifiTitle, items: rows + [.row("Turn Wi-Fi off")], filters: true), under: item)
+            var items: [MenuItem] = [], rows: [WiFiNetwork?] = []
+            for (heading, group) in [("Current", list.filter(\.current)), ("Nearby", list.filter { !$0.current })] where !group.isEmpty {
+                items.append(.heading(heading))
+                rows.append(nil)
+                items += group.map { .row($0.secure ? $0.name : "\($0.name) (open)", marker: $0.current ? .on : .none) }
+                rows += group.map { $0 }
+            }
+            toggleMenu(.wifi(rows), Menu(title: Self.wifiTitle, items: items + [.row("Turn Wi-Fi off")], filters: true), under: item)
         }
     }
 
-    static let windowsTitle = "WINDOWS"
+    static let windowsTitle = "windows"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
     func toggleMenu(_ what: Picking, _ menu: Menu, under item: Int?) {

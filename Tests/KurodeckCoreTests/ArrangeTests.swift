@@ -120,7 +120,7 @@ struct FindTests {
         let (s, engine) = try scene()
         _ = try engine.run(.windows)
         let picker = try #require(s.platform.pickers.last)
-        #expect(picker.title == "WINDOWS")
+        #expect(picker.title == "windows")
         #expect(picker.item == nil)
         #expect(picker.choices.count == 4)
         #expect(picker.choices.contains("Helium · x - Development"))
@@ -144,10 +144,10 @@ struct FindTests {
     @Test func closingTheWindowPickerBuildsNoList() throws {
         let (s, engine) = try scene()
         _ = try engine.run(.windows)
-        #expect(s.platform.pickerShowing("WINDOWS"))
+        #expect(s.platform.pickerShowing(Engine.windowsTitle))
         _ = try engine.run(.windows)
         #expect(s.platform.pickers.last?.choices == [])
-        #expect(!s.platform.pickerShowing("WINDOWS"))
+        #expect(!s.platform.pickerShowing(Engine.windowsTitle))
     }
 
     @Test func noMatchIsAnError() throws {

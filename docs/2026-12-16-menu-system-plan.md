@@ -25,7 +25,7 @@ Today the engine sends every menu to the window code as a list of strings: a tab
 
 **Exit criterion:** `make test` passes with every menu built through `Menu`. Each menu, opened in the installed app, looks and behaves exactly as it did at `6feb155`.
 
-## Wave 2: The panel frame
+## Wave 2: The panel frame [done 2026-12-16]
 **Why here:** the four-layer frame is what every later wave draws into. Doing it once for all menus keeps them consistent, and it can only start once rows carry structure (wave 1). Size: large.
 
 - **2.1** Make every panel 360 px wide and keep the cut corners and outline (F rules; `HudPopup.chrome`, `HudWindow.swift:1041`). `[risk: visible]`

@@ -28,7 +28,7 @@ struct MusicTests {
         #expect(row(s)?.value == "PICK A FOLDER")
         _ = try engine.run(.music(.pick))
         let picker = try #require(s.platform.pickers.last)
-        #expect(picker.title == "MUSIC")
+        #expect(picker.title == "music")
         #expect(picker.choices == ["All of m", "Album", "Zed"])
         #expect(picker.item == 0)
     }
@@ -127,7 +127,7 @@ struct MusicTests {
         _ = try engine.run(.music(.next))
         engine.handle(.hudRightClicked(0))
         let picker = try #require(s.platform.pickers.last)
-        #expect(picker.title == "QUEUE · ALBUM")
+        #expect(picker.title == "queue/Album")
         #expect(s.platform.actions.last == Music.tracksHead)
         #expect(picker.choices == ["◂ Folders", "Shuffle\tOFF", "", "One", "● Two", "Ten"])
         #expect(s.platform.preselected.last == Music.tracksHead + 1)
@@ -146,7 +146,7 @@ struct MusicTests {
         #expect(s.platform.pickers.last?.choices.prefix(4) == ["◂ Folders", "Shuffle\tON", "", "● One"])
         s.platform.closePicker()
         engine.handle(.picked(0))
-        #expect(s.platform.pickers.last?.title == "MUSIC")
+        #expect(s.platform.pickers.last?.title == "music")
     }
 
     @Test(arguments: [

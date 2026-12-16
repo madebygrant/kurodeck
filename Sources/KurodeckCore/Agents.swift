@@ -26,7 +26,7 @@ extension Engine {
     // as gone.
     static let agentSilence = 6 * 3600.0
     static let defaultDoneFor = 60.0
-    static let agentsTitle = "AGENTS"
+    static let agentsTitle = "agents"
 
     func report(_ state: AgentState, session id: String, folder: String, pid: Int32?) {
         // Once per session as it starts waiting, not on every repeat report.

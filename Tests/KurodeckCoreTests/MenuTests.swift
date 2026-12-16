@@ -43,7 +43,7 @@ struct MenuTests {
         engine.handle(.hudClicked(3))
         s.platform.wifiScans.first?([WiFiNetwork(name: "Home", secure: true, current: true)])
         try opened()
-        #expect(titles == ["APPLICATIONS", Engine.windowsTitle, Music.foldersTitle, "QUEUE · ALBUM", Engine.agentsTitle, Engine.wifiTitle])
+        #expect(titles == ["apps", Engine.windowsTitle, Music.foldersTitle, "queue/Album", Engine.agentsTitle, Engine.wifiTitle])
     }
 
     @Test func shortFixedListsDont() throws {
@@ -55,7 +55,7 @@ struct MenuTests {
         s.platform.bluetoothDevices = (1...12).map { BluetoothDevice(name: "Pad \($0)", address: "\($0)", connected: false) }
         engine.handle(.hudClicked(1))
         // However many devices are paired.
-        #expect(try last(s).title == "BLUETOOTH")
+        #expect(try last(s).title == "bluetooth")
         #expect(try last(s).filters == false)
         engine.toggleTheme()
         #expect(try last(s).title == Engine.themeTitle)
@@ -82,6 +82,24 @@ struct MenuTests {
         let menu = try last(s)
         #expect(menu.actions == Music.tracksHead)
         #expect(menu.items[Music.tracksHead] == .row("One", marker: .on))
+    }
+
+    @Test func whatMatchedIsFoundIgnoringCase() {
+        #expect(pickerHighlights("Dream of Arrakis", "arr") == [NSRange(location: 9, length: 3)])
+        #expect(pickerHighlights("Night on Arrakis", "night ark") == [NSRange(location: 0, length: 5)])
+        #expect(pickerHighlights("Gom Jabbar", "").isEmpty)
+    }
+
+    @Test func wifiGroupsTheCurrentNetworkAndTurnsOffFromTheLastRow() throws {
+        let (s, engine) = try scene(#"["wifi"]"#)
+        engine.handle(.hudClicked(0))
+        s.platform.wifiScans.first?([WiFiNetwork(name: "Attic", secure: true, current: false)])
+        // Not joined to any: no Current heading.
+        #expect(try last(s).items == [.heading("Nearby"), .row("Attic"), .row("Turn Wi-Fi off")])
+        engine.handle(.picked(0))
+        #expect(s.platform.wifiJoins.isEmpty)
+        engine.handle(.picked(2))
+        #expect(s.platform.wifiPower == [false])
     }
 
     @Test func aMenuKeyWithNoMenuOpenDoesNothing() throws {
