@@ -359,7 +359,8 @@ words: a gauge as its ticks, and an item that's on or off (AirDrop on
 Contacts, the mic on, awake off, music stopped or paused, a meeting more than
 an hour away) as a square, lit or dim. Off normal, an item speaks as before:
 volume or the mic muted, AirDrop on Everyone, a low battery, a meeting within
-the hour, running agents. New mail and finished agents speak for a minute,
+the hour, running agents. Changing the volume shows its figure over the ticks
+until 2 seconds after the last change. New mail and finished agents speak for a minute,
 then rest as a lit square until they change again. The time, profile, apps,
 Bluetooth and anything with its own `click` or `popup` always speak.
 

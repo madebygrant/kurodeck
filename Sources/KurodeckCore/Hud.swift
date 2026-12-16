@@ -415,6 +415,9 @@ final class Hud {
     static let newsFor = 60.0
     // When a news item's value last changed, by item index.
     private var newsSince: [Int: (value: String, at: Double)] = [:]
+    static let volumeFor = 2.0
+    private var volumeSeen: Double??
+    private var volumeChangedAt: Double?
     // When a `quietWhen` item last started speaking, by item index.
     private var speakingSince: [Int: Double] = [:]
 
@@ -428,7 +431,14 @@ final class Hud {
         guard block.quiet == true, item.click == nil, item.popup == nil else { return nil }
         let calm = ownTone == .plain || ownTone == .muted
         switch item.item ?? "" {
-        case "volume", "battery", "wifi": return calm && shape == .ticks ? .ticks : nil
+        case "volume":
+            // While the level is changing, and `volumeFor` seconds after, the figure shows.
+            let now = engine.scheduler.now, level = engine.platform.volume?.level
+            if let seen = volumeSeen, seen != level { volumeChangedAt = now }
+            volumeSeen = level
+            if let at = volumeChangedAt, now - at < Self.volumeFor { return nil }
+            return calm && shape == .ticks ? .ticks : nil
+        case "battery", "wifi": return calm && shape == .ticks ? .ticks : nil
         case "mic": return row.value == "ON" ? .square(lit: true) : row.value == "NONE" ? .square(lit: false) : nil
         case "airdrop": return row.value == "CONTACTS" ? .square(lit: true) : row.value == "OFF" ? .square(lit: false) : nil
         case "awake": return row.value == "OFF" ? .square(lit: false) : nil

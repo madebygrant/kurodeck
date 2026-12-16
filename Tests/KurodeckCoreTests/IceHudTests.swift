@@ -438,6 +438,17 @@ struct HudTests {
         #expect(rests(s) == [nil, nil, nil, nil, .square(lit: false), .square(lit: false), nil, nil])
     }
 
+    @Test func theVolumeShowsItsFigureWhileItsChanged() throws {
+        let (s, engine) = try scene(#"{ "quiet": true, "items": ["volume"] }"#)
+        #expect(rests(s) == [.ticks])
+        s.platform.volume = (0.6, false)
+        engine.handle(.volumeChanged)
+        #expect(rests(s) == [nil])
+        s.clock.advance(Hud.volumeFor)
+        engine.hud?.refresh()
+        #expect(rests(s) == [.ticks])
+    }
+
     @Test func aConfiguredToneDoesntQuietAMute() throws {
         let (s, engine) = try scene(#"{ "quiet": true, "items": [{ "item": "volume", "tone": "plain" }, "meeting"] }"#)
         s.platform.volume = (0.5, true)
