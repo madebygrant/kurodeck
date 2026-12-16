@@ -73,6 +73,8 @@ public enum PlatformEvent: Sendable {
     case picked(Int)
     // One of the open menu's keys, by its id.
     case menuKey(String)
+    // A segment of the mark's arc, numbered from 0 ring by ring.
+    case arcPicked(Int)
     // A right click on a HUD item.
     case hudRightClicked(Int)
     // The track playing reached its end.
@@ -288,6 +290,9 @@ public protocol Platform: AnyObject {
     func toggleMenu(_ menu: Menu, under item: Int?)
     // New contents for the menu with that title if it's open; otherwise nothing.
     func updateMenu(_ menu: Menu)
+    // The arc from the bar's mark; open already, it closes. A pick closes it and
+    // posts `arcPicked`.
+    func toggleArc(_ arc: Arc)
     // A menu with this title is open, which a toggle would close.
     func pickerShowing(_ title: String) -> Bool
     func subfolders(of folder: URL) -> [URL]

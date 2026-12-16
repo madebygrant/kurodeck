@@ -665,6 +665,7 @@ final class MacPlatform: Platform {
     func updateHudPopup(item: Int, lines: [String]) { HudPopup.update(item: item, lines: lines) }
 
     func toggleMenu(_ menu: Menu, under item: Int?) { HudPopup.toggle(item: item, menu: menu) }
+    func toggleArc(_ arc: Arc) { ArcMenu.toggle(arc) }
     func updateMenu(_ menu: Menu) { HudPopup.update(menu: menu) }
 
     func pickerShowing(_ title: String) -> Bool { HudPopup.showing(title: title) }

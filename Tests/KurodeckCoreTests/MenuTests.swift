@@ -57,9 +57,6 @@ struct MenuTests {
         // However many devices are paired.
         #expect(try last(s).title == "BLUETOOTH")
         #expect(try last(s).filters == false)
-        engine.handle(.hudClicked(HudRows.markItem))
-        #expect(try last(s).title == Engine.powerTitle)
-        #expect(try last(s).filters == false)
         engine.toggleTheme()
         #expect(try last(s).title == Engine.themeTitle)
         #expect(try last(s).filters == false)
@@ -74,15 +71,6 @@ struct MenuTests {
         s.platform.bluetoothDevices = [BluetoothDevice(name: "Keyboard", address: "k", connected: true)]
         engine.handle(.hudClicked(1))
         #expect(try last(s).items == [.row("Keyboard", marker: .on)])
-    }
-
-    @Test func thePowerMenuPartsItsGroupsWithRules() throws {
-        let (s, engine) = try scene(#"["volume"]"#)
-        engine.handle(.hudClicked(HudRows.markItem))
-        let menu = try last(s)
-        #expect(menu.preselect == nil)
-        #expect(menu.items.filter { $0 == .rule }.count == 2)
-        #expect(menu.items.last == .row("Shut down…", meta: "quits apps"))
     }
 
     @Test func theQueuesActionsStayOutOfTheFilter() throws {

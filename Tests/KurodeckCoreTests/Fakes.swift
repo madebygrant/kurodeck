@@ -256,6 +256,17 @@ final class FakePlatform: Platform {
         pickers.append((menu.title, menu.items.map(Self.flat), item))
         pickerOpen = pickerOpen == menu.title ? nil : menu.title
     }
+    private(set) var arcs: [Arc] = []
+    private(set) var arcOpen = false
+    func toggleArc(_ arc: Arc) {
+        arcs.append(arc)
+        arcOpen.toggle()
+    }
+    // The real arc closes itself on a pick, which the engine doesn't see.
+    func pickArc(_ i: Int, _ engine: Engine) {
+        arcOpen = false
+        engine.handle(.arcPicked(i))
+    }
     private(set) var menuUpdates: [Menu] = []
     func updateMenu(_ menu: Menu) { menuUpdates.append(menu) }
     // As the list drew rows before menus had parts: a dot for lit, a tab before the

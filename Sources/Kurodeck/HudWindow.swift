@@ -838,6 +838,7 @@ enum HudPopup {
     // Under `item` on the bar clicked, or for a key the bar under the pointer;
     // without one, near the top of the screen with the pointer.
     static func toggle(item: Int?, menu: Menu) {
+        ArcMenu.close()
         let title = menu.title
         // The bar the item is on, which on a split bar can be another screen's.
         let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }

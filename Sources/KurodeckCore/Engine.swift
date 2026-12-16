@@ -33,7 +33,7 @@ public final class Engine {
     // What the open picker listed; a pick is an index into it, so a change to
     // the folders since doesn't shift it.
     enum Picking {
-        case launcher([URL]), music([URL]), tracks([URL]), bluetooth([BluetoothDevice]), windows([WinID]), power, confirmPowerOff(PowerOff), cancelPowerOff,
+        case launcher([URL]), music([URL]), tracks([URL]), bluetooth([BluetoothDevice]), windows([WinID]), 
             wifi([WiFiNetwork]), wifiOn, outputs([AudioOutput]), theme, agents([String], app: String?)
     }
     private var picking: Picking?
@@ -190,6 +190,23 @@ public final class Engine {
             hud?.tabClicked(i, tab: tab)
         case .menuKey:
             break
+        case let .arcPicked(i):
+            guard arcShown.indices.contains(i) else { break }
+            switch arcShown[i] {
+            // The only choice while a power-off waits.
+            case nil:
+                let off = pendingOff
+                cancelPowerOff()
+                platform.showAlert(Notice("\(off?.noun ?? "Shutdown") cancelled"))
+            case .lock: platform.lock()
+            case .sleep: platform.sleepNow()
+            case .theme: toggleTheme()
+            case .editConfig: platform.openConfig()
+            case .quit: quitAll(then: nil)
+            // Held to get here, which is the asking.
+            case .restart: quitAll(then: .restart)
+            case .shutDown: quitAll(then: .shutDown)
+            }
         case let .picked(i):
             switch picking {
             case let .launcher(urls) where urls.indices.contains(i): platform.open(url: urls[i])
@@ -198,19 +215,6 @@ public final class Engine {
                 platform.focus(refs[i])
             case let .music(folders) where folders.indices.contains(i): music.play(folder: folders[i])
             case let .tracks(listed): music.pickedTrackRow(i, listed: listed)
-            case .power where Self.powerChoices.indices.contains(i):
-                guard let choice = Self.powerChoices[i] else { break }
-                switch choice {
-                case .lock: platform.lock()
-                case .sleep: platform.sleepNow()
-                case .theme: toggleTheme()
-                case .editConfig: platform.openConfig()
-                case .quit: quitAll(then: nil)
-                case .restart, .shutDown:
-                    let off: PowerOff = choice == .restart ? .restart : .shutDown
-                    toggleMenu(.confirmPowerOff(off), Menu(title: Self.confirmTitle(off), items: Self.confirmChoices(off).map { .row($0) },
-                                                           preselect: nil), under: HudRows.markItem)
-                }
             case .theme where Palette.presetNames.indices.contains(i):
                 do { _ = try setTheme(Palette.presetNames[i]) } catch {
                     platform.showAlert(Notice("Theme not changed", "\(error)"))
@@ -219,11 +223,6 @@ public final class Engine {
             case let .outputs(list) where list.indices.contains(i):
                 platform.setAudioOutput(list[i].id)
                 hud?.refresh()
-            case let .confirmPowerOff(off) where i == 1: quitAll(then: off)
-            case .cancelPowerOff where i == 0:
-                let off = pendingOff
-                cancelPowerOff()
-                platform.showAlert(Notice("\(off?.noun ?? "Shutdown") cancelled"))
             case let .wifi(networks) where networks.indices.contains(i):
                 let net = networks[i]
                 guard !net.current else { break }
@@ -458,42 +457,39 @@ public final class Engine {
         toggleMenu(.bluetooth(devices), Menu(title: paired == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH", items: rows), under: item)
     }
 
-    static let powerTitle = "KURODECK"
     enum PowerChoice {
         case theme, editConfig, lock, sleep, quit, restart, shutDown
     }
-    // Settings, then the session, then what quits apps, as the Apple menu
-    // goes; nil is the rule between groups.
-    static let powerChoices: [PowerChoice?] = [.theme, .editConfig, nil, .lock, .sleep, nil, .quit, .restart, .shutDown]
+    // What's harmless nearest the mark; what ends the session, held, further out.
+    static let powerRings: [[PowerChoice]] = [[.lock, .sleep, .theme, .editConfig], [.quit, .restart, .shutDown]]
+    // What the arc showed, in its numbering; nil is cancelling a power-off.
+    private var arcShown: [PowerChoice?] = []
+    static let powerOffWait = 30.0
 
-    func powerItem(_ choice: PowerChoice?) -> MenuItem {
+    func arcSegment(_ choice: PowerChoice) -> ArcSegment {
+        let n = platform.quittableApps.count
+        let apps = n == 1 ? "1 app" : "\(n) apps"
         switch choice {
-        case nil: .rule
-        case .theme: .row("Theme ›", meta: Palette.presetNames.first { Palette.presets[$0] == config.palette } ?? "custom")
-        case .editConfig: .row("Edit config")
-        case .lock: .row("Lock")
-        case .sleep: .row("Sleep")
-        case .quit: .row("Quit all apps")
-        // The ellipsis because each asks again first.
-        case .restart: .row("Restart…", meta: "quits apps")
-        case .shutDown: .row("Shut down…", meta: "quits apps")
+        case .lock: return ArcSegment("LOCK")
+        case .sleep: return ArcSegment("SLEEP")
+        case .theme: return ArcSegment("THEME")
+        case .editConfig: return ArcSegment("CONFIG")
+        case .quit: return ArcSegment("QUIT ALL", hold: true, note: "Quits \(apps).")
+        case .restart: return ArcSegment("RESTART", hold: true, note: "Quits \(apps) first.")
+        case .shutDown: return ArcSegment("SHUT DOWN", hold: true, note: "Quits \(apps) first.")
         }
     }
-    static func confirmTitle(_ off: PowerOff) -> String { off == .restart ? "RESTART?" : "SHUT DOWN?" }
-    static func confirmChoices(_ off: PowerOff) -> [String] { ["Cancel", "Yes, quit all apps and \(off.verb)"] }
-    static func pendingTitle(_ off: PowerOff) -> String { off.doing.uppercased() }
-    static let powerOffWait = 30.0
 
     var powerOffPending: Bool { powerCheck != nil }
 
     // While a restart or shutdown waits on apps, the mark offers only to cancel it.
     func togglePower() {
         if powerOffPending, let off = pendingOff {
-            toggleMenu(.cancelPowerOff, Menu(title: Self.pendingTitle(off), items: [.row("Cancel \(off.noun.lowercased())")], preselect: nil),
-                       under: HudRows.markItem)
-        } else {
-            toggleMenu(.power, Menu(title: Self.powerTitle, items: Self.powerChoices.map(powerItem), preselect: nil), under: HudRows.markItem)
+            arcShown = [nil]
+            return platform.toggleArc(Arc(rings: [[ArcSegment("CANCEL " + off.noun.uppercased())]]))
         }
+        arcShown = Self.powerRings.flatMap { $0 }
+        platform.toggleArc(Arc(rings: Self.powerRings.map { $0.map(arcSegment) }))
     }
 
     // Powers off only once every app has gone, so one still asking about

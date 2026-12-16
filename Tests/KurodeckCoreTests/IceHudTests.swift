@@ -917,17 +917,21 @@ struct HudTests {
         #expect(both.bootLines(hotkeyProblems: [], trusted: true)[3] == BootLine("ACCESS", "CALENDAR BLUETOOTH OFF", ok: false))
     }
 
-    @Test func theMarkOpensQuitAndShutDown() throws {
+    @Test func theMarkOpensAnArcWithTheSessionFurtherOut() throws {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
-        engine.handle(.hudClicked(HudRows.markItem))
-        #expect(s.platform.pickers.last?.title == Engine.powerTitle)
-        #expect(s.platform.pickers.last?.item == HudRows.markItem)
-        #expect(s.platform.preselected.last == .some(nil))
-        #expect(s.platform.pickers.last?.choices == ["Theme ›\tkuro", "Edit config", "", "Lock", "Sleep", "", "Quit all apps",
-                                                     "Restart…\tquits apps", "Shut down…\tquits apps"])
         s.platform.quittableApps = ["Zed", "Helium"]
-        pick(.quit, engine)
+        engine.handle(.hudClicked(HudRows.markItem))
+        let arc = try #require(s.platform.arcs.last)
+        #expect(arc.rings.map { $0.map(\.label) } == [["LOCK", "SLEEP", "THEME", "CONFIG"], ["QUIT ALL", "RESTART", "SHUT DOWN"]])
+        // Only what ends the session is held, and it says what it'll quit.
+        #expect(arc.rings[0].allSatisfy { !$0.hold } && arc.rings[1].allSatisfy(\.hold))
+        #expect(arc.rings[1][2].note == "Quits 2 apps first.")
+        s.platform.pickArc(4, engine)
         #expect(s.platform.quits == 1 && s.platform.shutDowns == 0)
+        // A second click closes it.
+        engine.handle(.hudClicked(HudRows.markItem))
+        engine.handle(.hudClicked(HudRows.markItem))
+        #expect(!s.platform.arcOpen)
     }
 
     @Test func theMarkLocksAndSleeps() throws {
@@ -941,21 +945,17 @@ struct HudTests {
 
     private func pick(_ choice: Engine.PowerChoice, _ engine: Engine) {
         engine.handle(.hudClicked(HudRows.markItem))
-        engine.handle(.picked(Engine.powerChoices.firstIndex(of: choice)!))
+        engine.handle(.arcPicked(Engine.powerRings.flatMap { $0 }.firstIndex(of: choice)!))
     }
 
     private func askShutDown(_ engine: Engine) { pick(.shutDown, engine) }
 
-    @Test func shutDownAsksFirst() throws {
+    @Test func aHeldShutDownQuitsAppsThenShutsDown() throws {
         let (s, engine) = try scene(#"{ "position": "top" }"#)
         s.platform.quittableApps = ["Zed"]
-        askShutDown(engine)
-        #expect(s.platform.pickers.last?.title == Engine.confirmTitle(.shutDown))
+        engine.handle(.hudClicked(HudRows.markItem))
         #expect(s.platform.quits == 0)
-        engine.handle(.picked(0))
-        #expect(s.platform.quits == 0 && s.platform.shutDowns == 0)
-        askShutDown(engine)
-        engine.handle(.picked(1))
+        engine.handle(.arcPicked(6))
         #expect(s.platform.quits == 1 && s.platform.powerOffs == [.shutDown])
     }
 
@@ -964,13 +964,11 @@ struct HudTests {
         s.platform.quittableApps = ["Pages"]
         s.platform.holdouts = ["Pages"]
         pick(.restart, engine)
-        #expect(s.platform.pickers.last?.title == Engine.confirmTitle(.restart))
-        engine.handle(.picked(1))
         #expect(s.platform.powerLogs.last?.title == "KURODECK · RESTART")
         #expect(s.platform.powerLogs.last?.lines == [BootLine("PAGES", "QUITTING"), BootLine("CANCEL", "CLICK THE MARK"),
                                                      BootLine("STATUS", "RESTARTING")])
         engine.handle(.hudClicked(HudRows.markItem))
-        #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.restart))
+        #expect(s.platform.arcs.last?.rings == [[ArcSegment("CANCEL RESTART")]])
         s.platform.holdouts = []
         s.platform.quittableApps = []
         s.clock.advance(0.6)
@@ -982,7 +980,6 @@ struct HudTests {
         s.platform.quittableApps = ["Zed", "Xcode"]
         s.platform.slow = ["Xcode"]
         askShutDown(engine)
-        engine.handle(.picked(1))
         #expect(s.platform.shutDowns == 0)
         // On a bar the log says what's left instead of an alert.
         #expect(s.platform.powerLogs.last?.lines == [BootLine("ZED", "CLOSED"), BootLine("XCODE", "QUITTING"),
@@ -995,7 +992,6 @@ struct HudTests {
         s.platform.quittableApps = ["Pages"]
         s.platform.holdouts = ["Pages"]
         askShutDown(engine)
-        engine.handle(.picked(1))
         s.clock.advance(Engine.powerOffWait + 1)
         #expect(s.platform.shutDowns == 1)
         #expect(s.platform.alerts.last != "Not shutting down")
@@ -1055,10 +1051,9 @@ struct HudTests {
         s.platform.quittableApps = ["Pages"]
         s.platform.holdouts = ["Pages"]
         askShutDown(engine)
-        engine.handle(.picked(1))
         engine.handle(.hudClicked(HudRows.markItem))
-        #expect(s.platform.pickers.last?.title == Engine.pendingTitle(.shutDown))
-        engine.handle(.picked(0))
+        #expect(s.platform.arcs.last?.rings == [[ArcSegment("CANCEL SHUTDOWN")]])
+        engine.handle(.arcPicked(0))
         #expect(!engine.powerOffPending && s.platform.alerts.last == "Shutdown cancelled")
         #expect(s.platform.powerLogs.last?.lines == nil)
         s.platform.quittableApps = []
@@ -1068,11 +1063,9 @@ struct HudTests {
         // Quitting alone also drops one that's waiting, as does a reload.
         s.platform.quittableApps = ["Pages"]
         askShutDown(engine)
-        engine.handle(.picked(1))
         engine.quitAll(then: nil)
         #expect(!engine.powerOffPending)
         askShutDown(engine)
-        engine.handle(.picked(1))
         engine.stop()
         #expect(!engine.powerOffPending && s.platform.alerts.last == "Shutdown cancelled")
     }
