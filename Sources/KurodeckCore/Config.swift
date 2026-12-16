@@ -161,6 +161,43 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
     public static let defaultItems: [HudItem] = ["profile", "app", "ice"].map { HudItem(item: $0) }
     public static let defaultRight: [HudItem] = ["date", "time"].map { HudItem(item: $0) }
 
+    // Each module entry becomes its items, in its place, each knowing its module.
+    mutating func listModules() throws {
+        var id = 0
+        func flat(_ list: [HudItem]?, _ name: String) throws -> [HudItem]? {
+            try list.map { entries in
+                try entries.enumerated().flatMap { i, entry -> [HudItem] in
+                    let at = "hud.\(name)[\(i)]"
+                    guard let module = entry.module else {
+                        if entry.items != nil || entry.fold != nil {
+                            throw ConfigError("\(at): items and fold belong to a module, e.g. { \"module\": \"LINK\", \"items\": [\"wifi\"] }")
+                        }
+                        return [entry]
+                    }
+                    let kinds = [entry.item, entry.text, entry.shell, entry.push].compactMap { $0 }.count
+                    let name = module.trimmingCharacters(in: .whitespaces)
+                    guard kinds == 0, !name.isEmpty, let inner = entry.items, !inner.isEmpty else {
+                        throw ConfigError("\(at) is a module: give it a name and its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }")
+                    }
+                    if inner.contains(where: { $0.module != nil }) { throw ConfigError("\(at): a module can't hold another module") }
+                    // Stood on end, a longer name won't fit the bar's height.
+                    if name.count > 5 { throw ConfigError("\(at).module '\(name)' is too long; up to 5 letters, as it stands on end") }
+                    id += 1
+                    let group = HudGroup(name: name.uppercased(), fold: entry.fold == true, id: id)
+                    return inner.enumerated().map { j, child in
+                        var item = child
+                        item.group = group
+                        item.source = "\(at).items[\(j)]"
+                        return item
+                    }
+                }
+            }
+        }
+        items = try flat(items, "items")
+        middle = try flat(middle, "middle")
+        right = try flat(right, "right")
+    }
+
     public var placement: HudPlacement {
         let p = position ?? "bottom"
         if let corner = HudCorner(rawValue: p) { return .corner(corner) }
@@ -171,6 +208,15 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
 // One HUD line: a built-in (`"time"`, or `{ "item": "time", "format": "HH:mm" }`),
 // fixed `text`, a `shell` command whose first line of output shows, or a
 // `push` name whose value `kurodeck set` sends in.
+// The module an item was listed in: one framed group on the bar.
+public struct HudGroup: Codable, Sendable, Equatable {
+    public let name: String
+    // Folds to its tag while every item in it rests.
+    public let fold: Bool
+    // Which listing, so two modules of one name stay two.
+    public let id: Int
+}
+
 public struct HudItem: Codable, Sendable, Equatable {
     public var item: String?
     public var label: String?
@@ -206,17 +252,26 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var hideWhen: String?
     // On a bar, drawn as a shape without words while the value matches, as hideWhen.
     public var quietWhen: String?
+    // `{ "module": "LINK", "items": [...] }`: items framed together on a bar.
+    // Loading lists the items in its place, each with `group` set.
+    public var module: String?
+    public var items: [HudItem]?
+    public var fold: Bool?
+    public var group: HudGroup?
+    // Where a module's item sits in the config, for errors: hud.items[1].items[0].
+    public var source: String?
     // For `agents`: seconds a finished session stays listed; 60 unless set.
     public var doneFor: Double?
 
     public static let builtIns = ["profile", "app", "apps", "ice", "dive", "volume", "time", "date", "uptime", "meeting", "launcher", "music", "airdrop", "bluetooth", "mic", "awake", "wifi", "battery", "badge", "agents"]
-    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "alertAbove", "meter", "push", "hideWhen", "quietWhen", "app", "doneFor"]
+    static let keys: Set<String> = ["item", "label", "format", "text", "shell", "every", "tone", "icon", "click", "scroll", "popup", "alertBefore", "alertBelow", "alertAbove", "meter", "push", "hideWhen", "quietWhen", "app", "doneFor", "module", "items", "fold"]
 
     public init(item: String? = nil, label: String? = nil, format: String? = nil, text: String? = nil,
                 shell: String? = nil, every: Double? = nil, tone: String? = nil, icon: String? = nil,
                 click: String? = nil, scroll: String? = nil, popup: String? = nil, alertBefore: Double? = nil,
                 alertBelow: Int? = nil, meter: Bool? = nil, push: String? = nil, hideWhen: String? = nil,
-                app: String? = nil, doneFor: Double? = nil, alertAbove: Int? = nil, quietWhen: String? = nil) {
+                app: String? = nil, doneFor: Double? = nil, alertAbove: Int? = nil, quietWhen: String? = nil,
+                module: String? = nil, items: [HudItem]? = nil, fold: Bool? = nil) {
         self.item = item
         self.label = label
         self.format = format
@@ -232,6 +287,9 @@ public struct HudItem: Codable, Sendable, Equatable {
         self.alertBelow = alertBelow
         self.alertAbove = alertAbove
         self.quietWhen = quietWhen
+        self.module = module
+        self.items = items
+        self.fold = fold
         self.meter = meter
         self.push = push
         self.hideWhen = hideWhen
@@ -277,7 +335,10 @@ public struct HudItem: Codable, Sendable, Equatable {
                   app: try c.decodeIfPresent(String.self, forKey: .app),
                   doneFor: try c.decodeIfPresent(Double.self, forKey: .doneFor),
                   alertAbove: try c.decodeIfPresent(Int.self, forKey: .alertAbove),
-                  quietWhen: try c.decodeIfPresent(String.self, forKey: .quietWhen))
+                  quietWhen: try c.decodeIfPresent(String.self, forKey: .quietWhen),
+                  module: try c.decodeIfPresent(String.self, forKey: .module),
+                  items: try c.decodeIfPresent([HudItem].self, forKey: .items),
+                  fold: try c.decodeIfPresent(Bool.self, forKey: .fold))
     }
 }
 
@@ -332,6 +393,7 @@ public struct Config: Decodable, Sendable {
         launchAtLoad = try c.decodeIfPresent(Bool.self, forKey: .launchAtLoad)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules)
         hud = try c.decodeIfPresent(HudBlock.self, forKey: .hud)
+        try hud?.listModules()
         music = try c.decodeIfPresent(MusicBlock.self, forKey: .music)
         let theme = try c.decodeIfPresent(ThemeSpec.self, forKey: .theme)
         palette = theme?.palette ?? .standard

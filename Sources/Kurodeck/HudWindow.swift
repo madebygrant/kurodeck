@@ -299,8 +299,8 @@ enum HudWindow {
             root.addSubview(v)
         }
         // Top-left and bottom-right corners cut, as the mark's tiles are.
-        func box(_ x: CGFloat, _ width: CGFloat, fill: NSColor, stroke: NSColor?) {
-            let r = CGRect(x: x, y: ((h - 18) / 2).rounded(), width: width, height: 18).insetBy(dx: 0.5, dy: 0.5)
+        func box(_ x: CGFloat, _ width: CGFloat, fill: NSColor, stroke: NSColor?, height: CGFloat = 18) {
+            let r = CGRect(x: x, y: ((h - height) / 2).rounded(), width: width, height: height).insetBy(dx: 0.5, dy: 0.5)
             let cut: CGFloat = 5
             let path = CGMutablePath()
             path.addLines(between: [
@@ -473,16 +473,12 @@ enum HudWindow {
                     }
                 })
             case let .clock(date):
-                let d = field(date, Theme.mono(Theme.labelSize, .medium), Theme.muted, kern: 0.8)
+                // One line: the date in grey, then the time bright, on one baseline.
+                let d = field(date, Theme.mono(11), Theme.muted, kern: 0.5)
                 let t = field(row.value, Theme.mono(13, .semibold), Theme.bright)
-                return (max(d.frame.width, t.frame.width), { x in
-                    // Text fields carry a few points of leading; the pair overlaps it.
-                    let overlap: CGFloat = 4
-                    let bottom = ((h - (t.frame.height + d.frame.height - overlap)) / 2).rounded()
-                    t.setFrameOrigin(NSPoint(x: x, y: bottom))
-                    d.setFrameOrigin(NSPoint(x: x, y: bottom + t.frame.height - overlap))
-                    root.addSubview(t)
-                    root.addSubview(d)
+                return (d.frame.width + 8 + t.frame.width, { x in
+                    put(d, x)
+                    put(t, x + d.frame.width + 8)
                 })
             case .text:
                 let valueColor = row.tone == .plain ? Theme.soft : tint
@@ -547,22 +543,64 @@ enum HudWindow {
             guard let item = row.actionItem else { return }
             root.regions.append((NSRect(x: x - 6, y: 0, width: width + 12, height: h), item, nil))
         }
-        for row in left {
-            let p = piece(row)
-            placed(row) { p.place(x) }
-            region(row, x, p.width)
-            x += p.width + gapLeft
+        // A module's run of rows is one unit: its frame, its name stood on
+        // end, and its items inside, each still its own click.
+        func units(_ rows: [HudRow]) -> [[HudRow]] {
+            var out: [[HudRow]] = []
+            for row in rows {
+                if let id = row.module?.id, out.last?.last?.module?.id == id { out[out.count - 1].append(row) } else { out.append([row]) }
+            }
+            return out
+        }
+        func unit(_ rows: [HudRow]) -> (width: CGFloat, tone: HudRow?, place: (CGFloat) -> Void) {
+            guard let m = rows.first?.module else {
+                let row = rows[0], p = piece(row)
+                return (p.width, row, { x in p.place(x); region(row, x, p.width) })
+            }
+            let folded = m.fold && !speakAll && rows.allSatisfy { $0.rest != nil }
+            let inner = folded ? [] : rows.map { ($0, piece($0)) }
+            let ink: NSColor = m.state == .alert ? Theme.danger : m.state == .news ? Theme.accent : Theme.muted
+            let gap: CGFloat = 12, frameH: CGFloat = 24
+            // Stood on end, the name has the frame's height; smaller type if it needs it.
+            var size = Theme.labelSize
+            var tag = field(m.name, Theme.mono(size, .semibold), ink, kern: 0.6)
+            while tag.frame.width > frameH - 4, size > 6 {
+                size -= 0.5
+                tag = field(m.name, Theme.mono(size, .semibold), ink, kern: 0.6)
+            }
+            let tagW = tag.frame.height
+            let innerW = inner.map(\.1.width).reduce(0, +) + gap * CGFloat(max(inner.count - 1, 0))
+            let w = tagW + 6 + (inner.isEmpty ? 2 : innerW + 9)
+            let alert = rows.first { $0.tone == .alert } ?? (m.state == .alert ? HudRow("", "", .alert) : rows[0])
+            return (w, alert, { x in
+                box(x, w, fill: m.state == .quiet ? .clear : ink.withAlphaComponent(0.08),
+                    stroke: m.state == .quiet ? NSColor(white: 1, alpha: 0.12) : ink.withAlphaComponent(0.8), height: frameH)
+                tag.setFrameOrigin(NSPoint(x: (x + 3 + tagW / 2 - tag.frame.width / 2).rounded(),
+                                           y: ((h - tag.frame.height) / 2).rounded()))
+                root.addSubview(tag)
+                tag.frameCenterRotation = 90
+                var ix = x + tagW + 6
+                for (row, p) in inner {
+                    p.place(ix)
+                    region(row, ix, p.width)
+                    ix += p.width + gap
+                }
+            })
+        }
+        for rows in units(left) {
+            let u = unit(rows)
+            placed(u.tone) { u.place(x) }
+            x += u.width + gapLeft
         }
         // Right items that would run into the left ones are left off, from the
         // innermost, rather than drawn over them.
         let leftEnd = x
         x = size.width - pad
-        for row in right.reversed() {
-            let p = piece(row)
-            guard x - p.width >= leftEnd else { break }
-            x -= p.width
-            placed(row) { p.place(x) }
-            region(row, x, p.width)
+        for rows in units(right).reversed() {
+            let u = unit(rows)
+            guard x - u.width >= leftEnd else { break }
+            x -= u.width
+            placed(u.tone) { u.place(x) }
             x -= gapRight
         }
         root.raiseWash()

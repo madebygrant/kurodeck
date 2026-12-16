@@ -822,6 +822,58 @@ struct HudTests {
         #expect(s.platform.hudRows?.clockScreen(of: 2) == 1)
     }
 
+    @Test func aModuleListsItsItemsInPlaceEachFramedByIt() throws {
+        let (s, engine) = try scene(#"{ "items": ["profile", { "module": "aud", "items": ["mic", "volume"] }, "time"] }"#)
+        let rows = try #require(s.platform.hud?.left)
+        #expect(rows.map(\.label) == ["PROFILE", "MIC", "VOL", "TIME"])
+        #expect(rows.map { $0.module?.name } == [nil, "AUD", "AUD", nil])
+        #expect(rows[1].module?.state == .quiet)
+        // Its items keep their own clicks, by their place in the flat list.
+        #expect(rows[1].actionItem == 1 && rows[2].actionItem == 2)
+        s.platform.micMuted = true
+        engine.hud?.refresh()
+        #expect(s.platform.hud?.left[2].module?.state == .alert)
+    }
+
+    @Test func anAccentItemIsntNewsAndADateInAnotherModuleStaysThere() throws {
+        let (s, _) = try scene(#"{ "items": [{ "module": "X", "items": [{ "text": "hi", "tone": "accent" }, "date"] }, "time"] }"#)
+        let rows = try #require(s.platform.hud?.left)
+        #expect(rows.map(\.label) == ["", "DATE", "TIME"])
+        #expect(rows[0].module?.state == .quiet)
+    }
+
+    @Test func aClockSharingAModuleStaysWithIt() throws {
+        let (s, engine) = try scene(#"{ "screen": "span", "right": [{ "module": "SYS", "items": ["battery", "time"] }] }"#)
+        s.platform.battery = Battery(percent: 80, charging: false, pluggedIn: false)
+        let left = CGRect(x: -3008, y: 0, width: 3008, height: 1692)
+        s.platform.screens.append(ScreenInfo(name: "LF32TU87", frame: left, usable: left))
+        engine.handle(.screensChanged)
+        #expect(s.platform.hudRows?.clock.isEmpty == true)
+        #expect(s.platform.hudRows?.right.map(\.label) == ["BAT", "TIME"])
+    }
+
+    @Test func aModuleWithMailIsNews() throws {
+        let (s, engine) = try scene(#"{ "items": [{ "module": "SIG", "items": [{ "item": "badge", "app": "Wrenfold" }, "mic"] }] }"#)
+        defer { withExtendedLifetime(engine) {} }
+        s.platform.badges = ["Wrenfold": "3"]
+        s.clock.advance(Hud.defaultBadgeEvery)
+        #expect(s.platform.hud?.left.map { $0.module?.state } == [.news, .news])
+    }
+
+    @Test func aModuleNeedsANameAndItemsAndNoModuleInside() {
+        for (hud, error) in [
+            (#"{ "items": [{ "module": "A", "items": [] }] }"#, "hud.items[0] is a module: give it a name and its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
+            (#"{ "items": [{ "module": "A", "item": "time", "items": ["date"] }] }"#, "hud.items[0] is a module: give it a name and its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
+            (#"{ "items": [{ "module": "A", "items": [{ "module": "B", "items": ["time"] }] }] }"#, "hud.items[0]: a module can't hold another module"),
+            (#"{ "items": [{ "item": "time", "fold": true }] }"#, "hud.items[0]: items and fold belong to a module, e.g. { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
+            (#"{ "items": [{ "module": "NETWORK", "items": ["wifi"] }] }"#, "hud.items[0].module 'NETWORK' is too long; up to 5 letters, as it stands on end"),
+            // A mistake inside a module names its place there.
+            (#"{ "items": ["profile", { "module": "A", "items": ["mic", "bogus"] }] }"#, "hud.items[1].items[1] 'bogus' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
+        ] {
+            #expect(throws: ConfigError(error)) { try scene(hud) }
+        }
+    }
+
     @Test func spanPutsTheHigherOfStackedScreensFirst() throws {
         let (s, engine) = try scene(#"{ "screen": "span" }"#)
         let above = CGRect(x: 0, y: -1440, width: 2560, height: 1440)

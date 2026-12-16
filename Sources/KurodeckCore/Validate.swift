@@ -123,7 +123,7 @@ extension Config {
         let lists = [("items", hud.items ?? []), ("middle", hud.middle ?? []), ("right", hud.right ?? [])]
         for (list, items) in lists {
             for (i, item) in items.enumerated() {
-                let at = "hud.\(list)[\(i)]"
+                let at = item.source ?? "hud.\(list)[\(i)]"
                 let kinds = [item.item, item.text, item.shell, item.push].compactMap { $0 }.count
                 guard kinds == 1 else { throw ConfigError("\(at) needs exactly one of item, text, shell or push") }
                 if let push = item.push, push.isEmpty || !push.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) {

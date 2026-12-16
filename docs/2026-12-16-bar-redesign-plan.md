@@ -45,7 +45,7 @@ Checked against `d406ef4` on 2026-12-16
 
 **Exit criterion:** moving focus between screens moves the clock and the dimming within a frame; a muted mic stays bright on the dimmed screen.
 
-## Wave 4: Modules, optional
+## Wave 4: Modules, optional [done 2026-12-16]
 **Why here:** the only wave that adds to the config format; after 1–3 what it frames has stopped changing. Size: large.
 
 - **4.1** Config: a `{ "module": "LINK", "items": [...] }` entry inside `items`, `middle` and `right`. Bare items still work, unframed; configs without modules load unchanged. Schema and `Validate.swift`.

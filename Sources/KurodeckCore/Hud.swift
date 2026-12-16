@@ -71,7 +71,9 @@ public struct HudRow: Sendable, Equatable {
     public enum Rest: Sendable, Equatable {
         case ticks, square(lit: Bool)
     }
-    public let rest: Rest?
+    public var rest: Rest?
+    // The module it's framed in, on a bar.
+    public var module: HudModule?
     public init(_ label: String, _ value: String, _ tone: Tone = .plain, icon: String? = nil, style: Style = .text,
                 actionItem: Int? = nil, flicker: Bool = false, levels: Bool = false, parts: [HudPart] = [], rest: Rest? = nil) {
         self.label = label
@@ -115,6 +117,15 @@ public func pickerMatches(_ choices: [String], _ query: String) -> [Int] {
 
 public enum HudCorner: String, Sendable {
     case topLeft, topRight, bottomLeft, bottomRight
+}
+
+// A module's frame: green for news inside, red for an alert, else quiet.
+public struct HudModule: Sendable, Equatable {
+    public enum State: Sendable, Equatable { case quiet, news, alert }
+    public let name: String
+    public let id: Int
+    public let fold: Bool
+    public var state: State
 }
 
 public struct HudRows: Sendable, Equatable {
@@ -286,6 +297,24 @@ final class Hud {
         return [(spec.flatMap { s in list.first { $0.name.contains(s) } } ?? list.first)?.frame ?? .zero]
     }
 
+    // A module is red if anything in it is, else green if mail or agents speak in it.
+    private static func light(_ rows: inout HudRows, news: Set<Int>) {
+        var state: [Int: HudModule.State] = Dictionary(uniqueKeysWithValues: news.map { ($0, .news) })
+        for row in rows.left + rows.middle + rows.right + rows.clock {
+            guard let id = row.module?.id else { continue }
+            let mine: HudModule.State = row.tone == .alert ? .alert : .quiet
+            let was = state[id] ?? .quiet
+            state[id] = was == .alert || mine == .alert ? .alert : was == .news || mine == .news ? .news : .quiet
+        }
+        func lit(_ list: inout [HudRow]) {
+            for i in list.indices { if let id = list[i].module?.id { list[i].module?.state = state[id] ?? .quiet } }
+        }
+        lit(&rows.left)
+        lit(&rows.middle)
+        lit(&rows.right)
+        lit(&rows.clock)
+    }
+
     // The last screen found to hold the focused window, kept while the front
     // app has none (the desktop clicked), until the screens change.
     private var lastFocus: (screen: Int, screens: [CGRect])?
@@ -314,7 +343,8 @@ final class Hud {
     // status bar shows only what's happening.
     func rows() -> HudRows {
         var rows = HudRows()
-        var lastDate: ((side: Int, count: Int), HudRow)?
+        var lastDate: ((side: Int, count: Int), HudRow, HudGroup?)?
+        var news: Set<Int> = []
         for (i, item) in items.enumerated() {
             guard let row = self.row(i, item) else {
                 // Gone for its own reason, so its hold starts over when it's back,
@@ -345,13 +375,18 @@ final class Hud {
             let side = i < leftCount ? 0 : i < leftCount + middleCount ? 1 : 2
             // A time with its own click or tone keeps them, so stays apart.
             if item.item == "time", out.actionItem == nil, item.tone == nil, case .bar = block.placement,
-               let (at, prior) = lastDate, at.side == side, at.count == rows.count(side),
+               let (at, prior, priorGroup) = lastDate, at.side == side, at.count == rows.count(side), priorGroup == item.group,
                case .text = prior.style {
                 rows.removeLast(side)
                 out = HudRow(out.label, out.value, out.tone, style: .clock(date: prior.value), actionItem: prior.actionItem)
             }
-            lastDate = item.item == "date" ? ((side, rows.count(side) + 1), out) : nil
-            if case .bar = block.placement { out = out.resting(rest(i, item, out, ownTone: row.tone)) }
+            lastDate = item.item == "date" ? ((side, rows.count(side) + 1), out, item.group) : nil
+            if case .bar = block.placement {
+                out = out.resting(rest(i, item, out, ownTone: row.tone))
+                out.module = item.group.map { HudModule(name: $0.name, id: $0.id, fold: $0.fold, state: .quiet) }
+                // Mail and finished agents are news while they speak, whatever their tone.
+                if let id = item.group?.id, out.rest == nil, ["badge", "agents"].contains(item.item ?? "") { news.insert(id) }
+            }
             if item.item == "time", side == 2, rows.clock.isEmpty, case .bar(_, _, true) = block.placement {
                 rows.clock = [out]
                 rows.clockOnLast = true
@@ -360,10 +395,16 @@ final class Hud {
             }
             rows.append(out, side)
         }
+        // A clock in a module with other items stays with them.
+        if let id = rows.clock.first?.module?.id, rows.right.contains(where: { $0.module?.id == id }) {
+            rows.right.insert(contentsOf: rows.clock, at: min(rows.clockAt, rows.right.count))
+            rows.clock = []
+        }
         if case .bar(_, _, true) = block.placement {
             rows.focus = focusedScreen()
             rows.dim = block.dimUnfocused != false
         }
+        if case .bar = block.placement { Self.light(&rows, news: news) }
         return rows
     }
 
