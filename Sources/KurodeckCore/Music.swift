@@ -57,7 +57,10 @@ final class Music {
     private unowned let engine: Engine
     let root: URL
     private(set) var folder: URL?
-    private(set) var tracks: [URL] = []
+    private(set) var tracks: [URL] = [] { didSet { numbered = [:] } }
+    // By folder: whether every track in it starts with a number, which makes
+    // "07 Title" a track number rather than part of the name.
+    private var numbered: [URL: Bool] = [:]
     private(set) var index = 0
     private(set) var playing = false
     // Nothing in the player: before the first track, after the last, or when
@@ -78,7 +81,18 @@ final class Music {
     }
 
     var current: URL? { tracks.indices.contains(index) ? tracks[index] : nil }
-    var title: String? { current.map { tags[$0]?.title ?? $0.deletingPathExtension().lastPathComponent } }
+    var title: String? { current.map(name) }
+
+    private func name(_ url: URL) -> String { tags[url]?.title ?? Self.songName(url, numbered: isNumbered(url)) }
+
+    private func isNumbered(_ url: URL) -> Bool {
+        let folder = url.deletingLastPathComponent()
+        if let known = numbered[folder] { return known }
+        let all = tracks.filter { $0.deletingLastPathComponent() == folder }
+            .allSatisfy { $0.lastPathComponent.firstMatch(of: /^\d{1,3}\s/) != nil }
+        numbered[folder] = all
+        return all
+    }
 
     static let foldersTitle = "MUSIC"
 
@@ -102,16 +116,39 @@ final class Music {
     // Where the list opened, so a shuffle reopens it there.
     private var listedUnder: Int?
 
-    // In play order, so a shuffled queue shows what's coming. File names, as
-    // reading every file's tags would be slow and would hold all their covers.
+    // In play order, so a shuffled queue shows what's coming.
     private func listTracks(under item: Int?) {
         listedUnder = item
-        let names = tracks.enumerated().map { i, url in
-            let name = url.deletingPathExtension().lastPathComponent
+        // A tab would split a row into name and detail.
+        let titles = tracks.map { name($0).replacingOccurrences(of: "\t", with: " ") }
+        var seen: [String: Int] = [:]
+        titles.forEach { seen[$0, default: 0] += 1 }
+        let names = zip(tracks, titles).enumerated().map { i, pair in
+            let (url, title) = pair
+            // A name the queue has twice says which folder each is from.
+            let name = seen[title, default: 0] > 1 ? "\(title)\t\(url.deletingLastPathComponent().lastPathComponent)" : title
             return i == index ? "● \(name)" : name
         }
         engine.togglePicker(.tracks(tracks), title: tracksTitle, ["◂ Folders", "Shuffle\t\(shuffle ? "ON" : "OFF")", ""] + names,
                             under: item, preselect: Self.tracksHead + index, actions: Self.tracksHead)
+    }
+
+    // From the file name, as reading every file's tags would be slow and would
+    // hold all their covers: "01 - Artist - Title" and "1-02 Title" give the title.
+    // A bare number and space only goes when the folder is `numbered`, so a
+    // lone "99 Luftballons" keeps its number.
+    static func songName(_ url: URL, numbered: Bool) -> String {
+        let file = url.deletingPathExtension().lastPathComponent
+        var name = file
+        let track = numbered ? /^(\d{1,3}-\d{1,3}(\s*-\s*|\.\s*|\s+)|\d{1,3}(\s*-\s*|\.\s*|\s+))/
+            : /^(\d{1,3}-\d{1,3}(\s*-\s*|\.\s*|\s+)|\d{1,3}(\s*-\s*|\.\s*))/
+        if let number = name.firstMatch(of: track) {
+            name = String(name[number.range.upperBound...])
+        }
+        let parts = name.components(separatedBy: " - ")
+        let title = (parts.count > 1 ? parts.dropFirst().joined(separator: " - ") : name).trimmingCharacters(in: .whitespaces)
+        // An empty row would draw as a rule.
+        return title.isEmpty ? file : title
     }
 
     // By file, as a shuffle while the list was open reorders the queue under it.

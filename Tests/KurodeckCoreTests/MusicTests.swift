@@ -37,7 +37,7 @@ struct MusicTests {
         let (s, engine) = try scene()
         try playAlbum(s, engine)
         #expect(s.platform.playing == file("Album/1 One.flac"))
-        #expect(row(s)?.value == "1 ONE")
+        #expect(row(s)?.value == "ONE")
         // The level bars move only while it plays.
         #expect(row(s)?.levels == true)
         engine.handle(.audioEnded)
@@ -46,7 +46,7 @@ struct MusicTests {
         engine.handle(.audioEnded)
         // After the last it stops, back at the first track.
         #expect(row(s)?.tone == .muted && row(s)?.levels == false)
-        #expect(row(s)?.value == "1 ONE")
+        #expect(row(s)?.value == "ONE")
     }
 
     @Test func playAfterTheEndStartsOver() throws {
@@ -129,7 +129,7 @@ struct MusicTests {
         let picker = try #require(s.platform.pickers.last)
         #expect(picker.title == "QUEUE · ALBUM")
         #expect(s.platform.actions.last == Music.tracksHead)
-        #expect(picker.choices == ["◂ Folders", "Shuffle\tOFF", "", "1 One", "● 2 Two", "10 Ten"])
+        #expect(picker.choices == ["◂ Folders", "Shuffle\tOFF", "", "One", "● Two", "Ten"])
         #expect(s.platform.preselected.last == Music.tracksHead + 1)
         engine.handle(.picked(Music.tracksHead + 2))
         #expect(s.platform.playing == file("Album/10 Ten.mp3"))
@@ -143,10 +143,47 @@ struct MusicTests {
         engine.handle(.picked(1))
         #expect(engine.music.shuffle)
         #expect(s.platform.playing == file("Album/1 One.flac"))
-        #expect(s.platform.pickers.last?.choices.prefix(4) == ["◂ Folders", "Shuffle\tON", "", "● 1 One"])
+        #expect(s.platform.pickers.last?.choices.prefix(4) == ["◂ Folders", "Shuffle\tON", "", "● One"])
         s.platform.closePicker()
         engine.handle(.picked(0))
         #expect(s.platform.pickers.last?.title == "MUSIC")
+    }
+
+    @Test(arguments: [
+        ("01 - Duke Ellington, John Coltrane - In A Sentimental Mood.m4a", "In A Sentimental Mood"),
+        ("08 - Shit Boat (No Fans).m4a", "Shit Boat (No Fans)"),
+        ("1-02 Title.mp3", "Title"),
+        ("3. Song.flac", "Song"),
+        ("Artist - Song.mp3", "Song"),
+        ("ambient-house--1.mp3", "ambient-house--1"),
+        ("1999.mp3", "1999"),
+        ("99 Luftballons.mp3", "99 Luftballons"),
+        ("07 Title.m4a", "07 Title"),
+        ("1-02 - Title.mp3", "Title"),
+        ("Artist - .mp3", "Artist - "),
+        ("01 - .mp3", "01 - "),
+    ])
+    func theListShowsSongNames(_ file: String, _ name: String) {
+        #expect(Music.songName(URL(fileURLWithPath: "/m/" + file), numbered: false) == name)
+    }
+
+    @Test func aNumberIsATrackNumberWhenTheWholeFolderHasThem() {
+        #expect(Music.songName(URL(fileURLWithPath: "/m/07 Title.m4a"), numbered: true) == "Title")
+        #expect(Music.songName(URL(fileURLWithPath: "/m/1-02 Title.mp3"), numbered: true) == "Title")
+    }
+
+    @Test func aNameTheQueueHasTwiceSaysItsFolder() throws {
+        var s = Scene()
+        s.extra = #""music": { "root": "/m" }, "hud": { "items": ["music"] },"#
+        s.platform.folders["/m"] = []
+        s.platform.audio["/m"] = [file("A/01 - X - Rain.mp3"), file("B/02 - Y - Rain.mp3"), file("B/03 - Y - Sun\tny.mp3"),
+                                  file("C/99 Luftballons.mp3"), file("C/Other.mp3")]
+        let engine = try s.start()
+        _ = try engine.run(.music(.pick))
+        s.platform.closePicker()
+        engine.handle(.picked(0))
+        _ = try engine.run(.music(.tracks))
+        #expect(s.platform.pickers.last?.choices.dropFirst(Music.tracksHead) == ["● Rain\tA", "Rain\tB", "Sun ny", "99 Luftballons", "Other"])
     }
 
     @Test func aPickPlaysTheTrackListedEvenAfterAShuffle() throws {
@@ -212,7 +249,7 @@ struct MusicTests {
         engine.stop()
         let next = try s.start()
         next.adopt(carry)
-        #expect(row(s)?.value == "1 ONE")
+        #expect(row(s)?.value == "ONE")
         next.handle(.audioEnded)
         #expect(s.platform.playing == file("Album/2 Two.mp3"))
     }
@@ -245,11 +282,11 @@ struct MusicTests {
     @Test func nowPlayingFollowsTheTrack() throws {
         let (s, engine) = try scene()
         try playAlbum(s, engine)
-        #expect(s.platform.nowPlaying?.title == "1 One")
+        #expect(s.platform.nowPlaying?.title == "One")
         #expect(s.platform.nowPlaying?.album == "Album")
         #expect(s.platform.nowPlaying?.playing == true)
         engine.handle(.audioEnded)
-        #expect(s.platform.nowPlaying?.title == "2 Two")
+        #expect(s.platform.nowPlaying?.title == "Two")
         _ = try engine.run(.music(.toggle))
         #expect(s.platform.nowPlaying?.playing == false)
         #expect(s.platform.nowPlaying?.stopped == false)
@@ -284,9 +321,9 @@ struct MusicTests {
         #expect(s.platform.nowPlaying?.artist == "Band")
         #expect(s.platform.nowPlaying?.album == "Debut")
         #expect(s.platform.nowPlaying?.track == file("Album/1 One.flac"))
-        // Untagged, it's the file name and the folder.
+        // Untagged, it's the song name from the file name, and the folder.
         engine.handle(.audioEnded)
-        #expect(s.platform.nowPlaying?.title == "2 Two")
+        #expect(s.platform.nowPlaying?.title == "Two")
         #expect(s.platform.nowPlaying?.artist == nil)
         #expect(s.platform.nowPlaying?.album == "Album")
     }
@@ -317,7 +354,7 @@ struct MusicTests {
         engine.stop()
         let next = try s.start()
         next.adopt(carry)
-        #expect(s.platform.nowPlaying?.title == "1 One")
+        #expect(s.platform.nowPlaying?.title == "One")
     }
 
     @Test func aPickGoesToTheListLastOpened() throws {
