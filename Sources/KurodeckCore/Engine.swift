@@ -188,6 +188,8 @@ public final class Engine {
             hud?.scrolled(i, delta)
         case let .hudTabClicked(i, tab):
             hud?.tabClicked(i, tab: tab)
+        case .menuKey:
+            break
         case let .picked(i):
             switch picking {
             case let .launcher(urls) where urls.indices.contains(i): platform.open(url: urls[i])
@@ -206,8 +208,8 @@ public final class Engine {
                 case .quit: quitAll(then: nil)
                 case .restart, .shutDown:
                     let off: PowerOff = choice == .restart ? .restart : .shutDown
-                    togglePicker(.confirmPowerOff(off), title: Self.confirmTitle(off), Self.confirmChoices(off),
-                                 under: HudRows.markItem, preselect: nil)
+                    toggleMenu(.confirmPowerOff(off), Menu(title: Self.confirmTitle(off), items: Self.confirmChoices(off).map { .row($0) },
+                                                           preselect: nil), under: HudRows.markItem)
                 }
             case .theme where Palette.presetNames.indices.contains(i):
                 do { _ = try setTheme(Palette.presetNames[i]) } catch {
@@ -412,7 +414,7 @@ public final class Engine {
         case .windows:
             // Closing needs no list, and building one asks every app.
             if platform.pickerShowing(Self.windowsTitle) {
-                platform.togglePicker(Self.windowsTitle, [], under: nil)
+                platform.closeMenu(Self.windowsTitle, under: nil)
                 return ""
             }
             // Not the one you're in: Return straight away goes to the one before.
@@ -424,7 +426,7 @@ public final class Engine {
                 seen[w.label, default: 0] += 1
                 return seen[w.label]! > 1 ? "\(w.label) (\(seen[w.label]!))" : w.label
             }
-            togglePicker(.windows(list.map(\.ref)), title: Self.windowsTitle, labels, under: nil)
+            toggleMenu(.windows(list.map(\.ref)), Menu(title: Self.windowsTitle, items: labels.map { .row($0) }, filters: true), under: nil)
         case let .music(action):
             let item = hud?.barItem("music")
             switch action {
@@ -442,7 +444,7 @@ public final class Engine {
     // Under the bar's `launcher` item if it's showing, else near the top of the screen.
     func toggleLauncher(under item: Int?) {
         let apps = platform.installedApps()
-        togglePicker(.launcher(apps.map(\.url)), title: "APPLICATIONS", apps.map(\.name), under: item)
+        toggleMenu(.launcher(apps.map(\.url)), Menu(title: "APPLICATIONS", items: apps.map { .row($0.name) }, filters: true), under: item)
     }
 
     // Connected first, then by name.
@@ -452,8 +454,8 @@ public final class Engine {
         let paired = platform.bluetoothDevices
         let devices = (paired ?? [])
             .sorted { ($0.connected ? 0 : 1, $0.name.lowercased()) < ($1.connected ? 0 : 1, $1.name.lowercased()) }
-        togglePicker(.bluetooth(devices), title: paired == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH",
-                     devices.map { $0.connected ? "● \($0.name)" : $0.name }, under: item)
+        let rows: [MenuItem] = devices.map { .row($0.name, marker: $0.connected ? .on : .none) }
+        toggleMenu(.bluetooth(devices), Menu(title: paired == nil ? "BLUETOOTH IS OFF" : "BLUETOOTH", items: rows), under: item)
     }
 
     static let powerTitle = "KURODECK"
@@ -464,18 +466,17 @@ public final class Engine {
     // goes; nil is the rule between groups.
     static let powerChoices: [PowerChoice?] = [.theme, .editConfig, nil, .lock, .sleep, nil, .quit, .restart, .shutDown]
 
-    // A tab puts the part after it on the right, dimmed; "" is a rule.
-    func powerLabel(_ choice: PowerChoice?) -> String {
+    func powerItem(_ choice: PowerChoice?) -> MenuItem {
         switch choice {
-        case nil: ""
-        case .theme: "Theme ›\t" + (Palette.presetNames.first { Palette.presets[$0] == config.palette } ?? "custom")
-        case .editConfig: "Edit config"
-        case .lock: "Lock"
-        case .sleep: "Sleep"
-        case .quit: "Quit all apps"
+        case nil: .rule
+        case .theme: .row("Theme ›", meta: Palette.presetNames.first { Palette.presets[$0] == config.palette } ?? "custom")
+        case .editConfig: .row("Edit config")
+        case .lock: .row("Lock")
+        case .sleep: .row("Sleep")
+        case .quit: .row("Quit all apps")
         // The ellipsis because each asks again first.
-        case .restart: "Restart…\tquits apps"
-        case .shutDown: "Shut down…\tquits apps"
+        case .restart: .row("Restart…", meta: "quits apps")
+        case .shutDown: .row("Shut down…", meta: "quits apps")
         }
     }
     static func confirmTitle(_ off: PowerOff) -> String { off == .restart ? "RESTART?" : "SHUT DOWN?" }
@@ -488,10 +489,10 @@ public final class Engine {
     // While a restart or shutdown waits on apps, the mark offers only to cancel it.
     func togglePower() {
         if powerOffPending, let off = pendingOff {
-            togglePicker(.cancelPowerOff, title: Self.pendingTitle(off), ["Cancel \(off.noun.lowercased())"],
-                         under: HudRows.markItem, preselect: nil)
+            toggleMenu(.cancelPowerOff, Menu(title: Self.pendingTitle(off), items: [.row("Cancel \(off.noun.lowercased())")], preselect: nil),
+                       under: HudRows.markItem)
         } else {
-            togglePicker(.power, title: Self.powerTitle, Self.powerChoices.map(powerLabel), under: HudRows.markItem, preselect: nil)
+            toggleMenu(.power, Menu(title: Self.powerTitle, items: Self.powerChoices.map(powerItem), preselect: nil), under: HudRows.markItem)
         }
     }
 
@@ -562,8 +563,8 @@ public final class Engine {
     // The presets, the one in use marked; a custom theme marks none.
     func toggleTheme() {
         let current = Palette.presetNames.first { Palette.presets[$0] == config.palette }
-        togglePicker(.theme, title: Self.themeTitle, Palette.presetNames.map { $0 == current ? "● \($0)" : $0 },
-                     under: HudRows.markItem, preselect: nil)
+        let rows: [MenuItem] = Palette.presetNames.map { .row($0, marker: $0 == current ? .on : .none) }
+        toggleMenu(.theme, Menu(title: Self.themeTitle, items: rows, preselect: nil), under: HudRows.markItem)
     }
 
     // Written to the config's `theme`, which the reload then applies. A theme
@@ -580,9 +581,10 @@ public final class Engine {
     static let outputsTitle = "OUTPUT"
 
     func toggleOutputs(under item: Int?) {
-        if platform.pickerShowing(Self.outputsTitle) { return platform.togglePicker(Self.outputsTitle, [], under: item) }
+        if platform.pickerShowing(Self.outputsTitle) { return platform.closeMenu(Self.outputsTitle, under: item) }
         let outputs = platform.audioOutputs
-        togglePicker(.outputs(outputs), title: Self.outputsTitle, outputs.map { $0.current ? "● \($0.name)" : $0.name }, under: item)
+        let rows: [MenuItem] = outputs.map { .row($0.name, marker: $0.current ? .on : .none) }
+        toggleMenu(.outputs(outputs), Menu(title: Self.outputsTitle, items: rows), under: item)
     }
 
     @discardableResult
@@ -602,11 +604,11 @@ public final class Engine {
     func toggleWiFi(under item: Int?) {
         guard let state = platform.wifi else { return }
         if let open = [Self.wifiTitle, Self.wifiOffTitle].first(where: platform.pickerShowing) {
-            return platform.togglePicker(open, [], under: item)
+            return platform.closeMenu(open, under: item)
         }
         // A second click mid-scan would get a second list, which closes the first.
         guard hud?.wifiNote != .scanning else { return }
-        if state == .off { return togglePicker(.wifiOn, title: Self.wifiOffTitle, ["Turn Wi-Fi on"], under: item) }
+        if state == .off { return toggleMenu(.wifiOn, Menu(title: Self.wifiOffTitle, items: [.row("Turn Wi-Fi on")]), under: item) }
         if platform.wifiDenied { return platform.open(url: Self.locationPrivacy) }
         hud?.wifiNote(.scanning)
         platform.scanWiFi { [weak self] networks in
@@ -618,17 +620,17 @@ public final class Engine {
                 return
             }
             let list = networks.sorted { ($0.current ? 0 : 1, $0.name.lowercased()) < ($1.current ? 0 : 1, $1.name.lowercased()) }
-            togglePicker(.wifi(list), title: Self.wifiTitle,
-                         list.map { $0.current ? "● \($0.name)" : $0.secure ? $0.name : "\($0.name) (open)" } + ["Turn Wi-Fi off"], under: item)
+            let rows: [MenuItem] = list.map { .row($0.secure ? $0.name : "\($0.name) (open)", marker: $0.current ? .on : .none) }
+            toggleMenu(.wifi(list), Menu(title: Self.wifiTitle, items: rows + [.row("Turn Wi-Fi off")], filters: true), under: item)
         }
     }
 
     static let windowsTitle = "WINDOWS"
     static let bluetoothPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
 
-    func togglePicker(_ what: Picking, title: String, _ names: [String], under item: Int?, preselect: Int? = 0, actions: Int = 0) {
+    func toggleMenu(_ what: Picking, _ menu: Menu, under item: Int?) {
         picking = what
-        platform.togglePicker(title, names, under: item, preselect: preselect, actions: actions)
+        platform.toggleMenu(menu, under: item)
     }
 
     // Checks names and counts without acting, so the prompt can keep a typo

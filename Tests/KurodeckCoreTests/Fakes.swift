@@ -246,15 +246,26 @@ final class FakePlatform: Platform {
     func writeConfig(_ text: String) throws { configText = text }
     var meetingFeed: MeetingFeed = .waiting
     func meetings() -> MeetingFeed { meetingFeed }
+    private(set) var menus: [Menu] = []
     private(set) var pickers: [(title: String, choices: [String], item: Int?)] = []
     private(set) var pickerOpen: String?
-    private(set) var preselected: [Int?] = []
-    private(set) var actions: [Int] = []
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?, actions: Int) {
-        self.actions.append(actions)
-        pickers.append((title, choices, item))
-        preselected.append(preselect)
-        pickerOpen = pickerOpen == title ? nil : title
+    var preselected: [Int?] { menus.map(\.preselect) }
+    var actions: [Int] { menus.map(\.actions) }
+    func toggleMenu(_ menu: Menu, under item: Int?) {
+        menus.append(menu)
+        pickers.append((menu.title, menu.items.map(Self.flat), item))
+        pickerOpen = pickerOpen == menu.title ? nil : menu.title
+    }
+    private(set) var menuUpdates: [Menu] = []
+    func updateMenu(_ menu: Menu) { menuUpdates.append(menu) }
+    // As the list drew rows before menus had parts: a dot for lit, a tab before the
+    // dimmed right-hand text, "" for a rule. Existing tests compare against these.
+    static func flat(_ item: MenuItem) -> String {
+        switch item {
+        case .rule: ""
+        case let .heading(text): "# " + text
+        case let .row(r): (r.marker == .on ? "● " : "") + r.name + (r.meta.map { "\t" + $0 } ?? "")
+        }
     }
     func pickerShowing(_ title: String) -> Bool { pickerOpen == title }
     // The real list closes itself on a pick, which the engine doesn't see.

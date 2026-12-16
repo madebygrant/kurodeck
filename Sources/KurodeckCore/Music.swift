@@ -101,7 +101,7 @@ final class Music {
         let folders = engine.platform.subfolders(of: root).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         let choices = [root] + folders
         let names = ["All of \(root.lastPathComponent)"] + folders.map(\.lastPathComponent)
-        engine.togglePicker(.music(choices), title: Self.foldersTitle, names, under: item)
+        engine.toggleMenu(.music(choices), Menu(title: Self.foldersTitle, items: names.map { .row($0) }, filters: true), under: item)
     }
 
     // The queue to jump in once there is one; the folders until then.
@@ -119,18 +119,19 @@ final class Music {
     // In play order, so a shuffled queue shows what's coming.
     private func listTracks(under item: Int?) {
         listedUnder = item
-        // A tab would split a row into name and detail.
+        // A tab in a label draws as a wide gap.
         let titles = tracks.map { name($0).replacingOccurrences(of: "\t", with: " ") }
         var seen: [String: Int] = [:]
         titles.forEach { seen[$0, default: 0] += 1 }
-        let names = zip(tracks, titles).enumerated().map { i, pair in
+        let rows: [MenuItem] = zip(tracks, titles).enumerated().map { i, pair in
             let (url, title) = pair
             // A name the queue has twice says which folder each is from.
-            let name = seen[title, default: 0] > 1 ? "\(title)\t\(url.deletingLastPathComponent().lastPathComponent)" : title
-            return i == index ? "● \(name)" : name
+            let folder = seen[title, default: 0] > 1 ? url.deletingLastPathComponent().lastPathComponent : nil
+            return .row(title, meta: folder, marker: i == index ? .on : .none)
         }
-        engine.togglePicker(.tracks(tracks), title: tracksTitle, ["◂ Folders", "Shuffle\t\(shuffle ? "ON" : "OFF")", ""] + names,
-                            under: item, preselect: Self.tracksHead + index, actions: Self.tracksHead)
+        let head: [MenuItem] = [.row("◂ Folders"), .row("Shuffle", meta: shuffle ? "ON" : "OFF"), .rule]
+        engine.toggleMenu(.tracks(tracks), Menu(title: tracksTitle, items: head + rows, filters: true,
+                                                preselect: Self.tracksHead + index, actions: Self.tracksHead), under: item)
     }
 
     // From the file name, as reading every file's tags would be slow and would

@@ -837,7 +837,8 @@ enum HudPopup {
 
     // Under `item` on the bar clicked, or for a key the bar under the pointer;
     // without one, near the top of the screen with the pointer.
-    static func toggle(item: Int?, title: String, choices: [String], preselect: Int? = 0, actions: Int = 0) {
+    static func toggle(item: Int?, menu: Menu) {
+        let title = menu.title
         // The bar the item is on, which on a split bar can be another screen's.
         let found = item.flatMap { HudWindow.anchor(ofItem: $0, on: HudWindow.activeBar ?? HudWindow.barUnderPointer) }
         let anchor = found?.frame
@@ -846,20 +847,36 @@ enum HudPopup {
         open = key
         openTitle = title
         openOn = found?.bar
+        openAnchor = anchor
         generation += 1
         shown = nil
-        guard !choices.isEmpty else {
-            place(content(title: title, lines: ["(nothing)"]), anchor: anchor, key: false)
-            return closeOnClicks()
+        present(menu, anchor: anchor, keeping: nil)
+        closeOnClicks()
+    }
+
+    // Where the open menu hangs, so an update that resizes it stays put.
+    private static var openAnchor: CGRect?
+
+    private static func present(_ menu: Menu, anchor: CGRect?, keeping: Picker.Kept?) {
+        guard !menu.items.isEmpty else {
+            picker = nil
+            return place(content(title: menu.title, lines: ["(nothing)"]), anchor: anchor, key: false)
         }
-        let picker = Picker(title: title, choices: choices, preselect: preselect, actions: actions) { choice in
+        let picker = Picker(menu: menu, keeping: keeping) { choice in
             close()
             HudWindow.onEvent?(.picked(choice))
         }
         self.picker = picker
         place(picker.view, anchor: anchor, key: true)
         picker.focus()
-        closeOnClicks()
+    }
+
+    // In place when it's the same size; a new list where it's not, keeping
+    // what's typed and picked.
+    static func update(menu: Menu) {
+        guard openTitle == menu.title else { return }
+        if let picker, picker.fits(menu) { return picker.replace(menu) }
+        present(menu, anchor: openAnchor, keeping: picker?.kept)
     }
 
     // What a `lines` popup is showing, so an update that changes nothing redraws nothing.
@@ -882,6 +899,7 @@ enum HudPopup {
     static func close() {
         open = nil
         openTitle = nil
+        picker = nil
         for p in [panel, keyPanel as NSPanel?].compactMap({ $0 }) where p.isVisible { collapse(p) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
@@ -1099,7 +1117,16 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     private let field = NSTextField()
     private let list = FlippedView()
     private let scroll: NSScrollView
-    private let choices: [String]
+    // Per item: what it says, what's dimmed on its right, and whether it's a rule.
+    private var labels: [String] = []
+    // The rows' names, which say which row is which across an update.
+    private var names: [String] = []
+    private var details: [String?] = []
+    private var rules: [Bool] = []
+    // Headings and rules part the list; neither can be picked.
+    private var fixed: [Bool] = []
+    private var preselect: Int?
+    private var actions: Int
     private let pick: (Int) -> Void
     private var shown: [Int] = []
     // Where each shown row starts, and how tall it is.
@@ -1108,38 +1135,45 @@ private final class Picker: NSObject, NSTextFieldDelegate {
     // Only the rows on screen have views, so a list of thousands opens at once.
     private var rows: [Int: PickerRow] = [:]
     private var selected = 0
-    private let preselect: Int?
-    private let actions: Int
     private let filters: Bool
     private static let rowH: CGFloat = 22, ruleH: CGFloat = 9
     private var rowH: CGFloat { Self.rowH }
     private var ruleH: CGFloat { Self.ruleH }
-    // A short list fits at a glance, so it has no filter and ignores typing,
-    // which would narrow it with nothing to show why.
-    private static let filterFrom = 9
 
-    init(title: String, choices: [String], preselect: Int?, actions: Int, pick: @escaping (Int) -> Void) {
-        self.choices = choices
-        self.preselect = preselect
-        self.actions = actions
-        self.pick = pick
-        let pad = HudPopup.pad, headerH = HudPopup.headerH
-        filters = choices.filter { !$0.isEmpty }.count >= Self.filterFrom
-        let fieldH: CGFloat = filters ? 28 : 4
-        let header = HudPopup.field(title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+    // What's typed, and the name of the row picked.
+    typealias Kept = (query: String, name: String?)
+
+    private static func size(_ menu: Menu) -> (width: CGFloat, height: CGFloat, fieldH: CGFloat, listH: CGFloat) {
+        let pad = HudPopup.pad
+        let fieldH: CGFloat = menu.filters ? 28 : 4
+        let header = HudPopup.field(menu.title, Theme.mono(10, .medium), Theme.accent)
+        let (labels, details, rules, _) = parts(menu.items)
         // Measuring is slow, so only the longest few, which are near enough the widest.
-        let widest = choices.sorted { $0.count > $1.count }.prefix(32).map { choice in
-            let (label, detail) = Self.split(choice)
-            return HudPopup.field(label, Theme.mono(12), Theme.soft).frame.width
-                + (detail.map { HudPopup.field($0, Theme.mono(10), Theme.muted).frame.width + 24 } ?? 0)
-        }.max() ?? 0
+        let widest = labels.indices.sorted { labels[$0].count + (details[$0]?.count ?? 0) > labels[$1].count + (details[$1]?.count ?? 0) }
+            .prefix(32).map { i in
+                HudPopup.field(labels[i], Theme.mono(12), Theme.soft).frame.width
+                    + (details[i].map { HudPopup.field($0, Theme.mono(10), Theme.muted).frame.width + 24 } ?? 0)
+            }.max() ?? 0
         let width = ceil(min(max(widest + pad * 2, header.frame.width + 20 + pad * 2, 240), 360))
         // Sized for the whole list, so it doesn't jump as the filter narrows.
-        let listH = choices.prefix(HudPopup.maxLines).reduce(0) { $0 + ($1.isEmpty ? Self.ruleH : Self.rowH) }
-        let height = headerH + fieldH + listH + 6
+        let listH = rules.prefix(HudPopup.maxLines).reduce(0) { $0 + ($1 ? ruleH : rowH) }
+        return (width, HudPopup.headerH + fieldH + listH + 6, fieldH, listH)
+    }
+
+    init(menu: Menu, keeping: Kept?, pick: @escaping (Int) -> Void) {
+        preselect = menu.preselect
+        actions = menu.actions
+        filters = menu.filters
+        self.pick = pick
+        let pad = HudPopup.pad, headerH = HudPopup.headerH
+        let header = HudPopup.field(menu.title, Theme.mono(10, .medium), Theme.accent.withAlphaComponent(0.85))
+        let (labels, details, rules, fixed) = Self.parts(menu.items)
+        let (width, height, fieldH, listH) = Self.size(menu)
         view = HudPopup.chrome(width: width, height: height, header: header)
         scroll = NSScrollView(frame: NSRect(x: 1, y: 6, width: width - 2, height: listH))
         super.init()
+        (self.labels, self.details, self.rules, self.fixed) = (labels, details, rules, fixed)
+        names = menu.names
 
         field.frame = NSRect(x: pad - 2, y: height - headerH - fieldH + 4, width: width - pad * 2, height: 20)
         field.isBordered = false
@@ -1161,51 +1195,93 @@ private final class Picker: NSObject, NSTextFieldDelegate {
         }
 
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = choices.count > HudPopup.maxLines
+        scroll.hasVerticalScroller = labels.count > HudPopup.maxLines
         scroll.scrollerStyle = .overlay
         scroll.documentView = list
         view.addSubview(scroll)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
                                                object: scroll.contentView)
-        refilter()
+        if filters, let keeping { field.stringValue = keeping.query }
+        refilter(keep: keeping?.name)
     }
 
     @objc private func scrolled(_ note: Notification) { placeRows() }
 
     func focus() {
         field.window?.makeFirstResponder(field)
-        (field.currentEditor() as? NSTextView)?.insertionPointColor = Theme.accent
+        guard let editor = field.currentEditor() as? NSTextView else { return }
+        editor.insertionPointColor = Theme.accent
+        // Focusing selects all, and kept text would go with the next key.
+        editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
     }
 
-    // "Restart…\tquits apps": the label, and what's after the tab dimmed on the right.
-    private static func split(_ choice: String) -> (String, String?) {
-        let parts = choice.split(separator: "\t", maxSplits: 1).map(String.init)
-        return (parts.first ?? "", parts.count > 1 ? parts[1] : nil)
+    var kept: Kept { (field.stringValue, shown.indices.contains(selected) ? names[shown[selected]] : nil) }
+
+    func fits(_ menu: Menu) -> Bool {
+        let size = Self.size(menu)
+        return menu.filters == filters && NSSize(width: size.width, height: size.height) == view.frame.size
     }
 
-    private func refilter() {
+    // A lit marker shows as a dot before the name.
+    private static func parts(_ items: [MenuItem]) -> ([String], [String?], [Bool], [Bool]) {
+        var labels: [String] = [], details: [String?] = [], rules: [Bool] = [], fixed: [Bool] = []
+        for item in items {
+            switch item {
+            case let .row(r):
+                labels.append(r.marker == .on ? "● " + r.name : r.name)
+                details.append(r.meta)
+                rules.append(false)
+                fixed.append(false)
+            case .rule:
+                labels.append("")
+                details.append(nil)
+                rules.append(true)
+                fixed.append(true)
+            case let .heading(text):
+                labels.append(text)
+                details.append(nil)
+                rules.append(false)
+                fixed.append(true)
+            }
+        }
+        return (labels, details, rules, fixed)
+    }
+
+    // New contents in the same window; the filter, the row picked and the scroll stay.
+    func replace(_ menu: Menu) {
+        let name = kept.name, y = scroll.contentView.bounds.minY
+        (labels, details, rules, fixed) = Self.parts(menu.items)
+        names = menu.names
+        preselect = menu.preselect
+        actions = menu.actions
+        refilter(keep: name, scrolledTo: y)
+    }
+
+    // `keep` picks that row again if it's still shown; else the preselect, as on opening.
+    private func refilter(keep: String? = nil, scrolledTo y: CGFloat? = nil) {
         // Rules drop out of a filtered list, which has no groups left to part.
         let query = field.stringValue
-        shown = pickerMatches(choices.map { Self.split($0).0 }, query, actions: actions)
-        heights = shown.map { choices[$0].isEmpty ? ruleH : rowH }
+        shown = pickerMatches(labels.indices.map { fixed[$0] ? "" : labels[$0] }, query, actions: actions)
+        heights = shown.map { rules[$0] ? ruleH : rowH }
         tops = heights.reduce(into: [0]) { $0.append($0.last! + $1) }.dropLast()
         rows.values.forEach { $0.removeFromSuperview() }
         rows = [:]
         // At least the scroll's height: a shorter list would sit at its bottom.
         list.frame = NSRect(x: 0, y: 0, width: scroll.frame.width, height: max(heights.reduce(0, +), scroll.frame.height))
         // Typing to filter is a choice, so it picks the first match.
-        if !query.isEmpty { selected = step(from: -1, by: 1) }
+        if let keep, let n = shown.indices.first(where: { pickable($0) && names[shown[$0]] == keep }) { selected = n }
+        else if !query.isEmpty { selected = step(from: -1, by: 1) }
         else if let p = preselect { selected = if let n = shown.firstIndex(of: p), pickable(n) { n } else { step(from: -1, by: 1) } }
         else { selected = -1 }
         // A row picked deep in the list sits a few rows down, not at the bottom edge.
-        let top = query.isEmpty && shown.indices.contains(selected) ? max(0, tops[selected] - rowH * 3) : 0
-        list.scroll(NSPoint(x: 0, y: min(top, list.frame.height - scroll.contentSize.height)))
+        let top = y ?? (query.isEmpty && shown.indices.contains(selected) ? max(0, tops[selected] - rowH * 3) : 0)
+        list.scroll(NSPoint(x: 0, y: max(0, min(top, list.frame.height - scroll.contentSize.height))))
         placeRows()
         highlight()
     }
 
-    private func pickable(_ n: Int) -> Bool { !choices[shown[n]].isEmpty }
+    private func pickable(_ n: Int) -> Bool { !fixed[shown[n]] }
     private func frame(_ n: Int) -> NSRect { NSRect(x: 0, y: tops[n], width: list.frame.width, height: heights[n]) }
 
     // Views for the rows in sight and a screen either side; the rest go.
@@ -1226,7 +1302,7 @@ private final class Picker: NSObject, NSTextFieldDelegate {
 
     private func makeRow(_ n: Int) -> PickerRow {
         let width = list.frame.width, pad = HudPopup.pad, choice = shown[n]
-        guard pickable(n) else {
+        if rules[choice] {
             let row = PickerRow(frame: frame(n), pick: nil)
             let rule = NSView(frame: NSRect(x: pad, y: (ruleH / 2).rounded(), width: width - pad * 2, height: 1))
             rule.wantsLayer = true
@@ -1234,9 +1310,10 @@ private final class Picker: NSObject, NSTextFieldDelegate {
             row.addSubview(rule)
             return row
         }
-        let row = PickerRow(frame: frame(n)) { [weak self] in self?.pick(choice) }
-        let (text, detail) = Self.split(choices[choice])
-        let label = HudPopup.field(text, Theme.mono(12), Theme.soft)
+        let heading = fixed[choice]
+        let row = PickerRow(frame: frame(n), pick: heading ? nil : { [weak self] in self?.pick(choice) })
+        let detail = details[choice]
+        let label = HudPopup.field(labels[choice], heading ? Theme.mono(10, .medium) : Theme.mono(12), heading ? Theme.muted : Theme.soft)
         label.frame = NSRect(x: pad - 1, y: ((rowH - label.frame.height) / 2).rounded(),
                              width: width - pad * 2, height: label.frame.height)
         row.addSubview(label)

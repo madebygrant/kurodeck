@@ -80,10 +80,10 @@ extension Engine {
     }
 
     func toggleAgents(under item: Int?, doneFor: Double, app: String?) {
-        if platform.pickerShowing(Self.agentsTitle) { return platform.togglePicker(Self.agentsTitle, [], under: item) }
+        if platform.pickerShowing(Self.agentsTitle) { return platform.closeMenu(Self.agentsTitle, under: item) }
         let list = liveAgents(doneFor: doneFor)
-        let names = list.isEmpty ? ["No agents"] : list.map { "\($0.name)\t\($0.state.rawValue.uppercased())" }
-        togglePicker(.agents(list.map(\.id), app: app), title: Self.agentsTitle, names, under: item)
+        let rows: [MenuItem] = list.isEmpty ? [.row("No agents")] : list.map { .row($0.name, meta: $0.state.rawValue.uppercased()) }
+        toggleMenu(.agents(list.map(\.id), app: app), Menu(title: Self.agentsTitle, items: rows, filters: true), under: item)
     }
 
     // Up from the agent's process to the first with windows: the terminal,

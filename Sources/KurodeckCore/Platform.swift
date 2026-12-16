@@ -69,8 +69,10 @@ public enum PlatformEvent: Sendable {
     case hudScrolled(Int, delta: Int)
     // On one of the `apps` item's tabs, numbered from 0.
     case hudTabClicked(Int, tab: Int)
-    // A row picked in a `togglePicker` list, numbered from 0 in the list it was given.
+    // An item picked in a `toggleMenu` menu, numbered from 0 in its items.
     case picked(Int)
+    // One of the open menu's keys, by its id.
+    case menuKey(String)
     // A right click on a HUD item.
     case hudRightClicked(Int)
     // The track playing reached its end.
@@ -281,13 +283,12 @@ public protocol Platform: AnyObject {
     func toggleHudPopup(item: Int, title: String, lines: [String])
     // New lines for that dropdown if it's still open; otherwise nothing.
     func updateHudPopup(item: Int, lines: [String])
-    // A list to type-filter and pick from, under that bar item or, when nil, near
-    // the top of the screen with the pointer. A pick closes it and posts `picked`.
-    // `preselect` is the choice picked on opening; without one no row is picked
-    // until an arrow or a filter picks one, so a stray Return does nothing.
-    // The first `actions` rows aren't choices, so a filter leaves them out.
-    func togglePicker(_ title: String, _ choices: [String], under item: Int?, preselect: Int?, actions: Int)
-    // A list with this title is open, which a toggle would close.
+    // A menu under that bar item or, when nil, near the top of the screen with
+    // the pointer; the same title again closes it. A pick closes it and posts `picked`.
+    func toggleMenu(_ menu: Menu, under item: Int?)
+    // New contents for the menu with that title if it's open; otherwise nothing.
+    func updateMenu(_ menu: Menu)
+    // A menu with this title is open, which a toggle would close.
     func pickerShowing(_ title: String) -> Bool
     func subfolders(of folder: URL) -> [URL]
     // Audio files anywhere under `folder`, in any order, listed off the main
@@ -521,7 +522,9 @@ public func usableFrame(containing rect: CGRect, screens: [ScreenInfo]) -> CGRec
 }
 
 extension Platform {
-    public func togglePicker(_ title: String, _ choices: [String], under item: Int?) {
-        togglePicker(title, choices, under: item, preselect: 0, actions: 0)
+    // Toggling an open menu closes it, and needs nothing but its title.
+    public func closeMenu(_ title: String, under item: Int?) {
+        guard pickerShowing(title) else { return }
+        toggleMenu(Menu(title: title), under: item)
     }
 }
