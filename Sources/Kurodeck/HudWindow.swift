@@ -536,7 +536,8 @@ enum HudWindow {
                 size -= 0.5
                 tag = field(m.name, Theme.mono(size, .semibold), ink, kern: 0.6)
             }
-            let tagW = tag.frame.height
+            // No name, no tag: just the frame.
+            let tagW = m.name.isEmpty ? 2 : tag.frame.height
             let innerW = inner.map(\.1.width).reduce(0, +) + gap * CGFloat(max(inner.count - 1, 0))
             let w = tagW + 6 + (inner.isEmpty ? 2 : innerW + 9)
             let alert = rows.first { $0.tone == .alert } ?? (m.state == .alert ? HudRow("", "", .alert) : rows.first { $0.steady } ?? rows[0])
@@ -545,8 +546,10 @@ enum HudWindow {
                     stroke: m.state == .quiet ? NSColor(white: 1, alpha: 0.12) : ink.withAlphaComponent(0.8), height: frameH)
                 tag.setFrameOrigin(NSPoint(x: (x + 3 + tagW / 2 - tag.frame.width / 2).rounded(),
                                            y: ((h - tag.frame.height) / 2).rounded()))
-                root.addSubview(tag)
-                tag.frameCenterRotation = 90
+                if !m.name.isEmpty {
+                    root.addSubview(tag)
+                    tag.frameCenterRotation = 90
+                }
                 var ix = x + tagW + 6
                 for (row, p) in inner {
                     p.place(ix)

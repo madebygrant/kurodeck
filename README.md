@@ -373,8 +373,8 @@ not; it takes the same tests as `hideWhen`, and once speaking an item holds
 
 ### Modules
 
-On a bar, a module frames items under a name of up to 5 letters, stood on end
-at its left. Its frame lights green for news inside (new mail, agents) and red
+On a bar, a module frames items, under a name of up to 5 letters stood on end
+at its left if you give it one (`{ "items": [...] }` alone is just the frame). Its frame lights green for news inside (new mail, agents) and red
 for an alert (anything red in it), and is a faint outline otherwise. Items
 keep their own clicks. `"fold": true` shrinks a module to its name while
 everything in it rests. A module holds items, not other modules.

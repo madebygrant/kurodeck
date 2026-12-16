@@ -945,8 +945,7 @@
             },
             "module": {
               "type": "string",
-              "minLength": 1,
-              "description": "On a bar, frames its items together under this name, as { \"module\": \"LINK\", \"items\": [\"wifi\", \"bluetooth\"] }. Its frame lights green for news inside and red for an alert."
+              "description": "Optional: on a bar, the name a module's frame shows on end, up to 5 letters, as { \"module\": \"LINK\", \"items\": [\"wifi\", \"bluetooth\"] }; without it, { \"items\": [...] } is a frame alone. Frames its items together under this name, as { \"module\": \"LINK\", \"items\": [\"wifi\", \"bluetooth\"] }. Its frame lights green for news inside and red for an alert."
             },
             "items": {
               "type": "array",
@@ -965,7 +964,6 @@
           "oneOf": [
             {
               "required": [
-                "module",
                 "items"
               ]
             },

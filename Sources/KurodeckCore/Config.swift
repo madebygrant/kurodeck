@@ -179,16 +179,17 @@ public struct HudBlock: Codable, Sendable, FeatureBlock {
             try list.map { entries in
                 try entries.enumerated().flatMap { i, entry -> [HudItem] in
                     let at = "hud.\(name)[\(i)]"
-                    guard let module = entry.module else {
-                        if entry.items != nil || entry.fold != nil {
-                            throw ConfigError("\(at): items and fold belong to a module, e.g. { \"module\": \"LINK\", \"items\": [\"wifi\"] }")
+                    // `items` makes a module; its name is optional.
+                    guard entry.module != nil || entry.items != nil else {
+                        if entry.fold != nil {
+                            throw ConfigError("\(at): fold belongs to a module, e.g. { \"module\": \"LINK\", \"items\": [\"wifi\"] }")
                         }
                         return [entry]
                     }
                     let kinds = [entry.item, entry.text, entry.shell, entry.push].compactMap { $0 }.count
-                    let name = module.trimmingCharacters(in: .whitespaces)
-                    guard kinds == 0, !name.isEmpty, let inner = entry.items, !inner.isEmpty else {
-                        throw ConfigError("\(at) is a module: give it a name and its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }")
+                    let name = (entry.module ?? "").trimmingCharacters(in: .whitespaces)
+                    guard kinds == 0, let inner = entry.items, !inner.isEmpty else {
+                        throw ConfigError("\(at) is a module: give it its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }; the name is optional")
                     }
                     if inner.contains(where: { $0.module != nil }) { throw ConfigError("\(at): a module can't hold another module") }
                     // Stood on end, a longer name won't fit the bar's height.
@@ -263,7 +264,8 @@ public struct HudItem: Codable, Sendable, Equatable {
     public var hideWhen: String?
     // On a bar, drawn as a shape without words while the value matches, as hideWhen.
     public var quietWhen: String?
-    // `{ "module": "LINK", "items": [...] }`: items framed together on a bar.
+    // `{ "module": "LINK", "items": [...] }`: items framed together on a bar,
+    // under the name if it has one.
     // Loading lists the items in its place, each with `group` set.
     public var module: String?
     public var items: [HudItem]?

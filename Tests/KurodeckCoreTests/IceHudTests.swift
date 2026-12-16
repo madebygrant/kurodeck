@@ -823,6 +823,13 @@ struct HudTests {
         #expect(rows[0].module?.state == .quiet)
     }
 
+    @Test func aModuleNeedsNoName() throws {
+        let (s, _) = try scene(#"{ "items": [{ "items": ["mic", "volume"] }, "time"] }"#)
+        let rows = try #require(s.platform.hud?.left)
+        #expect(rows.map { $0.module?.name } == ["", "", nil])
+        #expect(rows[0].module?.id == rows[1].module?.id)
+    }
+
     @Test func aModuleWithMailIsNews() throws {
         let (s, engine) = try scene(#"{ "items": [{ "module": "SIG", "items": [{ "item": "badge", "app": "Wrenfold" }, "mic"] }] }"#)
         defer { withExtendedLifetime(engine) {} }
@@ -833,10 +840,10 @@ struct HudTests {
 
     @Test func aModuleNeedsANameAndItemsAndNoModuleInside() {
         for (hud, error) in [
-            (#"{ "items": [{ "module": "A", "items": [] }] }"#, "hud.items[0] is a module: give it a name and its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
-            (#"{ "items": [{ "module": "A", "item": "time", "items": ["date"] }] }"#, "hud.items[0] is a module: give it a name and its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
+            (#"{ "items": [{ "module": "A", "items": [] }] }"#, "hud.items[0] is a module: give it its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }; the name is optional"),
+            (#"{ "items": [{ "module": "A", "item": "time", "items": ["date"] }] }"#, "hud.items[0] is a module: give it its items, as { \"module\": \"LINK\", \"items\": [\"wifi\"] }; the name is optional"),
             (#"{ "items": [{ "module": "A", "items": [{ "module": "B", "items": ["time"] }] }] }"#, "hud.items[0]: a module can't hold another module"),
-            (#"{ "items": [{ "item": "time", "fold": true }] }"#, "hud.items[0]: items and fold belong to a module, e.g. { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
+            (#"{ "items": [{ "item": "time", "fold": true }] }"#, "hud.items[0]: fold belongs to a module, e.g. { \"module\": \"LINK\", \"items\": [\"wifi\"] }"),
             (#"{ "items": [{ "module": "NETWORK", "items": ["wifi"] }] }"#, "hud.items[0].module 'NETWORK' is too long; up to 5 letters, as it stands on end"),
             // A mistake inside a module names its place there.
             (#"{ "items": ["profile", { "module": "A", "items": ["mic", "bogus"] }] }"#, "hud.items[1].items[1] 'bogus' isn't a HUD item; there's \(HudItem.builtIns.joined(separator: ", "))"),
