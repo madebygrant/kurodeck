@@ -1380,6 +1380,23 @@ struct HudTests {
         #expect(s.platform.wifiPower == [false, true])
         // No list: that's the right-click.
         #expect(s.platform.wifiScans.isEmpty && s.platform.pickers.isEmpty)
+        // An open offer to turn it on closes with the click.
+        engine.handle(.hudRightClicked(0))
+        #expect(s.platform.pickerShowing(Engine.wifiOffTitle))
+        engine.handle(.hudClicked(0))
+        #expect(!s.platform.pickerShowing(Engine.wifiOffTitle))
+    }
+
+    @Test func aClickWaitsOutAJoinAndSaysWhenSwitchingFails() throws {
+        let (s, engine) = try scene(#"{ "position": "top", "items": ["wifi"] }"#)
+        engine.handle(.hudRightClicked(0))
+        engine.handle(.hudClicked(0))
+        // Mid-scan: left alone.
+        #expect(s.platform.wifiPower.isEmpty)
+        s.platform.wifiScans.first?([])
+        s.platform.wifiPowerFails = true
+        engine.handle(.hudClicked(0))
+        #expect(s.platform.hud?.left.first?.value == "FAILED")
     }
 
     @Test func wifiScansThenJoins() throws {

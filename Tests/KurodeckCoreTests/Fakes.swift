@@ -336,7 +336,11 @@ final class FakePlatform: Platform {
     private(set) var wifiPower: [Bool] = []
     func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void) { wifiScans.append(done) }
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void) { wifiJoins.append((name, done)) }
-    func setWiFiPower(_ on: Bool) { wifiPower.append(on) }
+    var wifiPowerFails = false
+    func setWiFiPower(_ on: Bool) -> Bool {
+        wifiPower.append(on)
+        return !wifiPowerFails
+    }
     // A slow app goes at the next check rather than at once.
     var slow: [String] = []
     func quitApps() {

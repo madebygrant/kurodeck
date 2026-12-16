@@ -380,7 +380,8 @@ public protocol Platform: AnyObject {
     var wifiDenied: Bool { get }
     func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void)
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void)
-    func setWiFiPower(_ on: Bool)
+    // False when macOS wouldn't switch it.
+    @discardableResult func setWiFiPower(_ on: Bool) -> Bool
     // Read off the main thread; `done` gets them on main.
     func audioTags(_ url: URL, _ done: @escaping @MainActor (AudioTags) -> Void)
     // The `.app` bundles in ~/Applications, and /Applications and

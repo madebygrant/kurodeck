@@ -831,7 +831,7 @@ final class MacPlatform: Platform {
     var wifiDenied: Bool { wifiReader.denied }
     func scanWiFi(_ done: @escaping @MainActor ([WiFiNetwork]?) -> Void) { wifiReader.scan(done) }
     func joinWiFi(_ name: String, _ done: @escaping @MainActor (Bool) -> Void) { wifiReader.join(name, done) }
-    func setWiFiPower(_ on: Bool) { wifiReader.setPower(on) }
+    func setWiFiPower(_ on: Bool) -> Bool { wifiReader.setPower(on) }
 
     func setBluetooth(_ address: String, connected: Bool) { bluetooth.set(address, connected: connected) }
 

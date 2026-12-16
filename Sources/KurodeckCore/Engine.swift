@@ -678,16 +678,17 @@ public final class Engine {
     static let locationPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!
     static let wifiJoinHelp = "A network with a password joins here once you've joined it from the Wi-Fi menu."
 
-    // Scans first, so the list opens a moment after the click.
-    // A click on the bar's item: off if on, on if off.
+    // A click on the bar's item: off if on, on if off. Not mid-scan or
+    // mid-join, which switching off would fail as if the network had.
     func switchWiFi() {
-        guard let state = platform.wifi else { return }
+        guard let state = platform.wifi, hud?.wifiNote != .scanning, hud?.wifiNote != .joining else { return }
         [Self.wifiTitle, Self.wifiOffTitle].filter(platform.pickerShowing).forEach(platform.dismissMenu)
-        platform.setWiFiPower(state == .off)
+        if !platform.setWiFiPower(state == .off) { hud?.wifiNote(.failed, for: Hud.wifiFailedFor) }
         hud?.refresh()
     }
 
     // The networks to join, or with Wi-Fi off, the offer to turn it on.
+    // Scans first, so the list opens a moment after the click.
     func toggleWiFi(under item: Int?) {
         guard let state = platform.wifi else { return }
         if let open = [Self.wifiTitle, Self.wifiOffTitle].first(where: platform.pickerShowing) {

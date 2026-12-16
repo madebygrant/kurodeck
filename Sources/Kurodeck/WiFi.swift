@@ -87,9 +87,10 @@ final class WiFi: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func setPower(_ on: Bool) {
-        try? CWWiFiClient.shared().interface()?.setPower(on)
-        read = nil
+    func setPower(_ on: Bool) -> Bool {
+        defer { read = nil }
+        guard let wifi = CWWiFiClient.shared().interface() else { return false }
+        return (try? wifi.setPower(on)) != nil
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
