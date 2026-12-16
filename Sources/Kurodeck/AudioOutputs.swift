@@ -1,4 +1,6 @@
 import CoreAudio
+import CoreBluetooth
+import IOBluetooth
 import KurodeckCore
 
 // Devices that play sound, as Sound settings lists them, and the default.
@@ -46,6 +48,49 @@ enum AudioOutputs {
         // By name, so the list keeps its order as devices come and go.
         return ids.filter(playsSound).compactMap { id in name(id).map { AudioOutput(id: id, name: $0, current: id == now) } }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static var headphones: Headphones? {
+        guard let id = current else { return nil }
+        switch uint32(id, address(kAudioDevicePropertyTransportType)) {
+        case kAudioDeviceTransportTypeBuiltIn:
+            // Older Macs switch one built-in device between speakers and the jack.
+            let jack = uint32(id, address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)) == fourCC("hdpn")
+            return jack || name(id) == "External Headphones" ? .other : nil
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+            let name = name(id) ?? ""
+            if name.contains("AirPods Pro") { return .airPodsPro }
+            if name.contains("AirPods Max") { return .airPodsMax }
+            if name.contains("AirPods") { return .airPods }
+            return loudspeaker(id) ? nil : .other
+        default:
+            return nil
+        }
+    }
+
+    private static func uint32(_ id: AudioDeviceID, _ addr: AudioObjectPropertyAddress) -> UInt32? {
+        var addr = addr
+        var value = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr ? value : nil
+    }
+
+    private static func fourCC(_ s: String) -> UInt32 { s.utf8.reduce(0) { $0 << 8 | UInt32($1) } }
+
+    // CoreAudio can't tell a Bluetooth speaker from headphones; its device class can.
+    // Skipped without Bluetooth access, so the volume item never prompts for it.
+    private static func loudspeaker(_ id: AudioDeviceID) -> Bool {
+        guard CBManager.authorization == .allowedAlways else { return false }
+        var addr = address(kAudioDevicePropertyDeviceUID)
+        var uid: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &uid) == noErr,
+              let uid = uid?.takeRetainedValue() as String?,
+              // The UID starts with the device's address, as in "AA-BB-CC-DD-EE-FF:output".
+              let device = IOBluetoothDevice(addressString: String(uid.prefix(17)))
+        else { return false }
+        return device.deviceClassMajor == kBluetoothDeviceClassMajorAudio
+            && device.deviceClassMinor == kBluetoothDeviceClassMinorAudioLoudspeaker
     }
 
     static func setDefault(_ id: UInt32) {

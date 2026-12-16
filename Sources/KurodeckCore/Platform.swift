@@ -121,6 +121,10 @@ public struct AudioOutput: Sendable, Equatable {
     }
 }
 
+public enum Headphones: Sendable, Equatable {
+    case airPods, airPodsPro, airPodsMax, other
+}
+
 public enum WiFiState: Sendable, Equatable {
     case off, disconnected, connected
 }
@@ -343,6 +347,8 @@ public protocol Platform: AnyObject {
     var wallClock: Date { get }
     // The default output's volume (0...1); nil when it has none, as HDMI often doesn't.
     var volume: (level: Double, muted: Bool)? { get }
+    // The default output when it's headphones, wired or Bluetooth; nil for speakers.
+    var headphones: Headphones? { get }
     func setVolume(_ level: Double)
     func setMuted(_ muted: Bool)
     var systemUptime: Double { get }

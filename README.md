@@ -237,7 +237,7 @@ hiding a reserving bar moves only the windows it overlaps. A corner panel lists
 Built-ins: `profile` (a gold pill), `app` (the switcher's current app), `apps`
 (all of them as numbered tabs, the current one underlined), `ice` and `dive`
 (a chip while on, gone while off), `volume` (scroll to change it, click to
-mute, right-click to pick the output; it follows the volume keys too), `time`, `date`, `uptime`, `meeting`,
+mute, right-click to pick the output; it follows the volume keys too, and its icon turns to AirPods or headphones while they play), `time`, `date`, `uptime`, `meeting`,
 `launcher`, `music` (see [Music](#music)), `airdrop`, `bluetooth`, `mic`,
 `awake`, `wifi`, `battery` (its icon follows the charge, a bolt while
 charging, a plug when held on the adapter; red at `alertBelow`, 20 unless set,

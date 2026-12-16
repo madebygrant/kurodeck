@@ -585,7 +585,7 @@ final class MacPlatform: Platform {
 
     private func attachAudio() {
         if let old = audioDevice {
-            for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute] {
+            for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute, kAudioDevicePropertyDataSource] {
                 var addr = Self.address(sel)
                 AudioObjectRemovePropertyListenerBlock(old, &addr, nil, audioListener)
             }
@@ -593,7 +593,7 @@ final class MacPlatform: Platform {
         audioDevice = outputDevice()
         Self.audioChanged = { [weak self] in self?.onEvent?(.volumeChanged) }
         guard let id = audioDevice else { return }
-        for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute] {
+        for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute, kAudioDevicePropertyDataSource] {
             var addr = Self.address(sel)
             AudioObjectAddPropertyListenerBlock(id, &addr, nil, audioListener)
         }
@@ -778,6 +778,7 @@ final class MacPlatform: Platform {
     func showPowerLog(_ lines: [BootLine]?, title: String) { HudWindow.powerLog(lines, title: title) }
     func sweepOut(_ done: @escaping @MainActor () -> Void) { HudWindow.sweepOut(done) }
     var audioOutputs: [AudioOutput] { AudioOutputs.list }
+    var headphones: Headphones? { AudioOutputs.headphones }
     func setAudioOutput(_ id: UInt32) { AudioOutputs.setDefault(id) }
 
     // The lock the menu bar's Lock Screen uses, from a private framework;

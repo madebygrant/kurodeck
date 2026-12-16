@@ -309,6 +309,17 @@ struct HudTests {
         #expect(values(s) == ["VOL=20%"])
     }
 
+    @Test func headphonesShowInPlaceOfTheSpeaker() throws {
+        let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
+        s.platform.headphones = .airPodsPro
+        engine.handle(.volumeChanged)
+        #expect(values(s) == ["VOL=50%"])
+        #expect(s.platform.hud?.left.first?.icon == "airpods.pro")
+        s.platform.headphones = nil
+        engine.handle(.volumeChanged)
+        #expect(s.platform.hud?.left.first?.icon == "speaker.wave.2.fill")
+    }
+
     @Test func aDeviceWithoutVolumeShowsADash() throws {
         let (s, engine) = try scene(#"{ "items": ["volume"] }"#)
         s.platform.volume = nil

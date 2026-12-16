@@ -345,8 +345,9 @@ final class Hud {
         case "volume":
             guard let v = engine.platform.volume else { return HudRow("VOL", "—", .muted, icon: "speaker.slash") }
             if v.muted { return HudRow("VOL", "MUTED", .alert, icon: "speaker.slash.fill") }
-            let icon = v.level == 0 ? "speaker.fill" : v.level < 0.34 ? "speaker.wave.1.fill"
-                : v.level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+            let icon = engine.platform.headphones.map(Self.headphonesIcon)
+                ?? (v.level == 0 ? "speaker.fill" : v.level < 0.34 ? "speaker.wave.1.fill"
+                    : v.level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
             return HudRow("VOL", "\(Int((v.level * 100).rounded()))%", icon: icon)
         case "time":
             return HudRow("TIME", format(item.format ?? "HH:mm:ss"), .bright, icon: "clock")
@@ -611,6 +612,15 @@ final class Hud {
         if b.pluggedIn { return "powerplug" }
         let step = b.percent >= 95 ? 100 : max(b.percent, 0) / 25 * 25
         return "battery.\(step)percent"
+    }
+
+    static func headphonesIcon(_ h: Headphones) -> String {
+        switch h {
+        case .airPods: "airpods"
+        case .airPodsPro: "airpods.pro"
+        case .airPodsMax: "airpods.max"
+        case .other: "headphones"
+        }
     }
 
     static func meterLevel(_ value: String) -> Double? {

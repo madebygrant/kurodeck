@@ -225,6 +225,7 @@ final class FakePlatform: Platform {
     func finishShell(_ i: Int, _ output: String) { shells[i].done(output) }
     var wallClock = Date(timeIntervalSince1970: 1_800_000_000)
     var volume: (level: Double, muted: Bool)? = (0.5, false)
+    var headphones: Headphones?
     func setVolume(_ level: Double) { volume?.level = level }
     func setMuted(_ muted: Bool) { volume?.muted = muted }
     var systemUptime = 0.0
