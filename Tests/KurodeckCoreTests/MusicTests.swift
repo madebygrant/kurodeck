@@ -195,7 +195,7 @@ struct MusicTests {
         engine.handle(.audioEnded)
         #expect(s.platform.playing == file("Album/10 Ten.mp3"))
         // The one playing stays where it is.
-        engine.music.playNext(file("Album/10 Ten.mp3"))
+        engine.music.playNext(1, listed: engine.music.tracks)
         #expect(engine.music.tracks[1] == file("Album/10 Ten.mp3"))
     }
 
@@ -473,6 +473,36 @@ struct MusicTests {
         let (s, engine) = try scene()
         #expect(throws: CommandError.self) { try engine.run(try Command(["music", "play", "Album/Gone.m3u8"])) }
         #expect(s.platform.playing == nil)
+    }
+
+    // `%2F` decodes inside one path component, so a URL could otherwise name a full path.
+    @Test func aURLCantPlayAFullPath() throws {
+        let escape = try Command(url: URL(string: "kurodeck://music/play/%2FUsers%2Fme%2FDownloads")!)
+        #expect(escape == .playMusic("/Users/me/Downloads"))
+        #expect(!escape.allowedFromURL)
+        #expect(try Command(url: URL(string: "kurodeck://music/play/Album")!).allowedFromURL)
+    }
+
+    @Test func aPlaylistsRepeatsAreEachTheirOwnTrack() throws {
+        let (s, engine) = try scene()
+        let a = file("Album/1 One.flac"), b = file("Album/2 Two.mp3")
+        s.platform.playlists["/m/Mix.m3u8"] = [a, b, a]
+        _ = try engine.run(.playMusic("Mix.m3u8"))
+        _ = try engine.run(.music(.tracks))
+        s.platform.closePicker()
+        engine.handle(.picked(2))
+        #expect(engine.music.index == 2)
+        // Shuffling on and off lands back on the same repeat, not the first.
+        _ = try engine.run(.music(.shuffle))
+        #expect(engine.music.tracks.count == 3)
+        _ = try engine.run(.music(.shuffle))
+        #expect(engine.music.index == 2)
+        #expect(engine.music.tracks == [a, b, a])
+    }
+
+    @Test func pingAnswersWithoutAConfig() {
+        #expect(ControlReply.respond(to: ["ping"], engine: nil, trusted: false) == "")
+        #expect(throws: CommandError.self) { try Command(["ping", "now"]) }
     }
 
     @Test func playParses() throws {

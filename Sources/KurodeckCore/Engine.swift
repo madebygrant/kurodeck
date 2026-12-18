@@ -399,6 +399,7 @@ public final class Engine {
         try validate(command)
         switch command {
         case .status: return status.joined(separator: "\n")
+        case .ping: break
         case .maximize: switcher.toggleMaximize()
         case .previous: switcher.flip()
         case .undo: undo()
@@ -453,7 +454,12 @@ public final class Engine {
             case .previous: music.previous()
             case .shuffle: music.toggleShuffle()
             }
-        case let .playMusic(name): music.play(folder: music.source(named: name)!)
+        case let .playMusic(name):
+            // Here rather than in `validate`, which would look at the disk a second time.
+            guard let source = music.source(named: name) else {
+                throw CommandError("no folder or playlist `\(name)` under \(music.root.path)")
+            }
+            music.play(folder: source)
         }
         return ""
     }
@@ -759,8 +765,6 @@ public final class Engine {
             let named = config.apps.filter { $0.value.profileDir != nil }.keys.sorted()
             throw CommandError("send needs an apps entry with a profileDir; there's \(named.isEmpty ? "none" : named.joined(separator: ", "))")
         case let .send(ref): _ = try sendSource(to: ref)
-        case let .playMusic(name) where music.source(named: name) == nil:
-            throw CommandError("no folder or playlist `\(name)` under \(music.root.path)")
         case .split where splitLine(profile) == nil:
             throw CommandError("\(profile ?? "this profile")'s anchor and other slots don't share an edge, so there's no split to move")
         default: break

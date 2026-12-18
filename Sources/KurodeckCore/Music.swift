@@ -58,9 +58,12 @@ final class Music {
     let root: URL
     // Or the playlist file the queue came from.
     private(set) var folder: URL?
+    // In play order. Set through `arrange`, which keeps `positions` beside it.
     private(set) var tracks: [URL] = [] { didSet { numbered = [:] } }
     // What shuffling off goes back to: path order for a folder, a playlist's own.
     private var order: [URL] = []
+    // Each track's place in `order`, which tells apart a playlist's repeats of one file.
+    private var positions: [Int] = []
     // By folder: whether every track in it starts with a number, which makes
     // "07 Title" a track number rather than part of the name.
     private var numbered: [URL: Bool] = [:]
@@ -192,19 +195,36 @@ final class Music {
         case PlayerCard.playPause: toggle(under: nil)
         case PlayerCard.skip: step(1)
         case "next":
-            guard let row, listed.indices.contains(row) else { return }
-            playNext(listed[row])
+            guard let row else { return }
+            playNext(row, listed: listed)
             relist()
         default: break
         }
     }
 
+    private func arrange(_ places: [Int]) {
+        positions = places
+        tracks = places.map { order[$0] }
+    }
+
+    // The queue's slot for a row of the open list. The list is redrawn after every
+    // change, so it is the queue; a repeat is told apart by how many came before it.
+    private func slot(_ row: Int, listed: [URL]) -> Int? {
+        guard listed.indices.contains(row) else { return nil }
+        if listed == tracks { return row }
+        let url = listed[row]
+        let nth = listed[..<row].count { $0 == url }
+        return tracks.indices.filter { tracks[$0] == url }.dropFirst(nth).first
+    }
+
     // Moved to just after the playing track; the playing one stays put.
-    func playNext(_ url: URL) {
-        guard let from = tracks.firstIndex(of: url), from != index else { return }
-        tracks.remove(at: from)
+    func playNext(_ row: Int, listed: [URL]) {
+        guard let from = slot(row, listed: listed), from != index else { return }
+        var places = positions
+        let place = places.remove(at: from)
         if from < index { index -= 1 }
-        tracks.insert(url, at: index + 1)
+        places.insert(place, at: index + 1)
+        arrange(places)
     }
 
     // From the file name, as reading every file's tags would be slow and would
@@ -225,9 +245,8 @@ final class Music {
         return title.isEmpty ? file : title
     }
 
-    // By file, as a shuffle while the list was open reorders the queue under it.
     func pickedTrackRow(_ row: Int, listed: [URL]) {
-        guard listed.indices.contains(row), let i = tracks.firstIndex(of: listed[row]) else { return }
+        guard let i = slot(row, listed: listed) else { return }
         // The track already playing carries on; a paused one resumes.
         if i == index, !stopped { return playing ? () : toggle(under: nil) }
         index = i
@@ -237,7 +256,8 @@ final class Music {
     func play(folder: URL) {
         engine.platform.stopAudio()
         self.folder = folder
-        tracks = []
+        order = []
+        arrange([])
         index = 0
         playing = false
         stopped = true
@@ -249,7 +269,7 @@ final class Music {
             guard let self, self.listing == mine else { return }
             self.loading = false
             self.order = files
-            self.tracks = self.shuffle ? files.shuffled() : files
+            self.arrange(self.shuffle ? Array(files.indices).shuffled() : Array(files.indices))
             self.start()
         }
         if Self.isPlaylist(folder) { return engine.platform.playlistTracks(in: folder, listed) }
@@ -321,14 +341,16 @@ final class Music {
     // The current track keeps playing; only what comes after it changes.
     func toggleShuffle() {
         shuffle.toggle()
-        if let now = current {
-            let rest = tracks.filter { $0 != now }
+        if current != nil {
+            let now = positions[index]
             if shuffle {
-                tracks = [now] + rest.shuffled()
+                var rest = positions
+                rest.remove(at: index)
+                arrange([now] + rest.shuffled())
                 index = 0
             } else {
-                tracks = order
-                index = tracks.firstIndex(of: now) ?? 0
+                arrange(Array(order.indices))
+                index = now
             }
         }
         changed()
@@ -364,8 +386,8 @@ final class Music {
     // A reload makes a new Music; the sound carries on, so the queue must too.
     struct Carry {
         let folder: URL?
-        let tracks: [URL]
         let order: [URL]
+        let positions: [Int]
         let index: Int
         let playing: Bool
         let stopped: Bool
@@ -374,15 +396,15 @@ final class Music {
     }
 
     var carry: Carry {
-        Carry(folder: folder, tracks: tracks, order: order, index: index, playing: playing, stopped: stopped, shuffle: shuffle, tags: tags)
+        Carry(folder: folder, order: order, positions: positions, index: index, playing: playing, stopped: stopped, shuffle: shuffle, tags: tags)
     }
 
     // With nothing queued there's nothing to keep, and the config's `shuffle` stands.
     func adopt(_ c: Carry) {
-        guard !c.tracks.isEmpty else { return }
+        guard !c.positions.isEmpty else { return }
         folder = c.folder
-        tracks = c.tracks
         order = c.order
+        arrange(c.positions)
         index = c.index
         playing = c.playing
         stopped = c.stopped

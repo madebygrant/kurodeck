@@ -685,7 +685,7 @@ final class MacPlatform: Platform {
 
     func isFolder(_ url: URL) -> Bool {
         var dir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.resolvingSymlinksInPath().path, isDirectory: &dir) && dir.boolValue
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
     }
 
     func isFile(_ url: URL) -> Bool {
@@ -695,12 +695,17 @@ final class MacPlatform: Platform {
 
     func playlistTracks(in file: URL, _ done: @escaping @MainActor ([URL]) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            // A `.m3u` predates UTF-8 and is often Latin-1, which reads any bytes at all.
+            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? (try? String(contentsOf: file, encoding: .isoLatin1)) ?? ""
             let base = file.deletingLastPathComponent()
             let files = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty && !$0.hasPrefix("#") }
-                // Relative entries, such as earworm's `../Folder/01 - Song.m4a`, are from the playlist's folder.
-                .map { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : base.appendingPathComponent($0).standardizedFileURL }
+                .compactMap { entry -> URL? in
+                    if entry.hasPrefix("file://") { return URL(string: entry).flatMap { $0.isFileURL ? $0 : nil } }
+                    if entry.hasPrefix("/") { return URL(fileURLWithPath: entry) }
+                    // Relative entries, such as earworm's `../Folder/01 - Song.m4a`, are from the playlist's folder.
+                    return base.appendingPathComponent(entry).standardizedFileURL
+                }
                 .filter { Self.audioTypes.contains($0.pathExtension.lowercased()) && FileManager.default.fileExists(atPath: $0.path) }
             DispatchQueue.main.async { MainActor.assumeIsolated { done(files) } }
         }

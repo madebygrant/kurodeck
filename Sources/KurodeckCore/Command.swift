@@ -3,7 +3,7 @@ import Foundation
 // What the CLI and kurodeck:// URLs can ask for, spelled the same way in both:
 // `kurodeck apply netrunner` and kurodeck://apply/netrunner.
 public enum Command: Equatable, Sendable {
-    case status, maximize, previous, undo, dive, ice, hud, keys, prompt, launcher, windows, mic
+    case status, ping, maximize, previous, undo, dive, ice, hud, keys, prompt, launcher, windows, mic
     case apply(String)
     // Any window, by words of its app name and title.
     case find(String)
@@ -18,7 +18,7 @@ public enum Command: Equatable, Sendable {
     case showApp(String), moveTo(String)
     case cycle(Int)
     case music(MusicAction)
-    // A folder by its name under the music root, or from the CLI a full path.
+    // A folder or an .m3u8 by its name under the music root, or a full path.
     case playMusic(String)
     // The front browser window's page, opened in an `apps` entry's profile.
     case send(String)
@@ -28,7 +28,7 @@ public enum Command: Equatable, Sendable {
     case agent(AgentState, session: String, folder: String, pid: Int32?)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [tracks|toggle|next|previous|shuffle|play <folder>] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
+        "status | ping | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [tracks|toggle|next|previous|shuffle|play <folder|playlist>] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
 
     // In the order the prompt offers them; set and clear are for scripts.
     public static let verbs = [
@@ -45,6 +45,7 @@ public enum Command: Equatable, Sendable {
         }
         switch name {
         case "status": try none(); self = .status
+        case "ping": try none(); self = .ping
         case "maximize": try none(); self = .maximize
         case "previous": try none(); self = .previous
         case "undo": try none(); self = .undo
@@ -59,13 +60,13 @@ public enum Command: Equatable, Sendable {
         case "music" where args.first?.lowercased() == "play":
             // Joined by spaces, so a key or the prompt can name `Liked Songs`.
             let folder = args.dropFirst().joined(separator: " ")
-            guard !folder.isEmpty else { throw CommandError("music play takes a folder under the music root, e.g. `music play Liked Songs`") }
+            guard !folder.isEmpty else { throw CommandError("music play takes a folder or playlist under the music root, e.g. `music play Liked Songs`") }
             self = .playMusic(folder)
         case "music":
             // Bare `music` picks a folder; `pick` is only its name inside.
             guard args.count <= 1, let action = args.first.map({ MusicAction(rawValue: $0.lowercased()) }) ?? .pick,
                   args.first?.lowercased() != "pick" else {
-                throw CommandError("music takes nothing (pick a folder), tracks, toggle, next, previous, shuffle or play <folder>")
+                throw CommandError("music takes nothing (pick a folder), tracks, toggle, next, previous, shuffle or play <folder|playlist>")
             }
             self = .music(action)
         case "find":
@@ -153,6 +154,7 @@ extension Command {
     public var text: String {
         switch self {
         case .status: "status"
+        case .ping: "ping"
         case .maximize: "maximize"
         case .previous: "previous"
         case .undo: "undo"
@@ -183,10 +185,12 @@ extension Command {
     }
 
     // Any app or web page can open a kurodeck:// URL, so one mustn't write the
-    // config or put words on the bar.
+    // config or put words on the bar. A URL's `%2F` decodes inside one path
+    // component, so `music play` there could start with a slash and leave the root.
     public var allowedFromURL: Bool {
         switch self {
         case .save, .set, .clear, .agent, .send: false
+        case let .playMusic(name): !name.hasPrefix("/")
         default: true
         }
     }
@@ -211,6 +215,8 @@ public enum ControlReply {
     public static func respond(to words: [String], engine: Engine?, trusted: Bool) -> String {
         do {
             let command = try Command(words)
+            // For scripts asking whether the app is up: it touches nothing, so a hung app it talks to can't slow it.
+            if command == .ping { return "" }
             if command == .status {
                 let lines = engine?.status ?? ["No config loaded"]
                 return (lines + ["Accessibility \(trusted ? "on" : "off")"]).joined(separator: "\n")

@@ -189,6 +189,7 @@ The CLI and `kurodeck://` URLs take the same commands:
 | `kurodeck cycle -1` | `kurodeck://cycle/-1` |
 | `kurodeck maximize`, `previous`, `undo` | `kurodeck://maximize` and so on |
 | `kurodeck status` | |
+| `kurodeck ping` (exits 0 if the app is running, touching nothing) | |
 
 The command prompt takes the same commands, with tab completion for profile,
 app and region names, and window names after `find`. `status` prints in the prompt itself.
