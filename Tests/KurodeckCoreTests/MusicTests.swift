@@ -431,6 +431,57 @@ struct MusicTests {
         }
     }
 
+    @Test func playNamesAFolderUnderTheRoot() throws {
+        let (s, engine) = try scene()
+        _ = try engine.run(try Command(url: URL(string: "kurodeck://music/play/Album")!))
+        #expect(s.platform.playing == file("Album/1 One.flac"))
+        #expect(s.platform.pickers.isEmpty)
+    }
+
+    @Test func playTakesAFullPathFromTheCLI() throws {
+        let (s, engine) = try scene()
+        s.platform.folders["/elsewhere"] = []
+        s.platform.audio["/elsewhere"] = [URL(fileURLWithPath: "/elsewhere/a.mp3")]
+        _ = try engine.run(try Command(["music", "play", "/elsewhere"]))
+        #expect(s.platform.playing == URL(fileURLWithPath: "/elsewhere/a.mp3"))
+    }
+
+    @Test func playRefusesAMissingFolderAndOneOutsideTheRoot() throws {
+        let (s, engine) = try scene()
+        s.platform.folders["/elsewhere"] = []
+        for words in [["music", "play", "Nope"], ["music", "play", "../elsewhere"]] {
+            #expect(throws: CommandError.self) { try engine.run(try Command(words)) }
+        }
+        #expect(throws: CommandError.self) { try engine.run(try Command(url: URL(string: "kurodeck://music/play/../elsewhere")!)) }
+        #expect(s.platform.playing == nil)
+    }
+
+    @Test func aPlaylistPlaysInItsOwnOrderAndShuffleOffGoesBackToIt() throws {
+        let (s, engine) = try scene()
+        let list = [file("Album/2 Two.mp3"), file("Album/10 Ten.mp3"), file("Album/1 One.flac")]
+        s.platform.playlists["/m/Album/Album.m3u8"] = list
+        _ = try engine.run(try Command(["music", "play", "/m/Album/Album.m3u8"]))
+        #expect(s.platform.playing == list[0])
+        _ = try engine.run(.music(.shuffle))
+        _ = try engine.run(.music(.shuffle))
+        _ = try engine.run(.music(.tracks))
+        #expect(s.platform.pickers.last?.title == "queue/Album")
+        #expect(s.platform.pickers.last?.choices == ["Two\tNOW", "Ten\t+1", "One\t+2"])
+    }
+
+    @Test func playRefusesAPlaylistThatIsntThere() throws {
+        let (s, engine) = try scene()
+        #expect(throws: CommandError.self) { try engine.run(try Command(["music", "play", "Album/Gone.m3u8"])) }
+        #expect(s.platform.playing == nil)
+    }
+
+    @Test func playParses() throws {
+        #expect(try Command(["music", "play", "Liked", "Songs"]) == .playMusic("Liked Songs"))
+        #expect(try Command(url: URL(string: "kurodeck://music/play/Some%20Artist/Disc%201")!) == .playMusic("Some Artist/Disc 1"))
+        #expect(Command.playMusic("Liked Songs").text == "music play Liked Songs")
+        #expect(throws: CommandError.self) { try Command(["music", "play"]) }
+    }
+
     @Test func anUnknownKeyIsAnError() {
         var s = Scene()
         s.extra = #""music": { "folder": "/m" },"#

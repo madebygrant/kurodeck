@@ -453,6 +453,7 @@ public final class Engine {
             case .previous: music.previous()
             case .shuffle: music.toggleShuffle()
             }
+        case let .playMusic(name): music.play(folder: music.source(named: name)!)
         }
         return ""
     }
@@ -758,6 +759,8 @@ public final class Engine {
             let named = config.apps.filter { $0.value.profileDir != nil }.keys.sorted()
             throw CommandError("send needs an apps entry with a profileDir; there's \(named.isEmpty ? "none" : named.joined(separator: ", "))")
         case let .send(ref): _ = try sendSource(to: ref)
+        case let .playMusic(name) where music.source(named: name) == nil:
+            throw CommandError("no folder or playlist `\(name)` under \(music.root.path)")
         case .split where splitLine(profile) == nil:
             throw CommandError("\(profile ?? "this profile")'s anchor and other slots don't share an edge, so there's no split to move")
         default: break

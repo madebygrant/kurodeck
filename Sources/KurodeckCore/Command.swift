@@ -18,6 +18,8 @@ public enum Command: Equatable, Sendable {
     case showApp(String), moveTo(String)
     case cycle(Int)
     case music(MusicAction)
+    // A folder by its name under the music root, or from the CLI a full path.
+    case playMusic(String)
     // The front browser window's page, opened in an `apps` entry's profile.
     case send(String)
     // A `push` item's value, from scripts and hooks; clear takes it off the bar.
@@ -26,7 +28,7 @@ public enum Command: Equatable, Sendable {
     case agent(AgentState, session: String, folder: String, pid: Int32?)
 
     public static let usage =
-        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [tracks|toggle|next|previous|shuffle] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
+        "status | apply <profile> | switch <n|app> | cycle [step] | maximize | previous | undo | move <n|slot> | find <words> | send <app> | split left|right|reset | save <profile> | dive | ice | hud | keys | prompt | launcher | windows | mic | music [tracks|toggle|next|previous|shuffle|play <folder>] | set <name> <value> | clear <name> | agent running|waiting|done|end [session folder [pid]]"
 
     // In the order the prompt offers them; set and clear are for scripts.
     public static let verbs = [
@@ -54,11 +56,16 @@ public enum Command: Equatable, Sendable {
         case "launcher": try none(); self = .launcher
         case "windows": try none(); self = .windows
         case "mic": try none(); self = .mic
+        case "music" where args.first?.lowercased() == "play":
+            // Joined by spaces, so a key or the prompt can name `Liked Songs`.
+            let folder = args.dropFirst().joined(separator: " ")
+            guard !folder.isEmpty else { throw CommandError("music play takes a folder under the music root, e.g. `music play Liked Songs`") }
+            self = .playMusic(folder)
         case "music":
             // Bare `music` picks a folder; `pick` is only its name inside.
             guard args.count <= 1, let action = args.first.map({ MusicAction(rawValue: $0.lowercased()) }) ?? .pick,
                   args.first?.lowercased() != "pick" else {
-                throw CommandError("music takes nothing (pick a folder), tracks, toggle, next, previous or shuffle")
+                throw CommandError("music takes nothing (pick a folder), tracks, toggle, next, previous, shuffle or play <folder>")
             }
             self = .music(action)
         case "find":
@@ -134,7 +141,10 @@ public enum Command: Equatable, Sendable {
         guard url.scheme == "kurodeck", let host = url.host(percentEncoded: false) else {
             throw CommandError("not a kurodeck:// URL: \(url.absoluteString)")
         }
-        try self.init([host] + url.pathComponents.filter { $0 != "/" })
+        let parts = url.pathComponents.filter { $0 != "/" }
+        // A URL's path is the folder's own, so kurodeck://music/play/Artist/Album nests.
+        let nested = host == "music" && parts.first?.lowercased() == "play" && parts.count > 1
+        try self.init(nested ? [host, "play", parts.dropFirst().joined(separator: "/")] : [host] + parts)
     }
 }
 
@@ -165,6 +175,7 @@ extension Command {
         case let .moveTo(s): "move \(s)"
         case let .cycle(n): "cycle \(n)"
         case let .music(a): a == .pick ? "music" : "music \(a.rawValue)"
+        case let .playMusic(f): "music play \(f)"
         case let .set(n, v): "set \(n) \(v)"
         case let .clear(n): "clear \(n)"
         case let .agent(s, id, folder, pid): "agent \(s.rawValue) \(id) \(folder)" + (pid.map { " \($0)" } ?? "")

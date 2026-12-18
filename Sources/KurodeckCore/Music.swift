@@ -56,8 +56,11 @@ public struct MusicBlock: Decodable, Sendable {
 final class Music {
     private unowned let engine: Engine
     let root: URL
+    // Or the playlist file the queue came from.
     private(set) var folder: URL?
     private(set) var tracks: [URL] = [] { didSet { numbered = [:] } }
+    // What shuffling off goes back to: path order for a folder, a playlist's own.
+    private var order: [URL] = []
     // By folder: whether every track in it starts with a number, which makes
     // "07 Title" a track number rather than part of the name.
     private var numbered: [URL: Bool] = [:]
@@ -96,6 +99,23 @@ final class Music {
 
     static let foldersTitle = "music"
 
+    static func isPlaylist(_ url: URL) -> Bool { ["m3u8", "m3u"].contains(url.pathExtension.lowercased()) }
+
+    // A folder or a playlist file. A name stays under the root, `..` or not.
+    // Only the CLI can give a full path: a URL's path components are joined
+    // without their leading slash.
+    func source(named name: String) -> URL? {
+        let url = (name.hasPrefix("/") ? URL(fileURLWithPath: name) : root.appendingPathComponent(name)).standardizedFileURL
+        guard name.hasPrefix("/") || url.path.hasPrefix(root.standardizedFileURL.path + "/") else { return nil }
+        let found = Self.isPlaylist(url) ? engine.platform.isFile(url) : engine.platform.isFolder(url)
+        return found ? url : nil
+    }
+
+    // A playlist's name without its extension; a folder's whole, dots and all.
+    private func label(of source: URL) -> String {
+        Self.isPlaylist(source) ? source.deletingPathExtension().lastPathComponent : source.lastPathComponent
+    }
+
     // The root itself first, to play everything under it, then its folders.
     func pick(under item: Int?) {
         let folders = engine.platform.subfolders(of: root).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
@@ -110,7 +130,7 @@ final class Music {
         listTracks(under: item)
     }
 
-    var tracksTitle: String { "queue/" + (folder ?? root).lastPathComponent }
+    var tracksTitle: String { "queue/" + label(of: folder ?? root) }
     // Where the list opened, so going back to the folders opens them there.
     private var listedUnder: Int?
 
@@ -225,13 +245,17 @@ final class Music {
         listing += 1
         let mine = listing
         changed()
-        engine.platform.audioFiles(in: folder) { [weak self] files in
+        let listed: @MainActor ([URL]) -> Void = { [weak self] files in
             guard let self, self.listing == mine else { return }
-            // By path, so albums keep track order and disc folders follow each other.
-            let sorted = files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
             self.loading = false
-            self.tracks = self.shuffle ? sorted.shuffled() : sorted
+            self.order = files
+            self.tracks = self.shuffle ? files.shuffled() : files
             self.start()
+        }
+        if Self.isPlaylist(folder) { return engine.platform.playlistTracks(in: folder, listed) }
+        engine.platform.audioFiles(in: folder) { files in
+            // By path, so albums keep track order and disc folders follow each other.
+            listed(files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending })
         }
     }
 
@@ -303,7 +327,7 @@ final class Music {
                 tracks = [now] + rest.shuffled()
                 index = 0
             } else {
-                tracks = tracks.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+                tracks = order
                 index = tracks.firstIndex(of: now) ?? 0
             }
         }
@@ -332,7 +356,7 @@ final class Music {
         guard let folder, loading || !tracks.isEmpty else { return engine.platform.showNowPlaying(nil) }
         let found = current.flatMap { tags[$0] }
         engine.platform.showNowPlaying(NowPlayingState(
-            title: title ?? folder.lastPathComponent, artist: found?.artist,
+            title: title ?? label(of: folder), artist: found?.artist,
             album: found?.album ?? (current ?? folder).deletingLastPathComponent().lastPathComponent,
             track: current, playing: playing, stopped: stopped))
     }
@@ -341,6 +365,7 @@ final class Music {
     struct Carry {
         let folder: URL?
         let tracks: [URL]
+        let order: [URL]
         let index: Int
         let playing: Bool
         let stopped: Bool
@@ -349,7 +374,7 @@ final class Music {
     }
 
     var carry: Carry {
-        Carry(folder: folder, tracks: tracks, index: index, playing: playing, stopped: stopped, shuffle: shuffle, tags: tags)
+        Carry(folder: folder, tracks: tracks, order: order, index: index, playing: playing, stopped: stopped, shuffle: shuffle, tags: tags)
     }
 
     // With nothing queued there's nothing to keep, and the config's `shuffle` stands.
@@ -357,6 +382,7 @@ final class Music {
         guard !c.tracks.isEmpty else { return }
         folder = c.folder
         tracks = c.tracks
+        order = c.order
         index = c.index
         playing = c.playing
         stopped = c.stopped

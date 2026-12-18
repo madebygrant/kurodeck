@@ -683,6 +683,29 @@ final class MacPlatform: Platform {
         }
     }
 
+    func isFolder(_ url: URL) -> Bool {
+        var dir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.resolvingSymlinksInPath().path, isDirectory: &dir) && dir.boolValue
+    }
+
+    func isFile(_ url: URL) -> Bool {
+        var dir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && !dir.boolValue
+    }
+
+    func playlistTracks(in file: URL, _ done: @escaping @MainActor ([URL]) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            let base = file.deletingLastPathComponent()
+            let files = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+                // Relative entries, such as earworm's `../Folder/01 - Song.m4a`, are from the playlist's folder.
+                .map { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : base.appendingPathComponent($0).standardizedFileURL }
+                .filter { Self.audioTypes.contains($0.pathExtension.lowercased()) && FileManager.default.fileExists(atPath: $0.path) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(files) } }
+        }
+    }
+
     private nonisolated static let audioTypes: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "caf"]
 
     func audioFiles(in folder: URL, _ done: @escaping @MainActor ([URL]) -> Void) {

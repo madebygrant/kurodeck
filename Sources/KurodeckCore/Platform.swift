@@ -312,9 +312,14 @@ public protocol Platform: AnyObject {
     // A menu with this title is open, which a toggle would close.
     func pickerShowing(_ title: String) -> Bool
     func subfolders(of folder: URL) -> [URL]
+    func isFolder(_ url: URL) -> Bool
+    func isFile(_ url: URL) -> Bool
     // Audio files anywhere under `folder`, in any order, listed off the main
     // thread; `done` gets them on main.
     func audioFiles(in folder: URL, _ done: @escaping @MainActor ([URL]) -> Void)
+    // A playlist's tracks in its order, the ones that exist and would play; read
+    // off the main thread like `audioFiles`.
+    func playlistTracks(in file: URL, _ done: @escaping @MainActor ([URL]) -> Void)
     // From the start, replacing whatever played; false if it can't be played.
     // The end posts `audioEnded`.
     func playAudio(_ url: URL) -> Bool

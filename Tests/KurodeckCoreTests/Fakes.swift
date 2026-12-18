@@ -288,7 +288,12 @@ final class FakePlatform: Platform {
     func closePicker() { pickerOpen = nil }
     var folders: [String: [URL]] = [:]
     func subfolders(of folder: URL) -> [URL] { folders[folder.path] ?? [] }
+    func isFolder(_ url: URL) -> Bool { folders[url.path] != nil || folders.values.joined().contains { $0.path == url.path } }
     var audio: [String: [URL]] = [:]
+    // A playlist file's tracks, by its path.
+    var playlists: [String: [URL]] = [:]
+    func isFile(_ url: URL) -> Bool { playlists[url.path] != nil }
+    func playlistTracks(in file: URL, _ done: @escaping @MainActor ([URL]) -> Void) { done(playlists[file.path] ?? []) }
     // Answered at once unless held, for a test of a slow listing.
     var holdListing = false
     private(set) var heldListings: [@MainActor ([URL]) -> Void] = []

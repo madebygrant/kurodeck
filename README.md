@@ -178,6 +178,7 @@ The CLI and `kurodeck://` URLs take the same commands:
 | `kurodeck move 1` or `move left` | `kurodeck://move/1` |
 | `kurodeck dive`, `ice`, `hud`, `launcher`, `windows`, `mic` | `kurodeck://dive` and so on |
 | `kurodeck music`, `music tracks`, `music toggle`, `next`, `previous`, `shuffle` | `kurodeck://music/next` |
+| `kurodeck music play "Liked Songs"`, a full path, or a `.m3u8` | `kurodeck://music/play/Liked%20Songs` |
 | `kurodeck find slack general` | `kurodeck://find/slack` |
 | `kurodeck split left`, `right`, `reset` | `kurodeck://split/left` |
 | `kurodeck save research` | |
@@ -540,7 +541,12 @@ order, and subfolders such as discs follow each other.
 there's none yet, and starting over after the last track), `music next` and
 `music previous` skip (previous starts the track over if it's more than 3
 seconds in), and `music shuffle`
-shuffles what comes after the current track, or puts it back in order. On the
+shuffles what comes after the current track, or puts it back in order.
+`music play <folder>` plays a folder under `root` without the list, `music
+play Artist/Album` one further down. It also takes an `.m3u8` or `.m3u`
+playlist, played in its own order, with entries relative to the playlist's
+folder. The CLI also takes a full path anywhere; a URL only reaches what's
+under `root`. On the
 HUD, the `music` item shows the track: click it to play or pause, scroll it to
 skip, and right-click it to list the queue. Over the list, a card shows the
 cover, title, artist and album, the track's progress and buttons to go back,

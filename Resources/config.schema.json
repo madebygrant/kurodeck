@@ -695,6 +695,9 @@
           "pattern": "^cycle [+-]?[0-9]+$"
         },
         {
+          "pattern": "^music play .+$"
+        },
+        {
           "pattern": "^(switch|move) [^ ]+$"
         },
         {
